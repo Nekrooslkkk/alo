@@ -1,0 +1,22 @@
+/* ALÓ! · sw.js — guarda la app para que abra sin internet (se degrada, no se rompe). */
+"use strict";
+const CACHE = "alo-0.1.0";
+const ARCHIVOS = ["./", "index.html", "css/alo.css?v=0.1.0", "img/logo.svg", "manifest.webmanifest",
+  "js/util.js?v=0.1.0", "js/emoji.js?v=0.1.0", "js/fondo.js?v=0.1.0", "js/ventanas.js?v=0.1.0", "js/redes.js?v=0.1.0",
+  "js/demo.js?v=0.1.0", "js/matrix.js?v=0.1.0", "js/app.js?v=0.1.0",
+  "fonts/selawkl.woff2", "fonts/selawk.woff2", "fonts/selawksb.woff2", "fonts/selawkb.woff2"];
+self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("alo-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== "GET" || u.pathname.includes("/_matrix/")) return;
+  const fuente = u.hostname === "fonts.googleapis.com" || u.hostname === "fonts.gstatic.com";
+  if (u.origin !== location.origin && !fuente) return;
+  /* primero la red (para estar al día); si no hay internet, lo guardado */
+  e.respondWith(fetch(r).then(resp => {
+    if (resp.ok || resp.type === "opaque") { const copia = resp.clone(); caches.open(CACHE).then(c => c.put(r, copia)); }
+    return resp;
+  }).catch(() => caches.match(r).then(x => x || caches.match("index.html"))));
+});

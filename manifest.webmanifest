@@ -1,0 +1,14 @@
+{
+  "name": "Aló!",
+  "short_name": "Aló!",
+  "description": "Todos tus chats en un solo lugar, con estilo Windows 7 y Messenger.",
+  "lang": "es-CL",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#145f0a",
+  "theme_color": "#3fae12",
+  "icons": [
+    { "src": "img/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
