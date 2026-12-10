@@ -54,8 +54,12 @@ partas de cero y para que **no nos pisemos**. Léelo entero antes de tocar algo.
 node --check js/*.js sw.js
 node test/prueba_musica.js          # solo Node: el cerebro del reproductor (13 chequeos)
 python -m http.server 8731          # en otra terminal: la app en http://localhost:8731
-node test/prueba_ui.js              # 38 chequeos en iPhone, Android y PC (Playwright + Chromium)
+node test/prueba_ui.js              # la interfaz en iPhone, Android y PC (Playwright + Chromium)
+bash scripts/empaquetar.sh servidor # compila el Servidor de Aló! (Go)
+node test/prueba_servidor.js        # 3 personas chateando por el servidor (PC, celu y APK simulada)
 ```
+Para armar lo instalable (instalador de Windows y APK): `bash scripts/empaquetar.sh todo` (necesita Go, NSIS, Java y
+Python con Pillow; ver `LEEME.md`). Si tocas el servidor (`servidor/`) o `js/matrix.js`, corre `prueba_servidor.js`.
 Si no está Playwright: `npm install --no-save playwright` y `npx playwright install chromium`. Eso es solo para
 probar: la app no usa npm, y `node_modules/` está en `.gitignore`.
 Si cambias la interfaz, **agrega su chequeo** a `test/prueba_ui.js`. Mira también las capturas

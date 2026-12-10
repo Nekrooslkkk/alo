@@ -1,0 +1,19 @@
+﻿ALÓ! · TÉRMINOS DE USO (léelos, son cortos)
+
+1. Aló! es un proyecto personal de Nekrodeinas, hecho sin fines de lucro. Se entrega "tal cual", sin garantías: úsalo bajo tu propia responsabilidad.
+
+2. Qué instala:
+   • Aló! (la app de mensajes) en la carpeta que elijas.
+   • Si lo eliges, el Servidor de Aló!: hace que este PC sea el servidor de tu red de Aló!. Guarda las cuentas y los chats en tu propio PC (carpeta %APPDATA%\Alo\servidor). Nadie más los guarda.
+   • Si lo eliges, una regla del Firewall de Windows para que tu celular pueda conectarse al servidor (solo en redes privadas).
+   • Si a este PC le falta, el componente "Microsoft Edge WebView2" de Microsoft, que Aló! necesita para mostrar su ventana. Ese componente es de Microsoft y se rige por sus propios términos.
+
+3. Aló! NO instala barras de herramientas, publicidad, ni ningún otro programa. Los avisos de Cuidandroga y Futbolini que aparecen en este instalador son solo enlaces a otras páginas del mismo autor: no instalan nada.
+
+4. Tus contraseñas se guardan cifradas (bcrypt) en el servidor. Las conexiones dentro de tu casa van sin cifrar (http): no uses el servidor en redes públicas.
+
+5. WhatsApp, Instagram y Telegram son marcas de sus dueños. Aló! no está asociado con ellos y no usa sus logos.
+
+6. Créditos: letra Alo Sans (DejaVu Sans Condensed, licencia libre Bitstream Vera/DejaVu). Emojis Noto Color Emoji (SIL OFL). Ventana con Microsoft Edge WebView2. Programa hecho en Go con go-webview2 (MIT) y golang.org/x (BSD).
+
+Al hacer clic en "Acepto" dices que leíste esto.

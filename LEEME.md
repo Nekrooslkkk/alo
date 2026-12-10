@@ -30,8 +30,34 @@ python3 -m http.server 8731
 # abre http://localhost:8731
 ```
 
-Pon cualquier nombre y una contraseña: la cuenta es **local** (vive en este navegador). Entras con
+Sin servidor, pon cualquier nombre y una contraseña: la cuenta es **local** (vive en este navegador). Entras con
 **chats de muestra** inventados para probar todo. Los apagas en *Cuentas* ▸ *Muestra*.
+
+## Descargas (0.5)
+
+| | Qué es | Dónde |
+|---|---|---|
+| **Windows** | Instalador de la época: **Aló!** (ventana propia con WebView2) y, si lo eliges, el **Servidor de Aló!** | https://nekrooslkkk.github.io/alo/descargas/Alo-Instalador.exe |
+| **Android** | **Aló!** para el celu (APK; Android 7 o más nuevo) | https://nekrooslkkk.github.io/alo/descargas/Alo.apk |
+
+La versión y la huella (sha256) de cada archivo están en `descargas/version.json`.
+Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
+información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
+
+## Cuentas de verdad: el Servidor de Aló! (tu PC)
+
+Con el servidor, **la misma cuenta sirve en el PC, el celu y la web**, y la gente chatea entre sí.
+1. Instala con *Completa* (o abre `AloServidor.exe`). La ventana del servidor muestra la **dirección para el celu**
+   (`http://192.168.x.x:8008`) y el **código para crear cuentas** (`ALO-XXXX-XXXX`).
+2. En Aló! (PC, APK o web): *Conectar a un servidor* ▸ la dirección ▸ *¿No tienes cuenta? Crea una* ▸ usuario,
+   contraseña y el código. Luego **Nuevo chat** (arriba de la lista) busca a la gente de tu servidor.
+3. El celu tiene que estar en el **mismo WiFi** y el WiFi marcado como **red privada** en Windows. Desde afuera de la
+   casa: Tailscale. Todo paso a paso en *Inicio ▸ Aló! ▸ Cómo conectar el celu* (`instalador/recursos/conectar-celu.html`).
+4. Sin instalar nada: abrir `http://IP-DEL-PC:8008` en cualquier navegador de la casa trae Aló! ya conectado al servidor.
+
+> La página de GitHub Pages es **https** y el navegador no la deja hablar con un servidor **http** de la casa: para tu
+> servidor usa el .exe, la APK o la dirección del servidor. El servidor de Aló! habla lo básico de **Matrix** (protocolo
+> abierto), así que la app también entra a cualquier servidor Matrix (Synapse, etc.).
 
 > Si cambias un `.js` y el navegador muestra lo viejo, usa otro puerto: el navegador y el service worker cachean por origen.
 
@@ -91,11 +117,18 @@ js/
 ├── ventanas.js       ventanas aparte: arrastrar, Aero Snap, maximizar, temblar
 ├── redes.js          redes (con su color de brillo), estados de presencia, avatares con marco
 ├── demo.js           contactos, chats y correos de muestra (todo inventado)
-├── matrix.js         conector Matrix real (login, sync, enviar, leer, zumbido, puentes)
+├── matrix.js         conector Matrix real: entrar, crear cuenta (con invitación), sync, invitaciones, escribiendo…, presencia, buscar gente, puentes
 ├── musica.js         cerebro del reproductor: lectura de nombres, ID3v2/ID3v1, correcciones y resumen anual
 ├── reproductor.js    interfaz del Reproductor de Aló! (WMP11 + WM6.5, IndexedDB, playlists y editor)
 └── app.js            la app: login, barra con orbe y menú, chat, correo Hotmail, estados con fotos, perfiles, cuentas, opciones
-img/logo.svg          logo generado por scripts/logo.js
+alo-config.js         configuración de esta copia (vacía en Pages; el servidor, el .exe y la APK entregan la suya)
+img/logo.svg          logo generado por scripts/logo.js; img/iconos/ lo trae en PNG (scripts/iconos.js)
+servidor/             Servidor de Aló! en Go: cuentas, chats y sync (lo básico de Matrix), sirve la app; un solo .exe
+escritorio/           Aló! para Windows en Go + WebView2 (ventana propia, ícono, una sola instancia)
+android/              Aló! para Android (WebView con la app adentro), sin Gradle: scripts/apk.sh
+instalador/           el instalador NSIS de la época (avisos de Cuidandroga y Futbolini) y sus imágenes
+scripts/empaquetar.sh arma todo: servidor, escritorio, instalador, apk (bash scripts/empaquetar.sh todo)
+descargas/            lo que se baja desde la web (instalador, APK y version.json)
 fonts/                Alo Sans = DejaVu Sans Condensed recortada (licencia libre Bitstream Vera)
 manifest.webmanifest  instalable como app (PWA)
 sw.js                 caché para abrir sin internet
@@ -110,7 +143,10 @@ Estilo: identificadores en español, `"use strict"`, funciones cortas.
 ```bash
 node --check js/*.js sw.js                       # sintaxis
 python3 -m http.server 8731 &                    # la app
-node test/prueba_ui.js                           # 38 chequeos en iPhone, Android y PC; sale con error si algo falla
+node test/prueba_ui.js                           # la interfaz en iPhone, Android y PC (modo local); sale con error si algo falla
+node test/prueba_musica.js                       # el cerebro del Reproductor (sin navegador)
+bash scripts/empaquetar.sh servidor              # compila el servidor (Linux y Windows)
+node test/prueba_servidor.js                     # 3 personas (PC, celu y APK simulada) chateando por el servidor de Aló!
 ```
 
 ### Probar con un servidor Matrix de verdad
@@ -140,3 +176,8 @@ node test/prueba_matrix.js                       # entra, recibe, envía, zumbid
 - **Íconos de redes y logo:** dibujos propios en SVG que **imitan la idea** (cámara, globo, avión de papel)
   sin usar los logos oficiales de ninguna marca.
 - Los contactos de muestra son **inventados**.
+- **Programas:** Go (BSD), `golang.org/x/crypto` y `x/sys` (BSD), `github.com/jchv/go-webview2` (MIT) para la ventana de
+  Windows, `go-winres` (0BSD) para el ícono; instalador hecho con **NSIS** (licencia zlib). El instalador trae el
+  *Evergreen Bootstrapper* de **Microsoft Edge WebView2** (de Microsoft, redistribuible) por si a un PC le falta.
+- La APK se arma con las build-tools oficiales de Android (aapt2, d8, apksigner). La llave de firma de **prueba**
+  (`android/alo-pruebas.jks`) está en el repo a propósito: antes de repartir la app a mucha gente, llave privada nueva.

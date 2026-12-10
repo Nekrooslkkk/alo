@@ -10,16 +10,34 @@ Al empezar: `git pull`, lee esto y anótate en **En curso**. Al terminar: bórra
 | — | (nadie trabajando ahora) | — | — |
 
 ## Próximo (todavía sin dueño: lo toma a quien Vicente se lo pida)
-1. **.exe para Windows con instalador “de la época”** (estilo XP/7, con el logo de Aló!). Idea de Claude: un envoltorio
-   liviano que use el motor web que ya trae Windows (Neutralinojs o Tauri; Electron pesa demasiado para un PC lento)
-   y un instalador NSIS con el asistente clásico. Carpeta sugerida: `escritorio/`. Hay que verificar tamaños y
-   requisitos en las páginas oficiales antes de elegir. Vicente prefiere la versión de computador. **Todo listo en 0.4.0 para empaquetarlo.**
-2. **APK para Android:** una app mínima con WebView que traiga los archivos de Aló! adentro, para que funcione sin
-   internet. Carpeta sugerida: `android/`. **Todo listo en 0.4.0 para empaquetarlo** (en WebView habilitar IndexedDB/DOM Storage y `onShowFileChooser` para el selector de audio/video del reproductor y fotos de estados).
-3. **Tu año en Aló! (en standby por decisión del autor):** el cerebro (`Musica.resumenAnual()`) sigue intacto y el
-   Reproductor ya guarda reproducciones + artistas corregidos para cuando Vicente decida activarlo.
+1. **Cuidandroga dentro de Aló!, con una sola cuenta:** analizado y con plan en `PLAN.md ▸ 8` (mediano: el servidor de
+   Aló! valida contra la función `login-username` de Supabase del foro; el foro entra como sección).
+2. **Avisos con la app cerrada** (notificaciones en Android y Windows) y **fotos de perfil reales** (hoy: emoji y fondo).
+3. **Puentes de WhatsApp, Instagram y Telegram:** necesitan Synapse (u otro servidor Matrix grande) en Linux/WSL; el
+   servidor de Aló! no los corre. `PLAN.md ▸ 2–3`.
+4. **Firma propia** del instalador y de la APK (hoy: llave de prueba en `android/alo-pruebas.jks`).
+5. **Tu año en Aló!** (en standby por decisión del autor): `Musica.resumenAnual()` y el Reproductor ya guardan lo necesario.
 
 ## Bitácora
+
+### 10 dic 2026 · Claude · v0.5.0: .exe, APK, instalador de época y el Servidor de Aló! (el PC de Vicente)
+- **Servidor de Aló!** (`servidor/`, Go, sin cgo): lo básico de Matrix (registro con código de invitación, login,
+  sync con espera larga, salas, invitaciones, escribiendo…, recibos, presencia con el estado de Aló! + emoji y fondo,
+  perfiles, búsqueda de gente, fotos/archivos) y sirve la app. Guarda todo en `%APPDATA%\Alo\servidor\registro.jsonl`
+  (solo-agregar). Administración local con clave (`-cambiar-clave`, `-nueva-invitacion`, `-ver-codigo`).
+- **App:** login contra el servidor (con modo local de respaldo), crear cuenta, luz del servidor, «Nuevo chat», las
+  invitaciones se aceptan solas, escribiendo…, estado/nombre/imagen viajan, `alo-config.js`, modo nativo (enlaces
+  afuera, atrás de Android, parpadeo en la barra de Windows). Arreglo: en el celu el chat abierto ocupaba media pantalla.
+- **Windows:** `escritorio/` (Go + WebView2, puerto fijo 47120, datos en `%LOCALAPPDATA%\Alo`) → `dist/Alo.exe`;
+  `instalador/alo.nsi` (NSIS) → `descargas/Alo-Instalador.exe` con avisos de Cuidandroga y Futbolini, componentes,
+  regla del Firewall (redes privadas), WebView2 si falta y desinstalador. Visto en Wine (las páginas, y que el
+  servidor .exe corre); la ventana WebView2 no se puede ver en Wine.
+- **Android:** `android/` → `descargas/Alo.apk` (sin Gradle, `scripts/apk.sh`). La app se sirve como
+  `http://appassets.androidplatform.net/` (http a propósito: así puede hablarle al servidor http de la casa).
+- **Todo se arma con** `bash scripts/empaquetar.sh todo` (ver `LEEME.md`). Pruebas: `prueba_ui.js` 47/47,
+  `prueba_servidor.js` (PC + celu + APK simulada), `prueba_matrix.js` contra el servidor de Aló!, `prueba_musica.js`.
+- **No probado acá:** la APK en un Android real (no hay emulador en la nube) y el .exe con WebView2 de verdad.
+
 
 ### 10 dic 2026 · Gemini · v0.4.1 publicada en `main` (lista para que Claude haga el `.exe` y el `.apk`)
 - **Versión:** `0.4.1` (`VERSION` en `js/util.js`, `?v=0.4.1` en `index.html`, `CACHE = "alo-0.4.1"` en `sw.js`).

@@ -1,0 +1,207 @@
+//go:build windows
+
+// Aló! para Windows — la app de escritorio: una ventana propia (WebView2, el motor de Edge que ya trae Windows 10 y 11)
+// con la misma app de siempre adentro. Sin navegador, sin barra de direcciones, con su ícono y su lugar en la barra de tareas.
+//   - Los archivos de la app van dentro del .exe y se sirven en http://127.0.0.1:47120 (siempre el mismo puerto: así
+//     lo que guardas (tu cuenta, tus preferencias) sigue ahí la próxima vez).
+//   - Los datos de la ventana viven en %LOCALAPPDATA%\Alo\WebView2.
+//   - Si abres Aló! dos veces, la segunda vez trae al frente la ventana que ya estaba abierta.
+//   - Si AloServidor.exe está al lado (el instalador lo pone si eliges "Servidor de Aló!"), la app parte apuntando a
+//     http://localhost:8008 y el login ofrece encenderlo con un clic.
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"unsafe"
+
+	webview2 "github.com/jchv/go-webview2"
+	"golang.org/x/sys/windows"
+)
+
+//go:embed all:web
+var webFS embed.FS
+
+var VERSION = "0.5.0"
+
+const puertoFijo = "47120"
+
+var (
+	ventana   webview2.WebView
+	ventanaMu sync.Mutex
+	user32    = windows.NewLazySystemDLL("user32.dll")
+	pFlash    = user32.NewProc("FlashWindowEx")
+	pMostrar  = user32.NewProc("ShowWindow")
+	pFrente   = user32.NewProc("SetForegroundWindow")
+)
+
+func carpetaExe() string {
+	if e, err := os.Executable(); err == nil {
+		return filepath.Dir(e)
+	}
+	return "."
+}
+
+func rutaServidor() string {
+	r := filepath.Join(carpetaExe(), "AloServidor.exe")
+	if _, err := os.Stat(r); err == nil {
+		return r
+	}
+	return ""
+}
+
+func aviso(texto string) {
+	t, _ := windows.UTF16PtrFromString(texto)
+	c, _ := windows.UTF16PtrFromString("Aló!")
+	windows.MessageBox(0, t, c, windows.MB_OK|windows.MB_ICONINFORMATION)
+}
+
+func abrirFuera(url string) {
+	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+		return
+	}
+	verbo, _ := windows.UTF16PtrFromString("open")
+	u, _ := windows.UTF16PtrFromString(url)
+	windows.ShellExecute(0, verbo, u, nil, nil, windows.SW_SHOWNORMAL)
+}
+
+/* el botón de la barra de tareas parpadea cuando llega un mensaje y la ventana no está al frente */
+func parpadear() {
+	ventanaMu.Lock()
+	w := ventana
+	ventanaMu.Unlock()
+	if w == nil {
+		return
+	}
+	hwnd := uintptr(w.Window())
+	w.Dispatch(func() {
+		type flashInfo struct { // FLASHWINFO
+			Tam       uint32
+			Hwnd      uintptr
+			Banderas  uint32
+			Veces     uint32
+			Intervalo uint32
+		}
+		fi := flashInfo{Hwnd: hwnd, Banderas: 0x2 | 0xC, Veces: 0, Intervalo: 0} // FLASHW_TRAY | FLASHW_TIMERNOFG
+		fi.Tam = uint32(unsafe.Sizeof(fi))
+		pFlash.Call(uintptr(unsafe.Pointer(&fi)))
+	})
+}
+
+func traerAlFrente() {
+	ventanaMu.Lock()
+	w := ventana
+	ventanaMu.Unlock()
+	if w == nil {
+		return
+	}
+	hwnd := uintptr(w.Window())
+	w.Dispatch(func() {
+		pMostrar.Call(hwnd, 9) // SW_RESTORE
+		pFrente.Call(hwnd)
+	})
+}
+
+/* enciende el servidor de este PC en su propia ventana (minimizada) */
+func encenderServidor() bool {
+	r := rutaServidor()
+	if r == "" {
+		return false
+	}
+	cmd := exec.Command("cmd", "/c", "start", "Servidor de Aló!", "/min", r)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd.Start() == nil
+}
+
+func configJS() string {
+	cfg := map[string]any{"nativo": "windows", "version": VERSION}
+	if rutaServidor() != "" {
+		cfg["servidor"] = "http://localhost:8008"
+		cfg["servidorLocal"] = true
+	}
+	/* %APPDATA%\Alo\config.json puede fijar otro servidor por defecto: {"servidor": "http://192.168.1.5:8008"} */
+	if d, err := os.UserConfigDir(); err == nil {
+		if b, err := os.ReadFile(filepath.Join(d, "Alo", "config.json")); err == nil {
+			var extra map[string]any
+			if json.Unmarshal(b, &extra) == nil {
+				if s, ok := extra["servidor"].(string); ok && s != "" {
+					cfg["servidor"] = s
+				}
+			}
+		}
+	}
+	b, _ := json.Marshal(cfg)
+	return fmt.Sprintf(`"use strict";window.ALO_CONFIG=Object.assign(window.ALO_CONFIG||{},%s);`, b)
+}
+
+func main() {
+	runtime.LockOSThread()
+	datos := filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo")
+	_ = os.MkdirAll(datos, 0o755)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:"+puertoFijo)
+	if err != nil {
+		/* ¿ya hay un Aló! abierto? entonces se trae al frente ese y listo */
+		if r, err2 := http.Get("http://127.0.0.1:" + puertoFijo + "/_alo/traer"); err2 == nil {
+			r.Body.Close()
+			if r.StatusCode == 200 {
+				return
+			}
+		}
+		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			aviso("Aló! no pudo abrirse: " + err.Error())
+			return
+		}
+	}
+
+	sub, _ := fs.Sub(webFS, "web")
+	archivos := http.FileServer(http.FS(sub))
+	mux := http.NewServeMux()
+	mux.HandleFunc("/alo-config.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprint(w, configJS())
+	})
+	mux.HandleFunc("/_alo/traer", func(w http.ResponseWriter, r *http.Request) {
+		traerAlFrente()
+		fmt.Fprint(w, "ok")
+	})
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		archivos.ServeHTTP(w, r)
+	}))
+	go http.Serve(ln, mux)
+
+	w := webview2.NewWithOptions(webview2.WebViewOptions{
+		AutoFocus:     true,
+		DataPath:      filepath.Join(datos, "WebView2"),
+		WindowOptions: webview2.WindowOptions{Title: "Aló!", Width: 1280, Height: 800, IconId: 1, Center: true},
+	})
+	if w == nil {
+		aviso("Aló! necesita el componente «Microsoft Edge WebView2», que viene con Windows 10 y 11.\n\n" +
+			"Parece que en este PC falta. Ahora se abrirá la página de Microsoft para instalarlo; después abre Aló! de nuevo.")
+		abrirFuera("https://go.microsoft.com/fwlink/p/?LinkId=2124703")
+		return
+	}
+	defer w.Destroy()
+	ventanaMu.Lock()
+	ventana = w
+	ventanaMu.Unlock()
+	w.SetSize(880, 560, webview2.HintMin)
+	_ = w.Bind("aloAbrirFuera", func(url string) { abrirFuera(url) })
+	_ = w.Bind("aloParpadear", func() { parpadear() })
+	_ = w.Bind("aloEncenderServidor", func() bool { return encenderServidor() })
+	w.Navigate("http://" + ln.Addr().String() + "/index.html")
+	w.Run()
+}

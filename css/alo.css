@@ -906,3 +906,40 @@ kbd{display:inline-block;padding:1px 5px;border-radius:var(--r);border:1px solid
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* ================= 0.5 · CUENTAS EN EL SERVIDOR DE ALÓ! ================= */
+/* login: crear cuenta, servidor con su luz, descargas */
+.lg-crear{margin-top:2px;width:100%}
+.lg-modo{align-self:center;margin-top:2px;padding:3px 6px;border:0;background:none;color:#fff;font-size:12px;text-decoration:underline;text-shadow:0 1px 3px #000;cursor:pointer}
+.lg-modo:hover{color:#bfe3ff}
+.lg-servidor{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:14px;max-width:320px;font-size:11.5px;color:rgba(255,255,255,.92);text-shadow:0 1px 3px #000;text-align:center}
+.lg-servidor b{font-weight:700}
+.lg-luz{width:10px;height:10px;border-radius:1px;flex:none;border:1px solid rgba(0,0,0,.7);background:linear-gradient(180deg,#e6e6e6,#8a8a8a);box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.lg-luz[data-luz="ok"]{background:linear-gradient(180deg,#eaffd0,#4fd12a 50%,#1f7a0d);box-shadow:0 0 0 1px rgba(255,255,255,.4),0 0 8px #4fd12a}
+.lg-luz[data-luz="mal"]{background:linear-gradient(180deg,#ffd0c8,#e0402a 50%,#8a1608);box-shadow:0 0 0 1px rgba(255,255,255,.4),0 0 8px #e0402a}
+.lg-luz[data-luz="probando"]{background:linear-gradient(180deg,#fff4c8,#f0b020 50%,#9a6400);animation:titilar 1s ease-in-out infinite}
+.lg-srv-cambiar{padding:1px 6px;border:1px solid rgba(255,255,255,.45);border-radius:var(--r);background:rgba(0,0,0,.25);color:#fff;font-size:11px;cursor:pointer}
+.lg-srv-cambiar:hover{background:rgba(var(--ac),.35);border-color:rgba(var(--ac),.9)}
+.lg-srv-form{display:flex;gap:5px;margin-top:6px;width:min(300px,100%)}
+.lg-srv-form input{flex:1;height:26px;font-size:13px;color:#111;background:rgba(255,255,255,.96)}
+.lg-srv-form .btn{min-height:26px;padding:2px 9px}
+.lg-srv-msj{max-width:300px;margin-top:5px;font-size:11.5px;line-height:1.4;text-align:center;color:#ffd6cc;text-shadow:0 1px 3px #000}
+.lg-srv-msj:empty{display:none}
+.lg-centro{display:flex;flex-direction:column;align-items:center;gap:3px}
+.lg-descargas{font-size:11.5px;color:rgba(255,255,255,.85);text-shadow:0 1px 3px #000}
+.lg-descargas a{color:#bfe3ff}
+:root[data-tema="claro"] .lg-modo,:root[data-tema="claro"] .lg-servidor,:root[data-tema="claro"] .lg-descargas{color:#fff}
+/* "Nuevo chat": una fila más de la lista, arriba de todo */
+.fila.nuevo-chat{border:1px dashed rgba(var(--ac),.7);background:linear-gradient(180deg,rgba(var(--ac),.12),rgba(var(--ac2),.05));margin:4px 0 6px}
+.fila.nuevo-chat:hover{border-style:solid}
+.nc-mas{grid-row:1/3;width:44px;height:44px;display:grid;place-items:center;font-size:28px;font-weight:700;color:rgb(var(--ac));border:1px solid rgba(var(--ac),.6);border-radius:var(--r);background:rgba(var(--ac),.1);text-shadow:0 0 8px rgba(var(--ac),.6)}
+.nc-lista{display:flex;flex-direction:column;gap:2px;margin:10px 0}
+.nc-persona .f-msj,.fila.nuevo-chat .f-msj{grid-column:2}
+@media (max-width:760px){
+  .lg-servidor{margin-top:10px}
+  .lg-descargas{font-size:11px}
+}
+/* cada pieza en su fila: al esconder la barra (chat abierto en el celu) el cuerpo no se corre a la fila de arriba */
+#app>.barra{grid-row:1}
+#app>.app-cuerpo{grid-row:2}
+#app>.pestanas{grid-row:3}

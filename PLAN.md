@@ -8,7 +8,7 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 
 ---
 
-## 1. Dónde estamos (v0.4.0)
+## 1. Dónde estamos (v0.5.0)
 
 | Pieza | Estado |
 |---|---|
@@ -17,7 +17,8 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 | Temas Dark Aero (por defecto) y Aero claro; fondos Aurora, Rubí, Horizonte y Cielo; modo liviano para equipos lentos | ✅ hecho (reemplazado en la 0.3) |
 | 0.3 · Un solo diseño oscuro y uno claro (mezcla de las referencias), app a pantalla completa sin barra de tareas, orbe con menú, nada repetido, formas cuadradas, letra Tahoma, celular a lo WhatsApp, estados con fotos y elección de apps | ✅ hecho, 38 chequeos en `test/prueba_ui.js` y Matrix real OK |
 | 0.4 · Dark Aero rubí más intenso, cintas y mallas infinitas, íconos brillantes estilo Windows Vista/7, Correo estilo Hotmail clásico (carpetas, lectura, redactar) y Reproductor de Aló! (WMP11 + WM6.5, playlists, edición de artista y reproducciones) | ✅ hecho, 46 chequeos en `test/prueba_ui.js` y 15 en `test/prueba_musica.js` |
-| Versiones instalables: APK (Android) y .exe con instalador de época (Windows) | ⏳ siguiente pasada (listo para Claude) |
+| Versiones instalables: APK (Android) y .exe con instalador de época (Windows) | ✅ 0.5: `descargas/Alo-Instalador.exe` (NSIS, con avisos de Cuidandroga y Futbolini) y `descargas/Alo.apk` |
+| **Servidor de Aló!** (el PC del autor como servidor): cuentas con código de invitación, chats entre personas, escribiendo…, recibos, presencia con el estado de Aló!, nombre e imagen, búsqueda de gente, fotos | ✅ 0.5, en Go (`servidor/`), probado con 3 personas (`test/prueba_servidor.js`) y con la prueba Matrix de siempre |
 | Emojis que no salen como cuadrito vacío (fuente Noto Color Emoji + autoprueba que cae al emoji del sistema si la fuente no pinta) | ✅ hecho y probado (iPhone y Android emulados) |
 | Chats de muestra para probar sin cuentas | ✅ hecho |
 | **Conector Matrix real** (entrar, sincronizar, recibir, enviar, “escribiendo…”, recibos de lectura, zumbido, ícono por red según el puente) | ✅ **probado contra un servidor Synapse de verdad** (ver `test/prueba_matrix.js`) |
@@ -169,3 +170,31 @@ tiene que entender que el artista es **Pepito Pérez**. `Musica.leerNombre()` ya
    repetidos.
 
 Legal y honesto: el reproductor solo toca archivos que la persona ya tiene; Aló! no descarga ni comparte música.
+
+
+## 8. Idea: Cuidandroga dentro de Aló! con una sola cuenta (analizado el 10 dic 2026, no construido)
+
+**Lo que vi del foro** (su página pública): usa Supabase. El inicio de sesión no va directo a Supabase sino a una
+función propia, `functions/v1/login-username`, que recibe `{action: "login", identifier, password}` (usuario o correo)
+o `{action: "signup", email, username, password}` y devuelve la sesión de Supabase (`access_token`, `refresh_token`).
+Tablas que usa: `forum_topics`, `forum_messages`, `survey_profiles`.
+
+**Veredicto: mediano, no «webeado».** Como el servidor de Aló! es nuestro (Go), se puede hacer que **la cuenta de
+Cuidandroga sea la cuenta de Aló!**:
+1. *Entrar:* el servidor de Aló! le pregunta a `login-username` si el usuario y la clave son correctos. Si sí, crea o
+   usa la cuenta `@usuario:alo` y entrega la sesión de Aló! **más** la de Supabase. Guarda la clave cifrada (bcrypt)
+   para poder entrar aunque Supabase no responda.
+2. *Crear cuenta:* «Crear una» en Aló! llama `signup` (correo, usuario, clave): queda creada en el foro y en Aló!.
+3. *El foro adentro de Aló!:* una sección «Foro» (en el árbol y en las pestañas del celu) que abre el foro.
+   - En la web de GitHub Pages, Aló! (`/alo/`) y el foro (`/Cuidandroga-FORO/`) son **el mismo origen**
+     (`nekrooslkkk.github.io`): comparten el almacenamiento, así que basta con dejar la sesión de Supabase donde la
+     busca `supabase-js` y el foro ya aparece con la sesión iniciada.
+   - En el .exe, la APK o la app servida por el servidor (otro origen), el foro va en un `<iframe>` y Aló! le pasa la
+     sesión con `postMessage`; el foro necesita ~15 líneas para recibirla (`client.auth.setSession`), solo desde
+     orígenes de Aló!.
+4. *Lo que hay que decidir:* el nombre de usuario manda (si en el foro eres «vicho», en Aló! eres `@vicho:alo`), y qué
+   pasa con las cuentas de Aló! que ya existan sin cuenta en el foro (se les ofrece vincularla con su correo).
+
+**Riesgos:** depender de Supabase para entrar (por eso la copia local cifrada); el servidor de Aló! ve la clave al
+reenviarla (ya la ve hoy; viaja a Supabase por https); y cambiar el foro en otro repo (`Nekrooslkkk/Cuidandroga-FORO`).
+Estimado: una pasada de trabajo, con pruebas.

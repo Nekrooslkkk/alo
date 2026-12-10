@@ -1,49 +1,119 @@
-/* ALÓ! · matrix.js — conexión REAL a un servidor Matrix (protocolo abierto).
-   La idea: tu servidor Matrix corre "puentes" (mautrix-whatsapp, mautrix-meta para Instagram, mautrix-telegram...)
-   y cada chat de esas apps aparece como una sala. Aló! lee de qué app viene cada sala (evento m.bridge) y le pone su icono.
-   Sin servidor propio, esto también sirve para chatear entre cuentas Matrix (la red propia de Aló!).
-   Pendiente: cifrado de extremo a extremo (salas cifradas muestran un aviso). */
+/* ALÓ! · matrix.js — conexión REAL a un servidor (protocolo Matrix, abierto).
+   El servidor puede ser el de Aló! (servidor/: el PC de la casa) o cualquier servidor Matrix (Synapse, etc.).
+   - Cuentas: entrar, crear cuenta (con código de invitación si el servidor lo pide), salir.
+   - Chats: cada sala es un chat; las salas de puentes (mautrix-whatsapp, -meta, -telegram) llevan el icono de su app
+     (evento m.bridge). Las invitaciones a chats se aceptan solas, como en Messenger.
+   - Escribiendo…, recibos de lectura, presencia (con el estado de Aló!: disponible, ocupado, ausente, invisible),
+     tu imagen (emoji y fondo) y tu mensaje personal viajan en la presencia para que tus contactos los vean.
+   Pendiente: cifrado de extremo a extremo (las salas cifradas muestran un aviso). */
 "use strict";
 const Matrix = (() => {
   const id = "matrix";
-  let ses = null, corriendo = false, since = null, ctrl = null, directos = {};
+  let ses = null, corriendo = false, since = null, ctrl = null, directos = {}, cuentaDirectos = {};
   const salas = {};
+  const presencias = {};
+  const uniendo = new Set();
   const txnPropias = new Set();
   const fotos = new Map();
   const PROTOCOLOS = { whatsapp: "wa", instagram: "ig", telegram: "tg", email: "mail", imap: "mail", gmail: "mail" };
+  const A_MATRIX = { en_linea: "online", ausente: "unavailable", ocupado: "unavailable", desconectado: "offline" };
+
+  /* "192.168.1.5:8008" → http://… (en la casa no hay certificado); "matrix.org" → https://… */
+  function normalizar(servidor) {
+    let hs = String(servidor || "").trim().replace(/\/+$/, "");
+    if (!hs) return "";
+    if (!/^https?:\/\//i.test(hs)) {
+      const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(hs) || /:\d+$/.test(hs);
+      hs = (local ? "http://" : "https://") + hs;
+    }
+    return hs;
+  }
+  /* desde una página https (GitHub Pages) el navegador no deja hablarle a un servidor http de la casa.
+     En la APK y el .exe sí se puede (la app nativa lo permite), así que ahí no se bloquea. */
+  const bloqueadoPorHttps = hs => !(window.ALO_CONFIG || {}).nativo && location.protocol === "https:" && /^http:/i.test(hs) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(hs);
+  /* AbortSignal.timeout no existe en WebView viejos: se arma a mano */
+  const limite = ms => { if (AbortSignal.timeout) return AbortSignal.timeout(ms); const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
 
   async function api(metodo, ruta, cuerpo, opc = {}) {
-    const r = await fetch(ses.hs + ruta, {
+    const base = opc.hs || ses.hs, token = opc.hs ? opc.token : ses.token;
+    const r = await fetch(base + ruta, {
       method: metodo,
-      headers: Object.assign({ "Content-Type": "application/json" }, ses.token ? { Authorization: "Bearer " + ses.token } : {}),
+      headers: Object.assign({ "Content-Type": "application/json" }, token ? { Authorization: "Bearer " + token } : {}),
       body: cuerpo ? JSON.stringify(cuerpo) : undefined,
       signal: opc.signal
     });
     const datos = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(datos.error || ("Error " + r.status)); e.codigo = datos.errcode; e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error(datos.error || ("Error " + r.status)); e.codigo = datos.errcode; e.status = r.status; e.datos = datos; throw e; }
     return datos;
   }
 
   async function descubrir(servidor) {
-    let hs = servidor.trim().replace(/\/+$/, "");
-    if (!/^https?:\/\//.test(hs)) hs = "https://" + hs;
+    const hs = normalizar(servidor);
     try {
-      const r = await fetch(new URL("/.well-known/matrix/client", hs));
+      const r = await fetch(new URL("/.well-known/matrix/client", hs), { signal: limite(4000) });
       if (r.ok) { const j = await r.json(); const base = j && j["m.homeserver"] && j["m.homeserver"].base_url; if (base) return base.replace(/\/+$/, ""); }
     } catch (e) { /* sin .well-known: usamos la dirección tal cual */ }
     return hs;
   }
 
-  async function entrar(servidor, usuario, clave) {
-    ses = { hs: await descubrir(servidor), token: null };
-    const u = usuario.trim();
-    const datos = await api("POST", "/_matrix/client/v3/login", {
-      type: "m.login.password", identifier: { type: "m.id.user", user: u.replace(/^@/, "").split(":")[0] }, password: clave, initial_device_display_name: "Aló!"
-    });
-    ses = { hs: ses.hs, token: datos.access_token, usuario: datos.user_id, dispositivo: datos.device_id };
+  /* ¿responde el servidor? → { ok, alo: { version, pide_invitacion, nombre } | null, motivo } */
+  async function probar(servidor) {
+    const hs = normalizar(servidor);
+    if (!hs) return { ok: false, motivo: "sin-servidor" };
+    if (bloqueadoPorHttps(hs)) return { ok: false, motivo: "https", hs };
+    try {
+      const r = await fetch(hs + "/_matrix/client/versions", { signal: limite(4500) });
+      if (!r.ok) return { ok: false, motivo: "no-matrix", hs };
+      let alo = null;
+      try { const e = await fetch(hs + "/_alo/estado", { signal: limite(3000) }); if (e.ok) alo = await e.json(); } catch (e) { /* no es servidor de Aló!: igual sirve */ }
+      return { ok: true, alo, hs };
+    } catch (e) { return { ok: false, motivo: "sin-respuesta", hs }; }
+  }
+
+  function guardarSesion(datos, hs) {
+    const vieja = Almacen.leer("matrix", null);
+    ses = { hs, token: datos.access_token, usuario: datos.user_id, dispositivo: datos.device_id };
     Almacen.escribir("matrix", ses);
+    /* la sesión anterior de este equipo ya no sirve: se cierra en el servidor */
+    if (vieja && vieja.token && vieja.token !== ses.token && vieja.hs) api("POST", "/_matrix/client/v3/logout", {}, { hs: vieja.hs, token: vieja.token }).catch(() => {});
+  }
+
+  async function entrar(servidor, usuario, clave) {
+    const hs = await descubrir(servidor);
+    if (bloqueadoPorHttps(hs)) throw Object.assign(new Error("https"), { codigo: "ALO_HTTPS" });
+    const datos = await api("POST", "/_matrix/client/v3/login", {
+      type: "m.login.password", identifier: { type: "m.id.user", user: usuario.trim().replace(/^@/, "").split(":")[0] }, password: clave, initial_device_display_name: dispositivo()
+    }, { hs });
+    guardarSesion(datos, hs);
     arrancar();
-    return ses;
+    return Object.assign({ nombre: await nombrePropio() }, ses);
+  }
+
+  /* crear cuenta: primero pregunta qué pide el servidor (invitación o nada) y después la crea */
+  async function crearCuenta(servidor, usuario, clave, invitacion) {
+    const hs = await descubrir(servidor);
+    if (bloqueadoPorHttps(hs)) throw Object.assign(new Error("https"), { codigo: "ALO_HTTPS" });
+    const cuerpo = { username: usuario.trim().toLowerCase(), password: clave, initial_device_display_name: dispositivo() };
+    let flujo = null;
+    try { await api("POST", "/_matrix/client/v3/register", cuerpo, { hs }); } catch (e) {
+      if (e.status !== 401 || !e.datos || !e.datos.flows) throw e;
+      flujo = e.datos;
+    }
+    if (!flujo) throw new Error("El servidor respondió algo inesperado.");
+    const etapas = (flujo.flows || []).map(f => (f.stages || [])[0]);
+    const auth = etapas.includes("m.login.registration_token") ? { type: "m.login.registration_token", token: (invitacion || "").trim(), session: flujo.session }
+      : etapas.includes("m.login.dummy") ? { type: "m.login.dummy", session: flujo.session } : null;
+    if (!auth) throw new Error("Este servidor no deja crear cuentas desde aquí.");
+    if (auth.type === "m.login.registration_token" && !auth.token) throw Object.assign(new Error("Este servidor pide un código de invitación."), { codigo: "ALO_INVITACION" });
+    const datos = await api("POST", "/_matrix/client/v3/register", Object.assign(cuerpo, { auth }), { hs });
+    guardarSesion(datos, hs);
+    arrancar();
+    return Object.assign({ nombre: await nombrePropio() }, ses);
+  }
+
+  const dispositivo = () => "Aló! " + ({ windows: "para Windows", android: "para Android" }[(window.ALO_CONFIG || {}).nativo] || "web");
+  async function nombrePropio() {
+    try { return (await api("GET", "/_matrix/client/v3/profile/" + encodeURIComponent(ses.usuario))).displayname || null; } catch (e) { return null; }
   }
 
   function reanudar() {
@@ -58,7 +128,7 @@ const Matrix = (() => {
     if (ses && ses.token) { try { await api("POST", "/_matrix/client/v3/logout", {}); } catch (e) { /* ya no importa */ } }
     ses = null; since = null;
     Almacen.escribir("matrix", null);
-    fotos.forEach(u => URL.revokeObjectURL(u)); fotos.clear();
+    fotos.forEach(u => { if (u) URL.revokeObjectURL(u); }); fotos.clear();
     Object.keys(salas).forEach(k => delete salas[k]);
     App.quitarConector(id);
     App.conector(id, { ok: false, texto: "Desconectado" });
@@ -82,11 +152,11 @@ const Matrix = (() => {
         const inicial = !since;
         since = d.next_batch;
         procesar(d, inicial);
-        if (inicial) App.conector(id, { ok: true, texto: "Conectado como " + ses.usuario + " · " + Object.keys(salas).length + " chats" });
+        if (inicial || espera > 1000) App.conector(id, { ok: true, texto: "Conectado como " + ses.usuario + " · " + Object.keys(salas).length + " chats" });
         espera = 1000;
       } catch (e) {
         if (!corriendo) return;
-        if (e.codigo === "M_UNKNOWN_TOKEN") { App.conector(id, { ok: false, texto: "La sesión expiró: vuelve a entrar." }); corriendo = false; Almacen.escribir("matrix", null); return; }
+        if (e.codigo === "M_UNKNOWN_TOKEN") { App.conector(id, { ok: false, texto: "La sesión expiró: vuelve a entrar." }); corriendo = false; Almacen.escribir("matrix", null); if (App.sesionExpirada) App.sesionExpirada(); return; }
         App.conector(id, { ok: false, texto: "Sin conexión con el servidor (" + (e.message || "error") + "). Reintentando…" });
         await new Promise(r => setTimeout(r, espera));
         espera = Math.min(espera * 2, 30000);
@@ -96,13 +166,11 @@ const Matrix = (() => {
 
   function procesar(d, inicial) {
     const md = d.account_data && (d.account_data.events || []).find(e => e.type === "m.direct");
-    if (md) { directos = {}; Object.entries(md.content || {}).forEach(([u, rs]) => rs.forEach(r => { directos[r] = u; })); }
-    (d.presence && d.presence.events || []).forEach(e => {
-      Object.values(salas).forEach(s => { if (s.otro === e.sender) { s.presencia = e.content.presence; publicarSala(s); } });
-    });
+    if (md) { cuentaDirectos = md.content || {}; directos = {}; Object.entries(cuentaDirectos).forEach(([u, rs]) => (rs || []).forEach(r => { directos[r] = u; })); }
+    (d.presence && d.presence.events || []).forEach(e => { presencias[e.sender] = e.content || {}; });
     const unidas = (d.rooms && d.rooms.join) || {};
     Object.entries(unidas).forEach(([rid, r]) => {
-      const s = salas[rid] || (salas[rid] = { id: rid, miembros: {}, nombre: null, avatar: null, red: "alo", heroes: [], cifrada: false, presencia: null, otro: null });
+      const s = salas[rid] || (salas[rid] = { id: rid, miembros: {}, nombre: null, avatar: null, red: "alo", heroes: [], cifrada: false, otro: null });
       const estado = (r.state && r.state.events || []).concat((r.timeline && r.timeline.events || []).filter(e => e.state_key !== undefined));
       estado.forEach(e => aplicarEstado(s, e));
       if (r.summary && r.summary["m.heroes"]) s.heroes = r.summary["m.heroes"];
@@ -117,7 +185,30 @@ const Matrix = (() => {
         App.escribiendo("mx:" + rid, otros.length > 0, otros.map(nombreDe(s)).join(", "));
       }
     });
+    /* la presencia cambió: se repinta a quien corresponda */
+    if (!inicial) (d.presence && d.presence.events || []).forEach(e => Object.values(salas).forEach(s => { if (s.otro === e.sender) publicarSala(s); }));
+    /* invitaciones: se aceptan solas (Messenger no preguntaba si querías chatear) */
+    Object.entries((d.rooms && d.rooms.invite) || {}).forEach(([rid, r]) => aceptar(rid, r));
     Object.keys((d.rooms && d.rooms.leave) || {}).forEach(rid => { delete salas[rid]; App.quitarChat("mx:" + rid); });
+  }
+
+  async function aceptar(rid, r) {
+    if (uniendo.has(rid)) return;
+    uniendo.add(rid);
+    try {
+      const mio = (r.invite_state && r.invite_state.events || []).find(e => e.type === "m.room.member" && e.state_key === ses.usuario);
+      await api("POST", "/_matrix/client/v3/rooms/" + encodeURIComponent(rid) + "/join", {});
+      if (mio && mio.content && mio.content.is_direct && mio.sender) await marcarDirecto(mio.sender, rid);
+    } catch (e) { /* si falla, vuelve a llegar la invitación en el próximo sync */ uniendo.delete(rid); }
+  }
+
+  async function marcarDirecto(usuario, rid) {
+    const lista = new Set(cuentaDirectos[usuario] || []);
+    directos[rid] = usuario;
+    if (lista.has(rid)) return;
+    lista.add(rid);
+    cuentaDirectos = Object.assign({}, cuentaDirectos, { [usuario]: Array.from(lista) });
+    await api("PUT", "/_matrix/client/v3/user/" + encodeURIComponent(ses.usuario) + "/account_data/m.direct", cuentaDirectos).catch(() => {});
   }
 
   function aplicarEstado(s, e) {
@@ -141,13 +232,18 @@ const Matrix = (() => {
     return "Sala sin nombre";
   }
 
+  const FONDO_OK = /^f([1-9]|10)$/;
   function publicarSala(s) {
     const otro = s.otro && s.miembros[s.otro];
     const mxc = s.avatar || (otro && otro.avatar) || null;
-    const estado = { online: "en_linea", unavailable: "ausente", offline: "desconectado" }[s.presencia] || (s.red === "alo" ? "desconectado" : "en_linea");
+    const p = (s.otro && presencias[s.otro]) || null;
+    const estado = (p && ESTADOS[p["cl.alo.estado"]] && p.presence !== "offline" ? p["cl.alo.estado"] : null) ||
+      ({ online: "en_linea", unavailable: "ausente", offline: "desconectado" }[p && p.presence]) || (s.red === "alo" ? "desconectado" : "en_linea");
+    const mensaje = s.cifrada ? "🔒 Sala cifrada" : (p && p.status_msg) || (s.red === "alo" ? "" : (REDES[s.red] || REDES.otro).nombre + " · vía puente");
     const c = {
-      id: "mx:" + s.id, persona: "mx:" + (s.otro || s.id), red: s.red, con: id, nombre: nombreSala(s), estado,
-      mensaje: s.cifrada ? "🔒 Sala cifrada" : (REDES[s.red] || REDES.otro).nombre + " · vía puente Matrix", fondo: "f" + (1 + (hash(s.id) % 8)), historias: [],
+      id: "mx:" + s.id, persona: "mx:" + (s.otro || s.id), red: s.red, con: id, nombre: nombreSala(s), estado, usuario: s.otro || "",
+      mensaje, fondo: (p && FONDO_OK.test(p["cl.alo.fondo"] || "") && p["cl.alo.fondo"]) || "f" + (1 + (hash(s.id) % 8)), historias: [],
+      emoji: (p && typeof p["cl.alo.emoji"] === "string" && p["cl.alo.emoji"] && p["cl.alo.emoji"].length <= 16) ? p["cl.alo.emoji"] : undefined,
       grupo: !s.otro && s.heroes.length > 1, foto: (mxc && fotos.get(mxc)) || null
     };
     App.upsertContacto(c);
@@ -189,7 +285,10 @@ const Matrix = (() => {
       return Object.assign(base, { tipo: "zumbido", texto: "" });
     }
     const tipos = { "m.image": "📷 Foto", "m.video": "🎬 Video", "m.audio": "🎤 Audio", "m.file": "📎 " + (c.body || "Archivo"), "m.location": "📍 Ubicación" };
-    return Object.assign(base, { texto: tipos[c.msgtype] || (c.msgtype === "m.emote" ? "* " + base.nombre + " " + c.body : c.body || "") });
+    const m = Object.assign(base, { texto: tipos[c.msgtype] || (c.msgtype === "m.emote" ? "* " + base.nombre + " " + c.body : c.body || "") });
+    const ci = c["cl.alo.cita"];
+    if (ci && typeof ci === "object") m.cita = { emoji: String(ci.emoji || ""), texto: String(ci.texto || ""), foto: !!ci.foto, red: REDES[ci.red] ? ci.red : s.red };
+    return m;
   }
 
   function enviarContenido(chat, contenido, txn) {
@@ -197,15 +296,47 @@ const Matrix = (() => {
     txnPropias.add(txn);
     return api("PUT", "/_matrix/client/v3/rooms/" + encodeURIComponent(rid) + "/send/m.room.message/" + encodeURIComponent(txn), contenido);
   }
-  function enviar(chat, msg) { return enviarContenido(chat, { msgtype: "m.text", body: msg.texto }, msg.id); }
+  function enviar(chat, msg) {
+    const c = { msgtype: "m.text", body: msg.texto };
+    if (msg.cita) c["cl.alo.cita"] = msg.cita;
+    return enviarContenido(chat, c, msg.id);
+  }
   function zumbido(chat) { return enviarContenido(chat, { msgtype: "m.text", body: "🔔 ¡Zumbido!", "cl.alo.zumbido": true }, uid()); }
   function leer(chat) {
     const ult = chat.mensajes.slice().reverse().find(m => m.id && m.id.startsWith("$"));
     if (!ult || !ses) return;
     api("POST", "/_matrix/client/v3/rooms/" + encodeURIComponent(chat.id.slice(3)) + "/receipt/m.read/" + encodeURIComponent(ult.id), {}).catch(() => {});
   }
+  function teclear(chat, on) {
+    if (!ses) return;
+    api("PUT", "/_matrix/client/v3/rooms/" + encodeURIComponent(chat.id.slice(3)) + "/typing/" + encodeURIComponent(ses.usuario), on ? { typing: true, timeout: 8000 } : { typing: false }).catch(() => {});
+  }
+
+  /* tu estado de Aló! viaja en la presencia: así tus contactos ven tu estado, tu mensaje y tu imagen */
+  function presencia(y) {
+    if (!ses) return Promise.resolve();
+    const c = { presence: A_MATRIX[y.estado] || "online", status_msg: y.mensaje || "", "cl.alo.estado": y.estado || "en_linea", "cl.alo.emoji": y.emoji || "", "cl.alo.fondo": y.fondo || "" };
+    return api("PUT", "/_matrix/client/v3/presence/" + encodeURIComponent(ses.usuario) + "/status", c).catch(() => {});
+  }
+  function perfil(nombre) {
+    if (!ses || !nombre) return Promise.resolve();
+    return api("PUT", "/_matrix/client/v3/profile/" + encodeURIComponent(ses.usuario) + "/displayname", { displayname: nombre }).catch(() => {});
+  }
+  async function buscar(termino) {
+    const r = await api("POST", "/_matrix/client/v3/user_directory/search", { search_term: termino || "", limit: 20 });
+    return (r.results || []).filter(x => x.user_id !== ses.usuario);
+  }
+  /* abre (o crea) el chat con alguien y devuelve su id de chat en Aló! */
+  async function chatCon(usuario) {
+    const ya = Object.values(salas).find(s => s.otro === usuario && s.miembros[usuario] && ["join", "invite"].includes(s.miembros[usuario].membresia));
+    if (ya) return "mx:" + ya.id;
+    const { room_id } = await api("POST", "/_matrix/client/v3/createRoom", { preset: "trusted_private_chat", is_direct: true, invite: [usuario] });
+    await marcarDirecto(usuario, room_id);
+    for (let i = 0; i < 50 && !salas[room_id]; i++) await new Promise(r => setTimeout(r, 100));
+    return "mx:" + room_id;
+  }
 
   function detener() { corriendo = false; if (ctrl) ctrl.abort(); }
 
-  return { id, entrar, reanudar, salir, detener, enviar, zumbido, leer, sesion: () => ses };
+  return { id, entrar, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon, sesion: () => ses };
 })();

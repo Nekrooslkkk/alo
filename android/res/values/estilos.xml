@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- negro con brasa: la barra de arriba del celu combina con el Dark Aero -->
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">#140709</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:colorAccent">#1C6CDC</item>
+    </style>
+</resources>

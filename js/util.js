@@ -1,12 +1,21 @@
 /* ALÓ! · util.js — ayudas chicas que usa todo el resto. */
 "use strict";
-const VERSION = "0.4.1";
+const VERSION = "0.5.0";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const esMovil = () => window.matchMedia("(max-width: 760px)").matches;
 const glifo = (id, clase = "ico") => `<svg class="${clase}" aria-hidden="true"><use href="#${id}"/></svg>`;
+
+/* abre un enlace afuera: en el .exe y la APK, en el navegador del equipo; en la web, en una pestaña nueva */
+function abrirFuera(url) {
+  try {
+    if (typeof window.aloAbrirFuera === "function") return window.aloAbrirFuera(url);
+    if (window.AloAndroid && window.AloAndroid.abrirFuera) return window.AloAndroid.abrirFuera(url);
+  } catch (e) { /* cae a la pestaña nueva */ }
+  window.open(url, "_blank", "noopener");
+}
 
 function nodo(html) {
   const t = document.createElement("template");

@@ -1,0 +1,145 @@
+// Prueba de punta a punta del servidor de Aló! con dos personas: Vicente en el PC (la app de GitHub Pages, eligiendo
+// el servidor a mano) y Cami en el celu (la app que sirve el propio servidor). Crean cuentas con código de invitación,
+// chatean, ven "escribiendo…", el zumbido, el estado y el nombre, y todo sobrevive a reiniciar el servidor.
+// Uso: bash scripts/empaquetar.sh servidor ; python3 -m http.server 8731 & ; node test/prueba_servidor.js
+// Variables: ALO (app sin servidor fijo, por defecto http://localhost:8731/), ALO_SERVIDOR (binario), SALIDA (capturas).
+const { chromium, devices } = require('playwright');
+const { spawn } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path');
+const OUT = (process.env.SALIDA || os.tmpdir()) + '/';
+const APP = process.env.ALO || 'http://localhost:8731/';
+const BIN = process.env.ALO_SERVIDOR || path.join(__dirname, '..', 'servidor', 'AloServidor');
+const PUERTO = 8099, SRV = 'http://localhost:' + PUERTO + '/';
+const CODIGO = 'ALO-PRUE-BA22';
+const fallas = [];
+const revisar = (ok, que) => { console.log((ok ? 'OK   ' : 'FALLA') + ' ' + que); if (!ok) fallas.push(que); };
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const datos = fs.mkdtempSync(path.join(os.tmpdir(), 'alo-srv-'));
+fs.writeFileSync(path.join(datos, 'config.json'), JSON.stringify({ nombre_servidor: 'alo', puerto: PUERTO, invitacion: CODIGO }));
+let proceso = null;
+async function encender() {
+  proceso = spawn(BIN, ['-datos', datos], { stdio: ['ignore', 'pipe', 'pipe'] });
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(SRV + '_matrix/client/versions')).ok) return; } catch (e) { /* todavía no */ } await espera(100); }
+  throw new Error('el servidor no encendió');
+}
+async function apagar() { if (proceso) { proceso.kill(); await new Promise(r => proceso.once('exit', r)); proceso = null; } }
+const hasta = async (p, fn, arg, ms = 8000) => { try { await p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch (e) { return false; } };
+
+(async () => {
+  await encender();
+  const b = await chromium.launch();
+  const errores = [];
+  const hook = (p, quien) => {
+    p.on('console', m => { if (m.type() === 'error' && !/status of (401|403|404|429)|ERR_CONNECTION_REFUSED/.test(m.text())) errores.push(quien + ': ' + m.text()); });
+    p.on('pageerror', e => errores.push(quien + ' PAGEERROR: ' + e.message));
+  };
+
+  /* Vicente, en el PC: la app sin servidor fijo; conecta el servidor a mano y crea su cuenta */
+  const ca = await b.newContext({ viewport: { width: 1366, height: 800 } }); const a = await ca.newPage(); hook(a, 'PC');
+  await a.goto(APP + '?v=' + Date.now()); await a.waitForTimeout(600);
+  revisar((await a.textContent('.lg-servidor')).includes('Sin servidor'), 'PC: sin servidor elegido, la cuenta es local');
+  await a.click('#lgSrvCambiar'); await a.fill('#lgSrvInput', 'localhost:' + PUERTO); await a.click('#lgSrvForm button[type=submit]');
+  revisar(await hasta(a, () => document.querySelector('#lgLuz') && document.querySelector('#lgLuz').dataset.luz === 'ok'), 'PC: la luz del servidor se pone verde');
+  await a.click('#lgModo');
+  await a.fill('#lgNombre', 'vicente'); await a.fill('#lgClave', 'clave-vicente'); await a.fill('#lgClave2', 'clave-vicente'); await a.fill('#lgInvitacion', 'ALO-MALO-0000');
+  await a.click('.lg-crear'); await a.waitForTimeout(800);
+  revisar((await a.textContent('.lg-error')).includes('invitación'), 'PC: con un código de invitación malo no crea la cuenta');
+  await a.fill('#lgInvitacion', CODIGO.toLowerCase()); await a.click('.lg-crear');
+  revisar(await hasta(a, () => !document.querySelector('#app').hidden && document.querySelector('[data-nuevo-chat]'), null, 10000), 'PC: crea la cuenta, entra y aparece «Nuevo chat»');
+  revisar(await a.evaluate(() => App._S.cuenta.modo === 'servidor' && App._S.cuenta.usuario === '@vicente:alo' && !App._S.prefs.demo), 'PC: cuenta del servidor (@vicente:alo), sin chats de muestra');
+  await a.screenshot({ path: OUT + 's1-pc-entro.png' });
+
+  /* Cami, en el celu: abre la app que sirve el servidor (ya viene conectada) y crea su cuenta */
+  const cb = await b.newContext({ ...devices['Pixel 7'] }); const c = await cb.newPage(); hook(c, 'celu');
+  await c.goto(SRV + '?v=' + Date.now()); await c.waitForTimeout(600);
+  revisar((await c.textContent('.lg-servidor')).includes('localhost:' + PUERTO) && !(await c.$('#lgSrvCambiar')), 'celu: la app del servidor ya viene conectada a él');
+  await c.screenshot({ path: OUT + 's2-celu-login.png' });
+  await c.click('#lgModo');
+  await c.fill('#lgNombre', 'cami'); await c.fill('#lgClave', 'clave-cami'); await c.fill('#lgClave2', 'clave-cami'); await c.fill('#lgInvitacion', CODIGO);
+  await c.click('.lg-crear');
+  revisar(await hasta(c, () => !document.querySelector('#app').hidden, null, 10000), 'celu: Cami crea su cuenta y entra');
+  await c.click('#orbe'); await c.click('.inicio [data-est="ocupado"]'); await c.waitForTimeout(300);
+
+  /* Vicente busca a Cami y le escribe */
+  await a.click('[data-nuevo-chat]'); await a.waitForSelector('#ncBuscar');
+  await a.fill('#ncBuscar', 'cam');
+  revisar(await hasta(a, () => !!document.querySelector('.nc-persona[data-u="@cami:alo"]')), 'PC: «Nuevo chat» encuentra a Cami');
+  await a.screenshot({ path: OUT + 's3-nuevo-chat.png' });
+  await a.click('.nc-persona[data-u="@cami:alo"]');
+  revisar(await hasta(a, () => App._S.actual && App._S.actual.startsWith('mx:') && document.querySelector('.p-chat textarea')), 'PC: se abre el chat con Cami');
+  await a.fill('.p-chat textarea', 'Hola Cami! (y)'); await a.keyboard.press('Enter');
+  revisar(await hasta(c, () => Object.values(App._S.chats).some(ch => ch.con === 'matrix' && ch.mensajes.some(m => m.texto === 'Hola Cami! 👍')), null, 10000), 'celu: le llega el mensaje (y el atajo ya llegó como 👍)');
+  revisar(await c.evaluate(() => Object.values(App._S.chats).some(ch => ch.con === 'matrix' && ch.noLeidos > 0)), 'celu: el chat nuevo aparece como no leído');
+  await c.screenshot({ path: OUT + 's4-celu-llego.png' });
+  await c.click('.fila[data-chat^="mx:"]'); await c.waitForTimeout(500);
+  revisar(await c.evaluate(() => [...document.querySelectorAll('.p-chat .burbuja')].some(x => x.textContent.includes('Hola Cami!'))), 'celu: Cami abre el chat y ve el mensaje');
+  revisar(await c.evaluate(() => Math.abs(document.querySelector('#pChat').getBoundingClientRect().height - innerHeight) < 2), 'celu: el chat abierto ocupa toda la pantalla');
+
+  /* escribiendo…, respuesta, zumbido */
+  await a.type('.p-chat textarea', 'Te cuento');
+  revisar(await hasta(c, () => /escribiendo/.test(document.querySelector('.p-chat .escribiendo').textContent), null, 6000), 'celu: ve «Vicente está escribiendo…»');
+  await a.fill('.p-chat textarea', '');
+  await c.fill('.p-chat textarea', 'Holaa :)'); await c.click('.p-chat .orbe-enviar');
+  revisar(await hasta(a, () => [...document.querySelectorAll('.p-chat .burbuja')].some(x => x.textContent.includes('Holaa 🙂'))), 'PC: le llega la respuesta de Cami al tiro');
+  await c.click('.p-chat [data-a=zumbido]');
+  revisar(await hasta(a, () => !!document.querySelector('#pChat.temblor'), null, 6000), 'PC: el zumbido de Cami hace temblar el chat');
+  revisar(await hasta(a, () => Object.values(App._S.contactos).some(x => x.usuario === '@cami:alo' && x.estado === 'ocupado'), null, 6000), 'PC: ve a Cami como Ocupada (el estado viaja por el servidor)');
+  await a.screenshot({ path: OUT + 's5-pc-chat.png' });
+
+  /* el nombre para mostrar viaja */
+  await a.click('#orbe'); await a.click('.inicio [data-m="yo"]'); await a.fill('#miNombre', 'Vicente G.'); await a.waitForTimeout(1200);
+  revisar(await hasta(c, () => Object.values(App._S.contactos).some(x => x.usuario === '@vicente:alo' && x.nombre === 'Vicente G.'), null, 8000), 'celu: ve el nombre nuevo de Vicente');
+  await a.keyboard.press('Escape');
+  await c.screenshot({ path: OUT + 's6-celu-chat.png' });
+
+  /* salir, clave mala, clave buena; y reiniciar el servidor no borra nada */
+  await a.click('#orbe'); await a.click('.inicio [data-m="salir"]'); await a.waitForSelector('#lgClave');
+  await a.fill('#lgNombre', 'vicente'); await a.fill('#lgClave', 'clave-mala'); await a.click('.flecha'); await a.waitForTimeout(800);
+  revisar((await a.textContent('.lg-error')).includes('incorrectos'), 'PC: con la contraseña mala no entra');
+  await apagar(); await encender();
+  await a.fill('#lgClave', 'clave-vicente'); await a.click('.flecha');
+  revisar(await hasta(a, () => !document.querySelector('#app').hidden && Object.values(App._S.chats).some(ch => ch.con === 'matrix' && ch.mensajes.some(m => (m.texto || '').includes('Holaa'))), null, 12000), 'PC: después de reiniciar el servidor entra y sus chats siguen ahí');
+  revisar(await c.evaluate(async () => { for (let i = 0; i < 40; i++) { if (/^Conectado/.test((App._S.conectores.matrix || {}).texto || '')) return true; await new Promise(r => setTimeout(r, 250)); } return false; }), 'celu: se reconecta solo cuando el servidor vuelve');
+
+  /* la APK, simulada: la app sale de http://appassets.androidplatform.net (como en Android: sale de adentro de la APK)
+     y le habla al servidor por la IP de la red, igual que el celu. */
+  const ip = Object.values(os.networkInterfaces()).flat().find(x => x && x.family === 'IPv4' && !x.internal);
+  if (ip) {
+    const b2 = await chromium.launch();
+    const cx = await b2.newContext({ ...devices['Pixel 7'] });
+    const RAIZ = path.join(__dirname, '..');
+    await cx.route('http://appassets.androidplatform.net/**', ruta => {
+      const u = new URL(ruta.request().url());
+      let f = u.pathname === '/' ? '/index.html' : u.pathname;
+      if (f === '/alo-config.js') return ruta.fulfill({ contentType: 'text/javascript', body: 'window.ALO_CONFIG=Object.assign(window.ALO_CONFIG||{},{nativo:"android",version:"prueba"});' });
+      const archivo = path.join(RAIZ, f);
+      if (!archivo.startsWith(RAIZ) || !fs.existsSync(archivo)) return ruta.fulfill({ status: 404, body: 'no' });
+      const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+      return ruta.fulfill({ contentType: tipos[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(archivo) });
+    });
+    const x = await cx.newPage(); hook(x, 'APK');
+    await x.goto('http://appassets.androidplatform.net/index.html'); await x.waitForTimeout(600);
+    revisar(!(await x.$('.lg-descargas')), 'APK: no ofrece descargar la app (ya está instalada)');
+    await x.click('#lgSrvCambiar'); await x.fill('#lgSrvInput', ip.address + ':' + PUERTO); await x.click('#lgSrvForm button[type=submit]');
+    revisar(await hasta(x, () => document.querySelector('#lgLuz').dataset.luz === 'ok'), 'APK: llega al servidor por la IP de la red (' + ip.address + ')');
+    await x.click('#lgModo');
+    await x.fill('#lgNombre', 'juana'); await x.fill('#lgClave', 'clave-juana'); await x.fill('#lgClave2', 'clave-juana'); await x.fill('#lgInvitacion', CODIGO);
+    await x.click('.lg-crear');
+    revisar(await hasta(x, () => !document.querySelector('#app').hidden && document.querySelector('[data-nuevo-chat]'), null, 10000), 'APK: crea su cuenta y entra');
+    await x.click('[data-nuevo-chat]'); await x.fill('#ncBuscar', 'vicente');
+    await x.waitForSelector('.nc-persona'); await x.click('.nc-persona');
+    await hasta(x, () => document.querySelector('.p-chat textarea'));
+    await x.fill('.p-chat textarea', 'Hola desde la APK'); await x.click('.p-chat .orbe-enviar');
+    revisar(await hasta(a, () => Object.values(App._S.chats).some(ch => ch.mensajes.some(m => m.texto === 'Hola desde la APK')), null, 10000), 'PC: le llega el mensaje que mandó la APK');
+    revisar(await x.evaluate(() => typeof window.AloAtras === 'function' && window.AloAtras() === true && !document.querySelector('#app').classList.contains('en-chat')), 'APK: el botón atrás de Android cierra el chat');
+    await x.screenshot({ path: OUT + 's7-apk.png' });
+    await b2.close();
+  } else revisar(false, 'APK: no hay una IP de red para probar');
+
+  revisar(!errores.length, 'sin errores de consola' + (errores.length ? ':\n  ' + errores.join('\n  ') : ''));
+  await b.close();
+  await apagar();
+  fs.rmSync(datos, { recursive: true, force: true });
+  console.log(fallas.length ? `\n${fallas.length} falla(s).` : '\nTodo verde.');
+  process.exit(fallas.length ? 1 : 0);
+})().catch(async e => { console.error(e); await apagar(); process.exit(1); });

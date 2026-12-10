@@ -1,0 +1,14 @@
+{
+  "version": "0.5.0",
+  "fecha": "2026-12-10",
+  "windows": {
+    "archivo": "Alo-Instalador.exe",
+    "bytes": 8131637,
+    "sha256": "446feb515076f2622c8000013e22e39a8fdd37f1e2ca32dea7aa330f11203c57"
+  },
+  "android": {
+    "archivo": "Alo.apk",
+    "bytes": 846942,
+    "sha256": "f5de2194327d4f0424686c8227911a794299f7185c48187ae33b1bf5577f4585"
+  }
+}

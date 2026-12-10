@@ -31,6 +31,12 @@ const App = (() => {
   const LOGO = '<img src="img/logo.svg" alt="">';
   const G_X = '<svg viewBox="0 0 15 13" aria-hidden="true"><path d="M3.3 1.6 7.5 5l4.2-3.4 1.6 1.6L9.4 6.5l3.9 3.3-1.6 1.6-4.2-3.4-4.2 3.4-1.6-1.6 3.9-3.3L1.7 3.2Z"/></svg>';
   const nombreEstado = k => (k === "desconectado" ? "Aparecer sin conexión" : ESTADOS[k] || "");
+  /* ---------- servidor de Aló! (o cualquier servidor Matrix) ---------- */
+  const CFG = window.ALO_CONFIG || {};
+  const servidorActual = () => (CFG.servidorFijo ? CFG.servidor || "" : (Almacen.leer("servidor", null) ?? CFG.servidor ?? "") || "");
+  const enServidor = () => !!(S.cuenta && S.cuenta.modo === "servidor");
+  const mostrarServidor = hs => String(hs || "").replace(/^https?:\/\//, "");
+  const DESCARGAS = "https://nekrooslkkk.github.io/alo/descargas/";
 
   /* ---------- datos ---------- */
   function cargarDatos() {
@@ -114,59 +120,164 @@ const App = (() => {
   }
   function cerrarMenus() { $$(".menu").forEach(m => { if (m._ancla) m._ancla.setAttribute("aria-expanded", "false"); m.remove(); }); }
 
-  /* ================= LOGIN (como Windows 7) ================= */
+  /* ================= LOGIN (como Windows 7) =================
+     Con servidor: entra o crea la cuenta en el servidor de Aló! (la misma cuenta sirve en el PC, el celu y la web).
+     Sin servidor: la cuenta vive solo en este equipo (modo local, con chats de muestra). */
+  let modoLogin = "entrar", pruebaServidor = null;
   function pintarLogin(error = "") {
-    const L = $("#login"), c = S.cuenta;
+    const L = $("#login"), c = S.cuenta, hs = servidorActual(), crear = !!hs && modoLogin === "crear";
     document.documentElement.classList.add("en-login");
     $("#app").hidden = true; $("#bienvenida").hidden = true;
     Fondo.congelar(false);
     L.hidden = false;
     const estados = Object.keys(ESTADOS).map(k => `<option value="${k}"${(c && c.estado === k) ? " selected" : ""}>${esc(nombreEstado(k))}</option>`).join("");
+    const usuario = hs ? (c && c.modo === "servidor" && !crear ? String(c.usuario || "").replace(/^@/, "").split(":")[0] : "") : (c && c.modo !== "servidor" ? c.nombre : "");
+    const recordar = Almacen.leer("recordar", !!CFG.nativo);
+    const pide = !pruebaServidor || !pruebaServidor.ok || !pruebaServidor.alo || pruebaServidor.alo.pide_invitacion;
+    const pista = hs ? (crear ? "Elige un nombre de usuario (sin espacios) y una contraseña de 6 caracteres o más." : "") :
+      (c && c.modo !== "servidor" ? "" : "Primera vez: elige un nombre y una contraseña y tu cuenta se crea en este equipo.");
     L.innerHTML = `<div class="lg-caja">
       <div class="lg-tile"><div class="lg-logo"><img src="img/logo.svg" alt="Logo de Aló!: un celular antiguo de ojo, un auricular de sonrisa y el disco de un teléfono de rueda"></div></div>
       <h1 class="marca">ALÓ!</h1>
       <form class="lg-form" novalidate>
-        <div class="lg-fila"><input type="text" id="lgNombre" placeholder="Nombre" aria-label="Nombre" autocomplete="username" maxlength="40" value="${esc(c ? c.nombre : "")}"></div>
-        <div class="lg-fila"><input type="password" id="lgClave" placeholder="Contraseña" aria-label="Contraseña" autocomplete="${c ? "current-password" : "new-password"}">
-          <button class="flecha" type="submit" aria-label="Entrar" title="Entrar">${glifo("g-flecha", "")}</button></div>
-        <button type="button" class="lg-olvide" id="lgOlvide">¿Olvidaste tu contraseña?</button>
+        <div class="lg-fila"><input type="text" id="lgNombre" placeholder="${hs ? "Usuario" : "Nombre"}" aria-label="${hs ? "Usuario" : "Nombre"}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" value="${esc(usuario || "")}"></div>
+        <div class="lg-fila"><input type="password" id="lgClave" placeholder="Contraseña" aria-label="Contraseña" autocomplete="${crear || !c ? "new-password" : "current-password"}">
+          ${crear ? "" : `<button class="flecha" type="submit" aria-label="Entrar" title="Entrar">${glifo("g-flecha", "")}</button>`}</div>
+        ${crear ? `<div class="lg-fila"><input type="password" id="lgClave2" placeholder="Repite la contraseña" aria-label="Repite la contraseña" autocomplete="new-password"></div>
+          <div class="lg-fila"${pide ? "" : " hidden"}><input type="text" id="lgInvitacion" placeholder="Código de invitación (ALO-XXXX-XXXX)" aria-label="Código de invitación" autocomplete="off" autocapitalize="characters" maxlength="20"></div>
+          <button class="btn-aero lg-crear" type="submit">Crear cuenta</button>` : `<button type="button" class="lg-olvide" id="lgOlvide">¿Olvidaste tu contraseña?</button>`}
         <div class="lg-como">Entrar como: <select id="lgEstado" aria-label="Estado al entrar">${estados}</select></div>
-        <label class="lg-recordar"><input type="checkbox" id="lgRecordar"> Recordarme en este equipo</label>
-        <div class="lg-error${error ? " mal" : ""}" role="alert">${esc(error || (c ? "" : "Primera vez: elige un nombre y una contraseña y tu cuenta se crea en este equipo."))}</div>
+        <label class="lg-recordar"><input type="checkbox" id="lgRecordar"${recordar ? " checked" : ""}> Recordarme en este equipo</label>
+        <div class="lg-error${error ? " mal" : ""}" role="alert">${esc(error || pista)}</div>
+        ${hs ? `<button type="button" class="lg-modo" id="lgModo">${crear ? "Ya tengo cuenta: entrar" : "¿No tienes cuenta? Crea una"}</button>` : ""}
       </form>
-      <div class="lg-redes">${["ig", "wa", "tg"].map(r => `<div><button type="button" class="lg-red" data-red="${r}" aria-pressed="${S.prefs.redesDemo[r] !== false}" title="${esc(red(r).nombre)}: mostrar sus chats de muestra">${icoRed(r, false)}</button><div class="lg-red-txt">${esc(red(r).corto)}</div></div>`).join("")}</div>
+      <div class="lg-servidor" id="lgServidor"><span class="lg-luz" id="lgLuz" data-luz="${hs ? "probando" : "local"}"></span>
+        <span class="lg-srv-txt">${hs ? "Servidor: <b>" + esc(mostrarServidor(hs)) + "</b>" : "Sin servidor: tu cuenta vive solo en este equipo"}</span>
+        ${CFG.servidorFijo ? "" : `<button type="button" class="lg-srv-cambiar" id="lgSrvCambiar">${hs ? "Cambiar" : "Conectar a un servidor"}</button>`}</div>
+      <form class="lg-srv-form" id="lgSrvForm" hidden><input type="text" id="lgSrvInput" placeholder="Ej: 192.168.1.5:8008" aria-label="Dirección del servidor" autocapitalize="none" spellcheck="false" value="${esc(mostrarServidor(hs))}">
+        <button class="btn" type="submit">Usar</button>${hs ? '<button class="btn" type="button" id="lgSrvQuitar">Sin servidor</button>' : ""}</form>
+      <div class="lg-srv-msj" id="lgSrvMsj"></div>
+      ${hs ? "" : `<div class="lg-redes">${["ig", "wa", "tg"].map(r => `<div><button type="button" class="lg-red" data-red="${r}" aria-pressed="${S.prefs.redesDemo[r] !== false}" title="${esc(red(r).nombre)}: mostrar sus chats de muestra">${icoRed(r, false)}</button><div class="lg-red-txt">${esc(red(r).corto)}</div></div>`).join("")}</div>`}
     </div>
     <div class="lg-pie"><button class="cromo" data-tema-btn>${glifo("g-tema", "")}</button>
-      <span class="lg-edicion"></span>
+      <span class="lg-centro"><span class="lg-edicion"></span>${CFG.nativo ? "" : `<span class="lg-descargas">Aló! para <a href="${DESCARGAS}Alo-Instalador.exe" data-descarga="windows">Windows</a> · <a href="${DESCARGAS}Alo.apk" data-descarga="android">Android</a></span>`}</span>
       <button class="cromo" id="lgAyuda" title="Ayuda">${glifo("g-ayuda", "")}</button></div>`;
     aplicarTema();
     $(".lg-form", L).addEventListener("submit", e => { e.preventDefault(); entrar(); });
     $("[data-tema-btn]", L).addEventListener("click", () => ponerTema(S.prefs.tema === "oscuro" ? "claro" : "oscuro"));
-    $("#lgOlvide").addEventListener("click", olvideClave);
+    if ($("#lgOlvide")) $("#lgOlvide").addEventListener("click", olvideClave);
     $("#lgAyuda").addEventListener("click", mostrarAyudaEnLogin);
+    if ($("#lgModo")) $("#lgModo").addEventListener("click", () => { modoLogin = modoLogin === "crear" ? "entrar" : "crear"; pintarLogin(); });
     $$(".lg-red", L).forEach(b => b.addEventListener("click", () => {
       const r = b.dataset.red, on = b.getAttribute("aria-pressed") !== "true";
       b.setAttribute("aria-pressed", on); S.prefs.redesDemo[r] = on; guardarPrefs();
     }));
-    setTimeout(() => { const i = c ? $("#lgClave") : $("#lgNombre"); if (i && !esMovil()) i.focus(); }, 50);
+    const f = $("#lgSrvForm");
+    if ($("#lgSrvCambiar")) $("#lgSrvCambiar").addEventListener("click", () => { f.hidden = !f.hidden; if (!f.hidden) $("#lgSrvInput").focus(); });
+    f.addEventListener("submit", e => {
+      e.preventDefault();
+      const v = Matrix.normalizar($("#lgSrvInput").value);
+      if (!v) return;
+      Almacen.escribir("servidor", v); pruebaServidor = null; modoLogin = "entrar"; pintarLogin();
+    });
+    if ($("#lgSrvQuitar")) $("#lgSrvQuitar").addEventListener("click", () => { Almacen.escribir("servidor", ""); pruebaServidor = null; pintarLogin(); });
+    if (hs) revisarServidor(hs);
+    setTimeout(() => { const i = usuario ? $("#lgClave") : $("#lgNombre"); if (i && !esMovil()) i.focus(); }, 50);
+  }
+
+  /* la luz del servidor: verde responde, roja no; si pide código de invitación, se muestra el campo */
+  async function revisarServidor(hs) {
+    const r = pruebaServidor && pruebaServidor.para === hs ? pruebaServidor : Object.assign(await Matrix.probar(hs), { para: hs });
+    if (servidorActual() !== hs || !$("#lgLuz")) return;
+    const antes = pruebaServidor;
+    pruebaServidor = r;
+    $("#lgLuz").dataset.luz = r.ok ? "ok" : "mal";
+    $("#lgLuz").title = r.ok ? "El servidor responde" : "El servidor no responde";
+    const msj = $("#lgSrvMsj");
+    if (msj) msj.textContent = r.ok ? "" : r.motivo === "https"
+      ? "Esta página es segura (https) y el navegador no la deja hablar con un servidor de la casa (http). Abre Aló! desde " + mostrarServidor(hs) + " o usa la app para Windows o Android."
+      : "No responde. ¿Está encendido el servidor de Aló! en tu PC? ¿Estás en la misma red WiFi?";
+    const fila = $("#lgInvitacion") && $("#lgInvitacion").closest(".lg-fila");
+    if (fila) fila.hidden = !!(r.ok && r.alo && !r.alo.pide_invitacion);
+    /* en el .exe: si el servidor de este mismo PC está apagado, se enciende con un clic */
+    if (!r.ok && msj && CFG.servidorLocal && typeof window.aloEncenderServidor === "function" && /\/\/(localhost|127\.0\.0\.1)(:|$)/.test(hs)) {
+      msj.textContent = "El servidor de este PC está apagado. ";
+      const b = nodo('<button type="button" class="lg-srv-cambiar" id="lgEncender">Encender el servidor de este PC</button>');
+      msj.appendChild(b);
+      b.addEventListener("click", async () => {
+        b.disabled = true; b.textContent = "Encendiendo…";
+        try { await window.aloEncenderServidor(); } catch (e) { /* lo intentamos igual */ }
+        for (let i = 0; i < 8; i++) {
+          await new Promise(ok => setTimeout(ok, 1200));
+          pruebaServidor = null;
+          const otra = await Matrix.probar(hs);
+          if (otra.ok) { pruebaServidor = Object.assign(otra, { para: hs }); pintarLogin(); return; }
+        }
+        b.disabled = false; b.textContent = "Probar de nuevo";
+      });
+    }
+    if (!antes) return;
   }
 
   async function entrar() {
     Sonido.despertar();
+    const hs = servidorActual();
+    if (!hs) return entrarLocal();
+    const nombre = $("#lgNombre").value.trim(), clave = $("#lgClave").value, err = $(".lg-error"), crear = modoLogin === "crear";
+    const fallar = t => { err.textContent = t; err.classList.add("mal"); $(".lg-logo").classList.remove("marcando"); $(".lg-form").animate([{ transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "translateX(-5px)" }, { transform: "none" }], { duration: 320 }); };
+    if (!nombre) return fallar("Escribe tu nombre de usuario.");
+    if (crear) {
+      if (!/^[a-zA-Z0-9._=-]{2,32}$/.test(nombre)) return fallar("El usuario solo puede tener letras sin tilde, números, punto, guion y guion bajo (2 a 32), sin espacios.");
+      if (clave.length < 6) return fallar("La contraseña necesita al menos 6 caracteres.");
+      if (clave !== $("#lgClave2").value) return fallar("Las dos contraseñas no son iguales.");
+    } else if (!clave) return fallar("Escribe tu contraseña.");
+    $(".lg-logo").classList.add("marcando");
+    err.classList.remove("mal");
+    err.textContent = crear ? "Creando tu cuenta…" : "Entrando…";
+    try {
+      const ses = crear ? await Matrix.crearCuenta(hs, nombre, clave, ($("#lgInvitacion") || {}).value) : await Matrix.entrar(hs, nombre, clave);
+      const previa = S.cuenta && S.cuenta.usuario === ses.usuario ? S.cuenta : null;
+      /* primera vez de esta cuenta en este equipo: sin chats de muestra (se prenden en Cuentas conectadas) */
+      if (!previa) { S.prefs.demo = false; guardarPrefs(); Demo.detener(); }
+      S.cuenta = Object.assign({ emoji: "😎", fondo: "f1", mensaje: "" }, previa || {}, {
+        nombre: ses.nombre || (previa && previa.nombre) || nombre, usuario: ses.usuario, servidor: ses.hs, modo: "servidor",
+        estado: $("#lgEstado").value, creada: (previa && previa.creada) || Date.now()
+      });
+      delete S.cuenta.clave; delete S.cuenta.sal;
+      guardarCuenta();
+      Almacen.escribir("recordar", $("#lgRecordar").checked);
+      Almacen.escribir("sesion", $("#lgRecordar").checked);
+      Matrix.presencia(yo());
+      modoLogin = "entrar";
+      err.textContent = "";
+      setTimeout(bienvenida, 500);
+    } catch (e) { fallar(mensajeError(e, hs, crear)); }
+  }
+  function mensajeError(e, hs, crear) {
+    if (e.codigo === "ALO_HTTPS") return "Esta página es segura (https) y el navegador no la deja hablar con un servidor de la casa (http). Abre Aló! desde " + mostrarServidor(hs) + " o usa la app para Windows o Android.";
+    if (e instanceof TypeError) return "No responde el servidor " + mostrarServidor(hs) + ". ¿Está encendido? ¿Estás en la misma red WiFi?";
+    if (e.codigo === "M_FORBIDDEN" && !crear) return "Usuario o contraseña incorrectos.";
+    if (e.codigo === "M_LIMIT_EXCEEDED") return "Demasiados intentos. Espera un minuto y prueba de nuevo.";
+    return e.message || "Algo salió mal.";
+  }
+
+  /* modo local: la cuenta vive solo en este equipo */
+  async function entrarLocal() {
     const nombre = $("#lgNombre").value.trim(), clave = $("#lgClave").value, err = $(".lg-error");
     const fallar = t => { err.textContent = t; err.classList.add("mal"); $(".lg-logo").classList.remove("marcando"); $(".lg-form").animate([{ transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "translateX(-5px)" }, { transform: "none" }], { duration: 320 }); };
     if (!nombre) return fallar("Escribe tu nombre.");
     if (clave.length < 4) return fallar("La contraseña necesita al menos 4 caracteres.");
     $(".lg-logo").classList.add("marcando");
-    if (!S.cuenta) {
+    if (!S.cuenta || S.cuenta.modo === "servidor") {
       const sal = uid();
-      S.cuenta = { nombre, sal, clave: await huella(clave, sal), estado: $("#lgEstado").value, mensaje: "", emoji: "😎", fondo: "f1", creada: Date.now() };
+      S.cuenta = { nombre, sal, clave: await huella(clave, sal), estado: $("#lgEstado").value, mensaje: "", emoji: "😎", fondo: "f1", creada: Date.now(), modo: "local" };
     } else {
       if (norm(nombre) !== norm(S.cuenta.nombre)) return fallar("En este equipo la cuenta es de " + S.cuenta.nombre + ".");
       if (await huella(clave, S.cuenta.sal) !== S.cuenta.clave) return fallar("Contraseña incorrecta.");
       S.cuenta.estado = $("#lgEstado").value;
     }
     guardarCuenta();
+    Almacen.escribir("recordar", $("#lgRecordar").checked);
     Almacen.escribir("sesion", $("#lgRecordar").checked);
     err.textContent = ""; err.classList.remove("mal");
     setTimeout(bienvenida, 1150);
@@ -175,6 +286,13 @@ const App = (() => {
   function olvideClave() {
     const L = $("#login");
     if ($(".lg-olv", L)) return;
+    if (servidorActual()) {
+      const caja = nodo(`<div class="aviso lg-olv" style="max-width:300px;margin-top:12px">Tu cuenta vive en el servidor de Aló!. Pídele a quien lo maneja que te ponga una contraseña nueva: en el PC del servidor, en <b>Inicio ▸ Aló! ▸ Cambiar una contraseña</b> (o <code>AloServidor -cambiar-clave usuario:claveNueva</code>).
+        <button class="btn" type="button" data-no style="margin-top:8px">Entendido</button></div>`);
+      $(".lg-caja", L).appendChild(caja);
+      $("[data-no]", caja).addEventListener("click", () => caja.remove());
+      return;
+    }
     const caja = nodo(`<div class="aviso lg-olv" style="max-width:300px;margin-top:12px">Tu cuenta de Aló! vive solo en este equipo (todavía no hay servidor), así que nadie puede mandarte un correo para recuperarla.
       Si la olvidaste puedes <b>empezar de nuevo</b>: se borran tu cuenta, tus estados y los chats guardados aquí. Tus cuentas de Instagram, WhatsApp y Telegram no se tocan.
       <div style="display:flex;gap:6px;margin-top:8px"><button class="btn peligro" type="button" data-si>Empezar de nuevo</button><button class="btn" type="button" data-no>Mejor no</button></div></div>`);
@@ -210,12 +328,18 @@ const App = (() => {
     Fondo.congelar(esMovil());
     if (S.prefs.demo) Demo.arrancar(S.prefs);
     Matrix.reanudar();
+    if (enServidor()) {
+      if (!Matrix.sesion()) return pintarLogin("Tu sesión se cerró: vuelve a entrar.");
+      Matrix.presencia(yo());
+    }
     Sonido.tocar("conectar");
   }
+  /* el servidor dijo que la sesión ya no vale (se cerró en otro lado o se borró) */
+  function sesionExpirada() { if (enServidor()) { Almacen.escribir("sesion", false); Ventanas.cerrarTodas(); cerrarInicio(); pintarLogin("La sesión se cerró en el servidor: vuelve a entrar."); } }
 
   function cerrarSesion() {
     Demo.detener();
-    Matrix.detener();
+    if (enServidor()) Matrix.salir(); else Matrix.detener();
     Ventanas.cerrarTodas();
     cerrarVisor();
     cerrarMenus();
@@ -353,6 +477,7 @@ const App = (() => {
     if (est) { const ids = idsEstados(); const k = ids.indexOf(est.dataset.c); return abrirVisor(k >= 0 ? ids : [est.dataset.c], Math.max(0, k)); }
     if (e.target.closest("[data-mi]")) return abrirVisor([], 0, true);
     if (e.target.closest("[data-nuevo]")) return abrirNuevoEstado();
+    if (e.target.closest("[data-nuevo-chat]")) return abrirNuevoChat();
   }
 
   const esVistaCorreo = () => S.pestana === "chats" && S.filtro === "mail";
@@ -437,8 +562,11 @@ const App = (() => {
       if (!S.actual) pintarVacio();
     } else {
       const lista = chatsVisibles();
-      caja.innerHTML = lista.length ? agrupar(lista) :
-        `<div class="vacio-lista">${S.busqueda ? "Nada calza con «" + esc(S.busqueda) + "»." : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`;
+      /* "Nuevo chat" vive solo aquí, arriba de la lista, cuando hay servidor */
+      const nuevo = Matrix.sesion() && (S.filtro === "todo" || S.filtro === "alo") && !S.busqueda.trim()
+        ? `<button class="fila nuevo-chat" data-nuevo-chat><span class="nc-mas">+</span><span class="f-nom">Nuevo chat</span><span class="f-msj">Busca a alguien de tu servidor de Aló!</span></button>` : "";
+      caja.innerHTML = nuevo + (lista.length ? agrupar(lista) :
+        `<div class="vacio-lista">${S.busqueda ? "Nada calza con «" + esc(S.busqueda) + "»." : Matrix.sesion() ? "Todavía no hay chats. Empieza uno con «Nuevo chat»." : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`);
       if (!S.actual) pintarVacio();
     }
     actualizarTitulo();
@@ -614,7 +742,7 @@ const App = (() => {
     if (q("[data-a=atras]")) q("[data-a=atras]").addEventListener("click", () => cerrarChatMovil());
     q("[data-a=emo]").addEventListener("click", e => { e.stopPropagation(); panelEmo(v); });
     const ta = q("textarea");
-    ta.addEventListener("input", () => autoAlto(ta));
+    ta.addEventListener("input", () => { autoAlto(ta); avisarTeclas(chatId, ta.value.trim().length > 0); });
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !esMovil()) { e.preventDefault(); enviarTexto(v); } });
     q("form").addEventListener("submit", e => { e.preventDefault(); enviarTexto(v); });
     pintarMensajes(v);
@@ -836,9 +964,23 @@ const App = (() => {
     guardarDatos();
   }
 
+  /* avisa "escribiendo…" al servidor (cada 4 s mientras escribes; se apaga a los 5 s quieto o al enviar) */
+  const teclas = {};
+  function avisarTeclas(chatId, on) {
+    const ch = S.chats[chatId], con = ch && conectorDe(ch);
+    if (!con || !con.teclear) return;
+    const t = teclas[chatId] || (teclas[chatId] = { ult: 0, fin: 0 });
+    clearTimeout(t.fin);
+    if (on) {
+      if (Date.now() - t.ult > 4000) { t.ult = Date.now(); con.teclear(ch, true); }
+      t.fin = setTimeout(() => { t.ult = 0; con.teclear(ch, false); }, 5000);
+    } else if (t.ult) { t.ult = 0; con.teclear(ch, false); }
+  }
   async function enviarTexto(v) {
     const ta = $("textarea", v.cont), crudo = ta.value.replace(/\s+$/, "");
     if (!crudo.trim()) return;
+    const tk = teclas[v.chatId];
+    if (tk) { clearTimeout(tk.fin); tk.ult = 0; } /* al enviar, el servidor ya apaga el "escribiendo…" */
     // Los atajos (y) :) se convierten ANTES de enviar: así el otro lado ve 👍 aunque esté en WhatsApp.
     const texto = S.prefs.atajos ? aplicarAtajos(crudo) : crudo;
     ta.value = ""; autoAlto(ta);
@@ -1181,11 +1323,55 @@ const App = (() => {
             <div><h2 class="sec">Imagen para mostrar</h2><div class="emo-elegir" id="miEmo">${EMOS.map(e => `<button type="button" data-e="${e}" aria-pressed="${e === y.emoji}">${emoHtml(e)}</button>`).join("")}</div></div>
             <div><h2 class="sec">Fondo de la imagen</h2><div class="fondos-elegir" id="miFondo">${["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9"].map(f => `<button type="button" class="${f}" data-f="${f}" aria-pressed="${f === y.fondo}" aria-label="Fondo ${f.slice(1)}"></button>`).join("")}</div></div>
           </div>`;
-        const refrescar = () => { guardarCuenta(); $("#miAv", cuerpo).innerHTML = avatarHtml(yo(), 92); $("#miNom", cuerpo).textContent = yo().nombre; pintarLista(); };
+        let alServidor = 0, nombreAntes = yo().nombre;
+        const refrescar = () => {
+          guardarCuenta(); $("#miAv", cuerpo).innerHTML = avatarHtml(yo(), 92); $("#miNom", cuerpo).textContent = yo().nombre; pintarLista();
+          if (!enServidor()) return;
+          clearTimeout(alServidor);
+          alServidor = setTimeout(() => { Matrix.presencia(yo()); if (yo().nombre !== nombreAntes) { nombreAntes = yo().nombre; Matrix.perfil(nombreAntes); } }, 700);
+        };
         $("#miNombre", cuerpo).addEventListener("input", e => { if (e.target.value.trim()) { S.cuenta.nombre = e.target.value.trim(); refrescar(); } });
         $("#miMensaje", cuerpo).addEventListener("input", e => { S.cuenta.mensaje = e.target.value; refrescar(); });
         $("#miEmo", cuerpo).addEventListener("click", e => { const b = e.target.closest("[data-e]"); if (!b) return; S.cuenta.emoji = b.dataset.e; $$("#miEmo button", cuerpo).forEach(x => x.setAttribute("aria-pressed", x === b)); refrescar(); });
         $("#miFondo", cuerpo).addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (!b) return; S.cuenta.fondo = b.dataset.f; $$("#miFondo button", cuerpo).forEach(x => x.setAttribute("aria-pressed", x === b)); refrescar(); });
+      }
+    });
+  }
+
+  /* ================= NUEVO CHAT (con alguien de tu servidor de Aló!) ================= */
+  function abrirNuevoChat() {
+    Ventanas.abrir({
+      id: "nuevo-chat", titulo: "Nuevo chat", icono: glifo("g-chats", ""), ancho: 440, alto: 540,
+      contenido: cuerpo => {
+        cuerpo.innerHTML = `<div class="v-scroll"><label class="campo">¿Con quién quieres hablar?<input type="search" id="ncBuscar" placeholder="Nombre o usuario" autocomplete="off" autocapitalize="none"></label>
+          <div class="nc-lista" id="ncLista" role="list"><div class="vacio-lista">Buscando…</div></div>
+          <p class="nota">Aparecen las personas con cuenta en tu servidor de Aló! (${esc(mostrarServidor((S.cuenta && S.cuenta.servidor) || ""))}). Si alguien no está, que cree su cuenta con el código de invitación.</p></div>`;
+        const inp = $("#ncBuscar", cuerpo), lista = $("#ncLista", cuerpo);
+        let pedido = 0;
+        const pintar = async () => {
+          const n = ++pedido;
+          try {
+            const r = await Matrix.buscar(inp.value.trim());
+            if (n !== pedido) return;
+            lista.innerHTML = r.length ? r.map(x => `<button class="fila nc-persona" role="listitem" data-u="${esc(x.user_id)}">${avatarHtml({ nombre: x.display_name || x.user_id, estado: "en_linea", fondo: "f1" }, 34, { punto: false, titulo: false })}<span class="f-nom">${esc(x.display_name || x.user_id)}</span><span class="f-msj">${esc(x.user_id)}</span></button>`).join("")
+              : '<div class="vacio-lista">Nadie calza. Pídele a esa persona que cree su cuenta en tu servidor de Aló!.</div>';
+          } catch (e) { if (n === pedido) lista.innerHTML = '<div class="vacio-lista">No se pudo buscar: ' + esc(e.message || "sin conexión") + "</div>"; }
+        };
+        let espera = 0;
+        inp.addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(pintar, 250); });
+        lista.addEventListener("click", async e => {
+          const b = e.target.closest("[data-u]");
+          if (!b) return;
+          b.disabled = true;
+          try {
+            const id = await Matrix.chatCon(b.dataset.u);
+            Ventanas.cerrar("nuevo-chat");
+            if (S.pestana !== "chats") irA("chats");
+            abrirChat(id);
+          } catch (err) { toast({ titulo: "No se pudo abrir el chat", texto: err.message || "Revisa la conexión." }); b.disabled = false; }
+        });
+        pintar();
+        setTimeout(() => { if (!esMovil()) inp.focus(); }, 60);
       }
     });
   }
@@ -1212,6 +1398,10 @@ const App = (() => {
       ${["alo", "ig", "wa", "tg", "mail"].map(r => `<div class="cta">${icoRed(r)}<b>${esc(red(r).nombre)}</b>
         <small>${esc(COMO[r])}</small>
         <div class="acc"><label class="estado-con" title="Mostrar los chats de muestra de esta app"><input type="checkbox" data-demo="${r}"${S.prefs.redesDemo[r] !== false ? " checked" : ""}> Muestra</label></div></div>`).join("")}
+      ${enServidor() ? `<h2 class="sec">Tu cuenta de Aló!</h2>
+      <div class="cta">${icoRed("alo")}<b>${esc(S.cuenta.usuario || "")}</b><small>Servidor: ${esc(mostrarServidor(S.cuenta.servidor))}. La misma cuenta sirve en el PC, el celu y la web.</small></div>
+      <div class="aviso" style="margin:8px 0">${mx ? (mx.ok ? "🟢 " : "🟠 ") + esc(mx.texto) : "Conectando…"}</div>
+      <p class="nota">WhatsApp, Instagram y Telegram llegan por puentes que se instalan en un servidor Matrix grande (Synapse). El servidor de Aló! de tu PC todavía no los corre: está en <b>PLAN.md</b>.</p>` : `
       <h2 class="sec">Conexión real · puente Matrix</h2>
       <p class="nota">Aló! habla Matrix, un protocolo abierto. En un servidor tuyo se instalan los puentes de WhatsApp, Instagram y Telegram, y cada chat llega aquí con su icono. Sin servidor propio puedes usar cualquier cuenta Matrix para chatear por la red de Aló!.</p>
       <div class="aviso" style="margin:8px 0">${mx ? (mx.ok ? "🟢 " : "🟠 ") + esc(mx.texto) : "Sin conexión real todavía."}</div>
@@ -1220,7 +1410,7 @@ const App = (() => {
           <label class="campo">Usuario<input type="text" id="mxUsuario" placeholder="@tu_usuario:tu-servidor.cl" autocomplete="username" required></label>
           <label class="campo">Contraseña<input type="password" id="mxClave" autocomplete="current-password" required></label>
           <div><button class="btn-aero" type="submit">${glifo("g-cuentas")} Conectar</button></div>
-          <p class="nota">La contraseña va directo a tu servidor y no se guarda; Aló! guarda solo el token de la sesión en este equipo.</p></form>`}
+          <p class="nota">La contraseña va directo a tu servidor y no se guarda; Aló! guarda solo el token de la sesión en este equipo.</p></form>`}`}
       <h2 class="sec">Muestra</h2>
       <label class="opcion"><input type="checkbox" id="ctaDemo"${S.prefs.demo ? " checked" : ""}><span>Mostrar chats de muestra<small>Contactos inventados para probar la app.</small></span></label>
       <label class="opcion"><input type="checkbox" id="ctaVivo"${S.prefs.demoVivo ? " checked" : ""}><span>Mensajes de muestra en vivo<small>De vez en cuando te escribe alguien de la muestra.</small></span></label>
@@ -1318,9 +1508,13 @@ const App = (() => {
           <h2 class="sec">Atajos de emoticonos</h2>
           <div class="cols-atajos">${ATAJOS.filter((a, i, l) => l.findIndex(b => b[1] === a[1]) === i).map(([k, e]) => `<table class="tabla-atajos"><tr><td>${esc(k)}</td><td>${emoHtml(e)}</td></tr></table>`).join("")}</div>
           <h2 class="sec">Privacidad</h2>
-          <p class="nota">Tu cuenta, tus estados y los chats de muestra se guardan solo en este navegador. Si conectas un servidor Matrix, los mensajes viven en ese servidor (el tuyo), no en Aló!.</p>
+          <p class="nota">Sin servidor, tu cuenta, tus estados y los chats de muestra se guardan solo en este equipo. Con el servidor de Aló!, tus chats viven en ese servidor (tu PC): nadie más los guarda. La contraseña viaja al servidor y allá se guarda cifrada (bcrypt).</p>
+          <h2 class="sec">Servidor de Aló!</h2>
+          <p class="nota">• En la pantalla de inicio, <b>Servidor</b> dice a qué servidor entras (la luz verde es que responde). En el celu, escribe la dirección que muestra la ventana del servidor en tu PC (por ejemplo <b>192.168.1.5:8008</b>) y estén en el mismo WiFi.<br>
+          • Para crear una cuenta hace falta el <b>código de invitación</b> que muestra el servidor.<br>
+          • «<b>Nuevo chat</b>», arriba de la lista, busca a la gente de tu servidor.</p>
           <h2 class="sec">En qué va esto</h2>
-          <p class="nota">Prototipo ${VERSION}. Funciona: diseño, estados con fotos, zumbido, emoticonos, avisos y la conexión real a un servidor Matrix (con sus puentes). Falta: salas cifradas, fotos y audios dentro del chat, correo, publicar estados en las otras apps, y las versiones instalables (APK y .exe).</p></div>`;
+          <p class="nota">Prototipo ${VERSION}. Funciona: diseño, estados con fotos, zumbido, emoticonos, avisos, cuentas reales en el servidor de Aló! (tu PC) con chats entre personas, y la conexión a cualquier servidor Matrix (con sus puentes). Hay versión para Windows (.exe con instalador) y para Android (APK). Falta: salas cifradas, fotos y audios dentro del chat, correo real, publicar estados en las otras apps y avisos con la app cerrada.</p></div>`;
       }
     });
   }
@@ -1342,6 +1536,7 @@ const App = (() => {
     if (S.silenciados[ch.id] || !visibleChat(ch)) return;
     const c = S.contactos[ch.contacto] || {};
     if (m.tipo !== "zumbido") Sonido.tocar("mensaje");
+    if (typeof window.aloParpadear === "function" && !document.hasFocus()) try { window.aloParpadear(); } catch (e) { /* sin parpadeo */ }
     toast({
       titulo: ch.red === "alo" ? "Aló!" : "Aló! · " + red(ch.red).nombre, contacto: c, red: ch.red,
       quien: c.grupo ? nombreAutor(m, c) + " en " + c.nombre : c.nombre,
@@ -1368,7 +1563,7 @@ const App = (() => {
     const p = $(".prog", m); if (p && !esMovil()) p.focus();
     m.addEventListener("click", e => {
       const est = e.target.closest("[data-est]");
-      if (est) { S.cuenta.estado = est.dataset.est; guardarCuenta(); cerrarInicio(); pintarLista(); return; }
+      if (est) { S.cuenta.estado = est.dataset.est; guardarCuenta(); if (enServidor()) Matrix.presencia(yo()); cerrarInicio(); pintarLista(); return; }
       const x = e.target.closest("[data-m]");
       if (!x) return;
       cerrarInicio();
@@ -1440,18 +1635,21 @@ const App = (() => {
   }
 
   /* ================= ARRANQUE ================= */
+  /* "atrás": Esc en el PC y el botón atrás del celular. Devuelve true si cerró algo. */
+  function atras() {
+    if ($(".menu")) { cerrarMenus(); return true; }
+    if (visor) { cerrarVisor(); return true; }
+    if ($(".emo-panel")) { cerrarPanelEmo(); return true; }
+    if ($(".inicio")) { cerrarInicio(); return true; }
+    const ult = Ventanas.lista().sort((a, b) => (+b.el.style.zIndex) - (+a.el.style.zIndex))[0];
+    if (ult) { Ventanas.cerrar(ult.id); return true; }
+    const A = app();
+    if (esMovil() && A && !A.hidden && A.classList.contains("en-chat")) { cerrarChatMovil(); return true; }
+    if (A && !A.hidden && S.pestana !== "chats") { irA("chats"); return true; }
+    return false;
+  }
   function teclado(e) {
-    if (e.key === "Escape") {
-      if ($(".menu")) return cerrarMenus();
-      if (visor) return cerrarVisor();
-      if ($(".emo-panel")) return cerrarPanelEmo();
-      if ($(".inicio")) return cerrarInicio();
-      const ult = Ventanas.lista().sort((a, b) => (+b.el.style.zIndex) - (+a.el.style.zIndex))[0];
-      if (ult) return Ventanas.cerrar(ult.id);
-      const A = app();
-      if (esMovil() && A && A.classList.contains("en-chat")) cerrarChatMovil();
-      return;
-    }
+    if (e.key === "Escape") { atras(); return; }
     if (visor && document.activeElement && document.activeElement.tagName !== "INPUT") {
       if (e.key === "ArrowRight") siguienteHistoria();
       if (e.key === "ArrowLeft") anteriorHistoria();
@@ -1480,11 +1678,18 @@ const App = (() => {
     setInterval(() => { if (S.pestana === "estados") pintarLista(); }, 60000);
     if (S.cuenta && Almacen.leer("sesion", false)) mostrarApp();
     else pintarLogin();
-    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.AloAtras = atras;
+    /* en el .exe y la APK los enlaces de afuera se abren en el navegador del equipo */
+    if (CFG.nativo) document.addEventListener("click", e => {
+      const a = e.target.closest("a[href]");
+      if (!a || !/^https?:/i.test(a.href) || (a.target !== "_blank" && new URL(a.href).origin === location.origin)) return;
+      e.preventDefault(); abrirFuera(a.href);
+    }, true);
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !CFG.nativo) {
       try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) { /* la vista previa no deja: no importa */ }
     }
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, toast, _S: S };
+  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, toast, sesionExpirada, _S: S };
 })();

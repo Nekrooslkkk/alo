@@ -1,0 +1,325 @@
+// Servidor de Aló! · estado.go — lo que el servidor sabe (usuarios, sesiones, salas, mensajes, recibos, presencia)
+// y cómo lo guarda: un registro de solo-agregar (registro.jsonl). Al encender se vuelve a leer de punta a cabo.
+// Simple a propósito: un PC de la casa, unas decenas de personas, miles de mensajes.
+package main
+
+import (
+	"bufio"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"log"
+	"math/big"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Usuario struct {
+	ID     string `json:"id"`
+	Local  string `json:"local"`
+	Clave  string `json:"clave"` // bcrypt
+	Nombre string `json:"nombre"`
+	Avatar string `json:"avatar,omitempty"`
+	Creado int64  `json:"creado"`
+}
+
+type Sesion struct {
+	Token       string `json:"token"`
+	Usuario     string `json:"usuario"`
+	Dispositivo string `json:"dispositivo"`
+	Nombre      string `json:"nombre,omitempty"`
+	Creado      int64  `json:"creado"`
+}
+
+type Evento struct {
+	ID        string          `json:"event_id"`
+	Tipo      string          `json:"type"`
+	Sala      string          `json:"room_id"`
+	De        string          `json:"sender"`
+	TS        int64           `json:"origin_server_ts"`
+	Contenido json.RawMessage `json:"content"`
+	Clave     *string         `json:"state_key,omitempty"`
+	Pos       int64           `json:"pos"`
+	Txn       string          `json:"txn,omitempty"`
+	TxnDisp   string          `json:"txn_disp,omitempty"`
+}
+
+type Sala struct {
+	ID         string
+	Eventos    []*Evento
+	Estado     map[string]*Evento
+	Miembro    map[string]string // usuario → join, invite, leave
+	PosMiembro map[string]int64
+}
+
+type Recibo struct {
+	Ev    string `json:"ev"`
+	TS    int64  `json:"ts"`
+	Pos   int64  `json:"pos"`
+	EvPos int64  `json:"ev_pos"`
+}
+
+type Dato struct {
+	C   json.RawMessage
+	Pos int64
+}
+
+type Presencia struct {
+	Elegida string `json:"elegida"` // lo que la persona eligió: online, unavailable, offline
+	Mensaje string `json:"mensaje,omitempty"`
+	Alo     string `json:"alo,omitempty"` // el estado de Aló!: en_linea, ocupado, ausente, desconectado
+	Emoji   string `json:"emoji,omitempty"`
+	Fondo   string `json:"fondo,omitempty"`
+	Activo  int64  `json:"-"`
+	Pos     int64  `json:"-"`
+	Ahora   string `json:"-"` // lo que se muestra: la elegida, u offline si el equipo no da señales
+}
+
+/* un renglón del registro */
+type Registro struct {
+	K     string          `json:"k"`
+	Pos   int64           `json:"pos,omitempty"`
+	U     *Usuario        `json:"u,omitempty"`
+	S     *Sesion         `json:"s,omitempty"`
+	E     *Evento         `json:"e,omitempty"`
+	Tok   string          `json:"tok,omitempty"`
+	Sala  string          `json:"sala,omitempty"`
+	Usr   string          `json:"usr,omitempty"`
+	R     *Recibo         `json:"r,omitempty"`
+	Tipo  string          `json:"tipo,omitempty"`
+	Dato  json.RawMessage `json:"dato,omitempty"`
+	Pres  *Presencia      `json:"pres,omitempty"`
+	Clave string          `json:"clave,omitempty"`
+}
+
+type Servidor struct {
+	mu         sync.Mutex
+	cfg        Config
+	carpeta    string
+	carpetaCfg string
+	pos        int64
+	usuarios   map[string]*Usuario
+	sesiones   map[string]*Sesion
+	salas      map[string]*Sala
+	recibos    map[string]map[string]*Recibo
+	datos      map[string]map[string]*Dato
+	presencia  map[string]*Presencia
+	visto      map[string]int64 // última vez que el equipo de alguien pidió novedades
+	teclas     map[string]map[string]int64
+	posTeclas  map[string]int64
+	txns       map[string]string
+	fallas     map[string][]int64
+	aviso      chan struct{}
+	archivo    *os.File
+	esc        *bufio.Writer
+}
+
+func nuevoServidor(cfg Config, carpeta string) (*Servidor, error) {
+	s := &Servidor{cfg: cfg, carpeta: carpeta,
+		usuarios: map[string]*Usuario{}, sesiones: map[string]*Sesion{}, salas: map[string]*Sala{},
+		recibos: map[string]map[string]*Recibo{}, datos: map[string]map[string]*Dato{}, presencia: map[string]*Presencia{},
+		visto: map[string]int64{}, teclas: map[string]map[string]int64{}, posTeclas: map[string]int64{},
+		txns: map[string]string{}, fallas: map[string][]int64{}, aviso: make(chan struct{})}
+	if err := os.MkdirAll(filepath.Join(carpeta, "medios"), 0o755); err != nil {
+		return nil, err
+	}
+	ruta := filepath.Join(carpeta, "registro.jsonl")
+	if f, err := os.Open(ruta); err == nil {
+		lector := bufio.NewScanner(f)
+		lector.Buffer(make([]byte, 1<<20), 64<<20)
+		n, malos := 0, 0
+		for lector.Scan() {
+			var r Registro
+			if json.Unmarshal(lector.Bytes(), &r) != nil {
+				malos++ // un renglón a medio escribir (se cortó la luz): se ignora
+				continue
+			}
+			s.aplicar(&r)
+			n++
+		}
+		f.Close()
+		if malos > 0 {
+			log.Printf("ojo: %d renglones dañados en el registro se ignoraron", malos)
+		}
+		log.Printf("registro leído: %d cambios, %d personas, %d salas", n, len(s.usuarios), len(s.salas))
+	}
+	f, err := os.OpenFile(ruta, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	s.archivo, s.esc = f, bufio.NewWriter(f)
+	for u, p := range s.presencia {
+		p.Ahora = "offline" // al encender nadie está conectado todavía
+		_ = u
+	}
+	return s, nil
+}
+
+/* aplicar: cambia la memoria. Se usa igual al leer el registro y al recibir cambios nuevos. */
+func (s *Servidor) aplicar(r *Registro) {
+	if r.Pos > s.pos {
+		s.pos = r.Pos
+	}
+	switch r.K {
+	case "usuario":
+		s.usuarios[r.U.ID] = r.U
+	case "clave":
+		if u := s.usuarios[r.Usr]; u != nil {
+			u.Clave = r.Clave
+		}
+	case "sesion":
+		s.sesiones[r.S.Token] = r.S
+	case "fin_sesion":
+		delete(s.sesiones, r.Tok)
+	case "fin_todas":
+		for t, x := range s.sesiones {
+			if x.Usuario == r.Usr {
+				delete(s.sesiones, t)
+			}
+		}
+	case "evento":
+		s.ponerEvento(r.E)
+	case "recibo":
+		r.R.Pos = r.Pos
+		if s.recibos[r.Sala] == nil {
+			s.recibos[r.Sala] = map[string]*Recibo{}
+		}
+		s.recibos[r.Sala][r.Usr] = r.R
+	case "dato":
+		if s.datos[r.Usr] == nil {
+			s.datos[r.Usr] = map[string]*Dato{}
+		}
+		s.datos[r.Usr][r.Tipo] = &Dato{C: r.Dato, Pos: r.Pos}
+	case "presencia":
+		p := r.Pres
+		p.Pos, p.Ahora = r.Pos, p.Elegida
+		s.presencia[r.Usr] = p
+	case "perfil":
+		if u := s.usuarios[r.Usr]; u != nil {
+			if r.Tipo == "displayname" {
+				u.Nombre = r.Clave
+			} else {
+				u.Avatar = r.Clave
+			}
+		}
+	}
+}
+
+func (s *Servidor) ponerEvento(e *Evento) {
+	sala := s.salas[e.Sala]
+	if sala == nil {
+		sala = &Sala{ID: e.Sala, Estado: map[string]*Evento{}, Miembro: map[string]string{}, PosMiembro: map[string]int64{}}
+		s.salas[e.Sala] = sala
+	}
+	sala.Eventos = append(sala.Eventos, e)
+	if e.Clave != nil {
+		sala.Estado[e.Tipo+"\x1f"+*e.Clave] = e
+		if e.Tipo == "m.room.member" {
+			var c struct {
+				Membership string `json:"membership"`
+			}
+			_ = json.Unmarshal(e.Contenido, &c)
+			sala.Miembro[*e.Clave] = c.Membership
+			sala.PosMiembro[*e.Clave] = e.Pos
+		}
+	}
+	if e.Txn != "" {
+		s.txns[e.TxnDisp+"|"+e.Sala+"|"+e.Txn] = e.ID
+	}
+}
+
+/* guardar: aplica, escribe en el registro y despierta a los que esperan novedades. Siempre con s.mu tomado. */
+func (s *Servidor) guardar(r *Registro) {
+	if r.Pos == 0 {
+		s.pos++
+		r.Pos = s.pos
+		if r.E != nil {
+			r.E.Pos = r.Pos
+		}
+	}
+	s.aplicar(r)
+	if b, err := json.Marshal(r); err == nil {
+		s.esc.Write(b)
+		s.esc.WriteByte('\n')
+		s.esc.Flush()
+	} else {
+		log.Printf("no se pudo guardar un cambio: %v", err)
+	}
+	s.avisar()
+}
+
+/* avisar sin guardar (escribiendo…, presencia calculada) */
+func (s *Servidor) avanzar() int64 {
+	s.pos++
+	s.avisar()
+	return s.pos
+}
+
+func (s *Servidor) avisar() {
+	close(s.aviso)
+	s.aviso = make(chan struct{})
+}
+
+/* crea un evento de sala y lo guarda */
+func (s *Servidor) evento(sala, de, tipo string, clave *string, contenido any, txn, disp string) *Evento {
+	b, _ := json.Marshal(contenido)
+	e := &Evento{ID: "$" + aleatorio(32), Tipo: tipo, Sala: sala, De: de, TS: ahoraMs(), Contenido: b, Clave: clave, Txn: txn, TxnDisp: disp}
+	s.guardar(&Registro{K: "evento", E: e})
+	return e
+}
+
+func (s *Servidor) usuarioPorNombre(n string) *Usuario {
+	n = strings.TrimPrefix(strings.TrimSpace(n), "@")
+	if i := strings.IndexByte(n, ':'); i >= 0 {
+		n = n[:i]
+	}
+	return s.usuarios["@"+strings.ToLower(n)+":"+s.cfg.Nombre]
+}
+
+func (s *Servidor) idDe(local string) string { return "@" + local + ":" + s.cfg.Nombre }
+
+/* eventos de una sala con pos mayor a desde (los eventos están ordenados por pos) */
+func (sala *Sala) despues(desde int64) []*Evento {
+	i := sort.Search(len(sala.Eventos), func(i int) bool { return sala.Eventos[i].Pos > desde })
+	return sala.Eventos[i:]
+}
+
+func (sala *Sala) contenidoEstado(tipo, clave string) map[string]any {
+	e := sala.Estado[tipo+"\x1f"+clave]
+	if e == nil {
+		return nil
+	}
+	var m map[string]any
+	_ = json.Unmarshal(e.Contenido, &m)
+	return m
+}
+
+func ahoraMs() int64 { return time.Now().UnixMilli() }
+
+const letras = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+func aleatorio(n int) string {
+	b := make([]byte, n)
+	for i := range b {
+		k, _ := rand.Int(rand.Reader, big.NewInt(int64(len(letras))))
+		b[i] = letras[k.Int64()]
+	}
+	return string(b)
+}
+
+/* código de invitación fácil de dictar: ALO-7F3K-92QX (sin letras que se confunden) */
+func codigoInvitacion() string {
+	const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	b := make([]byte, 8)
+	for i := range b {
+		k, _ := rand.Int(rand.Reader, big.NewInt(int64(len(c))))
+		b[i] = c[k.Int64()]
+	}
+	return fmt.Sprintf("ALO-%s-%s", b[:4], b[4:])
+}
+
+func ptr(s string) *string { return &s }

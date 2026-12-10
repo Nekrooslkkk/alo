@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Aló! · Cómo conectar el celu a tu servidor</title>
+<style>
+body{margin:0;font:14px/1.55 Tahoma,Verdana,sans-serif;color:#eceff3;background:radial-gradient(70% 60% at 65% 35%,#86101b,#2b0206 55%,#000) fixed}
+main{max-width:760px;margin:30px auto;padding:22px 28px;border:1px solid #000;border-radius:3px;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 60px),rgba(14,8,10,.92);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 20px 60px rgba(0,0,0,.7)}
+h1{margin:0 0 4px;font-size:26px;font-weight:normal}h2{margin:22px 0 6px;font-size:17px;font-weight:normal;color:#80c4ff}
+code,kbd{padding:1px 5px;border:1px solid #444;border-radius:2px;background:#000;color:#bfe3ff}ol{padding-left:22px}li{margin:5px 0}
+.ok{color:#9bf07a}.ojo{padding:8px 11px;border:1px solid #6d5212;border-radius:2px;background:#241b05;color:#ffe3a0}
+a{color:#80c4ff}
+</style></head><body><main>
+<h1>📞 Cómo conectar el celu a tu servidor de Aló!</h1>
+<p>Tu PC es el servidor: guarda las cuentas y los chats. El celu, otros PC y la web se conectan a él.</p>
+<h2>1. Enciende el servidor</h2>
+<ol><li>En el menú Inicio: <b>Aló! ▸ Servidor de Aló!</b>. Se abre una ventana negra: déjala abierta (puedes minimizarla).</li>
+<li>La ventana muestra la <b>dirección para el celu</b> (algo como <code>http://192.168.1.5:8008</code>) y el <b>código para crear cuentas</b> (como <code>ALO-7F3K-92QX</code>).</li>
+<li>Si Windows pregunta por el Firewall, marca <b>Redes privadas</b> y dale <b>Permitir acceso</b>.</li></ol>
+<p class="ojo">⚠️ Tu WiFi de la casa tiene que estar como <b>red privada</b> en Windows: <i>Configuración ▸ Red e Internet ▸ (tu WiFi) ▸ Propiedades ▸ Perfil de red: Privada</i>. Si está como "Pública", el celu no va a poder conectarse.</p>
+<h2>2. En el celu</h2>
+<ol><li>Instala Aló! para Android: <a href="https://nekrooslkkk.github.io/alo/descargas/Alo.apk">nekrooslkkk.github.io/alo/descargas/Alo.apk</a> (Android te va a pedir permiso para instalar apps de "origen desconocido": dale permitir para tu navegador).</li>
+<li>Conéctate al <b>mismo WiFi</b> que el PC.</li>
+<li>Abre Aló!, toca <b>Conectar a un servidor</b> y escribe la dirección que muestra el servidor (por ejemplo <code>192.168.1.5:8008</code>). La luz se pone <span class="ok">verde</span>.</li>
+<li>Toca <b>¿No tienes cuenta? Crea una</b>: usuario, contraseña y el <b>código de invitación</b>.</li></ol>
+<p>Sin instalar nada, también puedes abrir esa misma dirección en el navegador del celu: el servidor trae Aló! adentro.</p>
+<h2>3. Fuera de la casa (opcional)</h2>
+<p>Con datos móviles el celu no ve tu WiFi. La forma más simple: instala <b>Tailscale</b> (gratis para uso personal) en el PC y en el celu, entra con la misma cuenta, y en Aló! usa la dirección <code>100.x.y.z:8008</code> que aparece en la ventana del servidor como "Por Tailscale".</p>
+<h2>4. Cosas útiles</h2>
+<ol><li><b>Alguien olvidó su contraseña:</b> Inicio ▸ Aló! ▸ <b>Cambiar una contraseña</b>.</li>
+<li><b>Código de invitación nuevo</b> (si se filtró): Inicio ▸ Aló! ▸ <b>Código de invitación</b> ▸ escribe <code>n</code>.</li>
+<li><b>Tus datos</b> están en <code>%APPDATA%\Alo\servidor</code>. Para respaldar, copia esa carpeta con el servidor apagado.</li>
+<li>Mientras el PC esté apagado o el servidor cerrado, nadie puede chatear: los mensajes no se pierden, llegan cuando vuelva.</li></ol>
+</main></body></html>

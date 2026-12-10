@@ -1,0 +1,276 @@
+// Servidor de Aló! — el servidor propio de la red Aló!, para que un PC de la casa sea el servidor.
+// Habla lo básico de Matrix (protocolo abierto): cuentas, chats, escribiendo…, recibos de lectura, presencia,
+// perfiles, búsqueda de personas y fotos. Además sirve la app web: abriendo http://IP-DEL-PC:8008 desde cualquier
+// equipo de la casa, Aló! entra directo a este servidor.
+// No federa con otros servidores ni corre puentes (WhatsApp, etc.): para eso, Synapse en un servidor de verdad (PLAN.md).
+//
+// Uso:   AloServidor                       enciende el servidor (puerto 8008)
+//
+//	AloServidor -usuarios             lista las cuentas
+//	AloServidor -cambiar-clave vicente:claveNueva
+//	AloServidor -nueva-invitacion     cambia el código para crear cuentas
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+var VERSION = "0.5.0"
+
+type Config struct {
+	Nombre     string `json:"nombre_servidor"`
+	Puerto     int    `json:"puerto"`
+	Invitacion string `json:"invitacion"`
+	Admin      string `json:"admin,omitempty"` // clave para administrar el servidor encendido desde este mismo PC
+}
+
+func carpetaDatos() string {
+	if d, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(d, "Alo", "servidor")
+	}
+	return "datos-alo"
+}
+
+func leerConfig(carpeta string) Config {
+	cfg := Config{Nombre: "alo", Puerto: 8008}
+	ruta := filepath.Join(carpeta, "config.json")
+	if b, err := os.ReadFile(ruta); err == nil {
+		_ = json.Unmarshal(b, &cfg)
+		if cfg.Admin == "" {
+			cfg.Admin = aleatorio(32)
+			guardarConfig(carpeta, cfg)
+		}
+		return cfg
+	}
+	cfg.Invitacion = codigoInvitacion()
+	cfg.Admin = aleatorio(32)
+	guardarConfig(carpeta, cfg)
+	return cfg
+}
+
+func guardarConfig(carpeta string, cfg Config) {
+	_ = os.MkdirAll(carpeta, 0o755)
+	b, _ := json.MarshalIndent(cfg, "", "  ")
+	_ = os.WriteFile(filepath.Join(carpeta, "config.json"), b, 0o600)
+}
+
+var sinPausa bool
+
+/* en Windows, si algo falla con doble clic, la ventana no se cierra antes de que alcances a leer */
+func esperarEnter() {
+	if runtime.GOOS == "windows" && !sinPausa {
+		fmt.Println("\nPresiona Enter para cerrar esta ventana.")
+		bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+}
+
+func main() {
+	datos := flag.String("datos", carpetaDatos(), "carpeta donde se guarda todo")
+	puerto := flag.Int("puerto", 0, "puerto (por defecto 8008)")
+	abierto := flag.Bool("sin-invitacion", false, "cualquiera puede crear cuenta, sin código (solo para pruebas)")
+	nuevaInv := flag.Bool("nueva-invitacion", false, "genera un código de invitación nuevo")
+	cambiar := flag.String("cambiar-clave", "", "usuario:claveNueva — le pone una contraseña nueva a una cuenta")
+	verCodigo := flag.Bool("ver-codigo", false, "muestra el código de invitación y sale")
+	lista := flag.Bool("usuarios", false, "muestra las cuentas y sale")
+	flag.BoolVar(&sinPausa, "sin-pausa", false, "no esperar Enter al terminar (para los atajos del menú Inicio)")
+	flag.Parse()
+
+	if err := os.MkdirAll(*datos, 0o755); err != nil {
+		fmt.Println("No se pudo crear la carpeta de datos:", err)
+		esperarEnter()
+		os.Exit(1)
+	}
+	if f, err := os.OpenFile(filepath.Join(*datos, "servidor.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+		log.SetOutput(io.MultiWriter(os.Stdout, f))
+	}
+	cfg := leerConfig(*datos)
+	if *verCodigo {
+		if cfg.Invitacion == "" {
+			fmt.Println("Este servidor deja crear cuentas sin código.")
+		} else {
+			fmt.Println("Código para crear cuentas:", cfg.Invitacion)
+		}
+		esperarEnter()
+		return
+	}
+	if *nuevaInv {
+		/* si el servidor está encendido, se le avisa a él (así el código nuevo vale al tiro) */
+		var r struct {
+			Codigo string `json:"codigo"`
+		}
+		if adminLocal(cfg, "/_alo/admin/invitacion", map[string]string{}, &r) == nil {
+			fmt.Println("Código de invitación nuevo:", r.Codigo)
+		} else {
+			cfg.Invitacion = codigoInvitacion()
+			guardarConfig(*datos, cfg)
+			fmt.Println("Código de invitación nuevo:", cfg.Invitacion)
+		}
+		esperarEnter()
+		return
+	}
+	if *abierto {
+		cfg.Invitacion = ""
+	}
+	if *puerto > 0 {
+		cfg.Puerto = *puerto
+	}
+	s, err := nuevoServidor(cfg, *datos)
+	if err != nil {
+		fmt.Println("No se pudo abrir el registro del servidor:", err)
+		esperarEnter()
+		os.Exit(1)
+	}
+	if *lista {
+		ids := []string{}
+		for id := range s.usuarios {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		fmt.Printf("%d cuenta(s):\n", len(ids))
+		for _, id := range ids {
+			fmt.Printf("  %-28s %s\n", id, s.usuarios[id].Nombre)
+		}
+		return
+	}
+	if *cambiar != "" {
+		partes := strings.SplitN(*cambiar, ":", 2)
+		if len(partes) == 2 {
+			/* con el servidor encendido, el cambio lo hace él (si no, no lo vería hasta reiniciarse) */
+			var r map[string]any
+			err := adminLocal(cfg, "/_alo/admin/clave", map[string]string{"usuario": partes[0], "clave": partes[1]}, &r)
+			if err == nil {
+				fmt.Println("Listo: la cuenta", r["usuario"], "tiene contraseña nueva.")
+				esperarEnter()
+				return
+			}
+			if !errors.Is(err, errApagado) {
+				fmt.Println("No se pudo:", err)
+				esperarEnter()
+				os.Exit(1)
+			}
+		}
+		u := s.usuarioPorNombre(partes[0])
+		if u == nil || len(partes) < 2 || len(partes[1]) < 6 {
+			fmt.Println("Uso: -cambiar-clave usuario:claveNueva (la clave con 6 caracteres o más, y la cuenta tiene que existir)")
+			os.Exit(1)
+		}
+		hash, _ := bcrypt.GenerateFromPassword([]byte(partes[1]), bcrypt.DefaultCost)
+		s.mu.Lock()
+		s.guardar(&Registro{K: "clave", Usr: u.ID, Clave: string(hash)})
+		s.mu.Unlock()
+		fmt.Println("Listo: la cuenta", u.ID, "tiene contraseña nueva.")
+		esperarEnter()
+		return
+	}
+
+	ln, err := net.Listen("tcp", ":"+strconv.Itoa(cfg.Puerto))
+	if err != nil {
+		fmt.Printf("No se pudo usar el puerto %d: ¿ya hay un servidor de Aló! abierto?\n(%v)\n", cfg.Puerto, err)
+		esperarEnter()
+		os.Exit(1)
+	}
+	go s.barrer()
+	cartel(cfg, *datos)
+	s.carpetaCfg = *datos
+	srv := &http.Server{Handler: s.rutas(manejadorWeb()), ReadHeaderTimeout: 15 * time.Second}
+	if err := srv.Serve(ln); err != nil {
+		log.Println("el servidor se detuvo:", err)
+		esperarEnter()
+	}
+}
+
+/* el cartel de bienvenida, con las direcciones para el celu */
+func cartel(cfg Config, datos string) {
+	p := strconv.Itoa(cfg.Puerto)
+	fmt.Println("==============================================================")
+	fmt.Println("   SERVIDOR DE ALÓ!   versión " + VERSION)
+	fmt.Println("==============================================================")
+	fmt.Println(" Encendido. Mientras esta ventana esté abierta, este PC es el")
+	fmt.Println(" servidor de Aló!. Para apagarlo, cierra la ventana.")
+	fmt.Println()
+	fmt.Println(" En este PC:                  http://localhost:" + p)
+	for _, d := range direcciones() {
+		fmt.Printf(" %-28s http://%s:%s\n", d[1]+":", d[0], p)
+	}
+	fmt.Println()
+	if cfg.Invitacion != "" {
+		fmt.Println(" Código para crear cuentas:   " + cfg.Invitacion)
+	} else {
+		fmt.Println(" Crear cuentas: abierto, sin código (modo de prueba)")
+	}
+	fmt.Println(" Datos guardados en:          " + datos)
+	fmt.Println("==============================================================")
+	if runtime.GOOS == "windows" {
+		fmt.Println(" Si Windows pregunta por el Firewall, dale \"Permitir acceso\"")
+		fmt.Println(" (redes privadas) para que el celu pueda conectarse.")
+		fmt.Println("==============================================================")
+	}
+}
+
+func direcciones() [][2]string {
+	out := [][2]string{}
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok || ipn.IP.To4() == nil {
+				continue
+			}
+			ip := ipn.IP.To4()
+			donde := "En otro equipo de la red"
+			switch {
+			case ip[0] == 100 && ip[1] >= 64 && ip[1] < 128:
+				donde = "Por Tailscale (desde afuera)"
+			case ip[0] == 192 && ip[1] == 168, ip[0] == 10, ip[0] == 172 && ip[1] >= 16 && ip[1] < 32:
+				donde = "En tu celu (mismo WiFi)"
+			}
+			out = append(out, [2]string{ip.String(), donde})
+		}
+	}
+	return out
+}
+
+var errApagado = errors.New("el servidor está apagado")
+
+/* le habla al servidor encendido en este mismo PC, con la clave de administración de su carpeta */
+func adminLocal(cfg Config, ruta string, cuerpo any, salida any) error {
+	b, _ := json.Marshal(cuerpo)
+	req, _ := http.NewRequest("POST", "http://127.0.0.1:"+strconv.Itoa(cfg.Puerto)+ruta, bytes.NewReader(b))
+	req.Header.Set("X-Alo-Admin", cfg.Admin)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return errApagado
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&e)
+		return errors.New(e.Error)
+	}
+	return json.NewDecoder(resp.Body).Decode(salida)
+}

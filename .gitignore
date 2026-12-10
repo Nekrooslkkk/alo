@@ -1,2 +1,15 @@
 node_modules/
 *.log
+/dist/
+/servidor/AloServidor
+/servidor/web/*
+!/servidor/web/LEEME.txt
+/escritorio/web/*
+!/escritorio/web/LEEME.txt
+/escritorio/*.syso
+/android/build/
+/android/assets/app/
+/servidor/*.syso
+/instalador/recursos/*.bmp
+/instalador/recursos/alo.ico
+/instalador/recursos/MicrosoftEdgeWebview2Setup.exe

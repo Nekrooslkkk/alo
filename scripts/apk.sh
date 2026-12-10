@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# ALÓ! · scripts/apk.sh VERSION — arma descargas/Alo.apk sin Gradle: aapt2 → javac → d8 → zipalign → apksigner.
+# La primera vez baja de Google las build-tools 34 y la plataforma android-34 (unos 120 MB) a $ALO_ANDROID_SDK.
+set -euo pipefail
+RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
+VERSION="${1:?falta la versión}"
+SDK="${ALO_ANDROID_SDK:-$HOME/.cache/alo-android-sdk}"
+mkdir -p "$SDK"
+for z in build-tools_r34-linux.zip platform-34-ext7_r03.zip; do
+  [ -f "$SDK/$z" ] || curl -sSL -o "$SDK/$z" "https://dl.google.com/android/repository/$z"
+done
+[ -d "$SDK/bt" ] || unzip -q "$SDK/build-tools_r34-linux.zip" -d "$SDK/bt"
+[ -d "$SDK/pl" ] || unzip -q "$SDK/platform-34-ext7_r03.zip" -d "$SDK/pl"
+BT="$(ls -d "$SDK"/bt/*/ | head -1)"; JAR="$(ls "$SDK"/pl/*/android.jar | head -1)"
+
+OUT=android/build
+rm -rf "$OUT" android/assets; mkdir -p "$OUT"/{gen,clases,dex,res,src}
+# íconos del lanzador (salen de img/iconos, que dibuja scripts/iconos.js)
+for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+  mkdir -p "$OUT/res/mipmap-${d%%:*}"; cp "img/iconos/alo-${d##*:}.png" "$OUT/res/mipmap-${d%%:*}/ic_launcher.png"
+done
+cp -r android/res/* "$OUT/res/"
+bash scripts/empaquetar.sh app android/assets/app
+cp -r android/src/* "$OUT/src/"
+sed -i "s/static final String VERSION = \"[^\"]*\"/static final String VERSION = \"$VERSION\"/" "$OUT/src/cl/nekrodeinas/alo/MainActivity.java"
+VC=$(echo "$VERSION" | awk -F. '{print $1*10000+$2*100+$3}')
+
+"$BT/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
+"$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" --manifest android/AndroidManifest.xml -A android/assets \
+  --min-sdk-version 24 --target-sdk-version 34 --version-code "$VC" --version-name "$VERSION" --java "$OUT/gen" "$OUT/res.zip"
+# -parameters: el javac de Java 21 deja parámetros sin nombre que hacen caer al d8 de las build-tools 34
+javac -nowarn -Xlint:-options -parameters -source 8 -target 8 -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -cp "$JAR" -d "$OUT/clases" $(find "$OUT/src" "$OUT/gen" -name '*.java')
+"$BT/d8" --lib "$JAR" --min-api 24 --release --output "$OUT/dex" $(find "$OUT/clases" -name '*.class')
+(cd "$OUT/dex" && zip -q -j ../base.apk classes.dex)
+"$BT/zipalign" -p -f 4 "$OUT/base.apk" "$OUT/alineada.apk"
+# llave de PRUEBA (está en el repo a propósito, para que cualquier sesión pueda sacar actualizaciones que se instalen
+# encima). Antes de repartir la app a mucha gente o subirla a Play: llave privada nueva, fuera del repo.
+[ -f android/alo-pruebas.jks ] || keytool -genkeypair -keystore android/alo-pruebas.jks -alias alo -keyalg RSA -keysize 2048 \
+  -validity 10000 -storepass alo-pruebas -keypass alo-pruebas -dname "CN=Alo, O=Nekrodeinas, C=CL"
+mkdir -p descargas
+"$BT/apksigner" sign --v4-signing-enabled false --ks android/alo-pruebas.jks --ks-pass pass:alo-pruebas --key-pass pass:alo-pruebas --ks-key-alias alo \
+  --out descargas/Alo.apk "$OUT/alineada.apk"
+"$BT/apksigner" verify --print-certs descargas/Alo.apk | head -3
+"$BT/aapt2" dump badging descargas/Alo.apk | head -4
+ls -la descargas/Alo.apk

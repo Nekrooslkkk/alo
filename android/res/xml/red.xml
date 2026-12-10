@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- el servidor de Aló! en el PC de la casa habla http (sin certificado): se permite -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
