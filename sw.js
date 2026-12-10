@@ -1,9 +1,9 @@
 /* ALÓ! · sw.js — guarda la app para que abra sin internet (se degrada, no se rompe). */
 "use strict";
-const CACHE = "alo-0.4.0";
-const ARCHIVOS = ["./", "index.html", "css/alo.css?v=0.4.0", "img/logo.svg", "manifest.webmanifest",
-  "js/util.js?v=0.4.0", "js/emoji.js?v=0.4.0", "js/fondo.js?v=0.4.0", "js/ventanas.js?v=0.4.0", "js/redes.js?v=0.4.0",
-  "js/demo.js?v=0.4.0", "js/matrix.js?v=0.4.0", "js/musica.js?v=0.4.0", "js/reproductor.js?v=0.4.0", "js/app.js?v=0.4.0",
+const CACHE = "alo-0.4.1";
+const ARCHIVOS = ["./", "index.html", "css/alo.css?v=0.4.1", "img/logo.svg", "manifest.webmanifest",
+  "js/util.js?v=0.4.1", "js/emoji.js?v=0.4.1", "js/fondo.js?v=0.4.1", "js/ventanas.js?v=0.4.1", "js/redes.js?v=0.4.1",
+  "js/demo.js?v=0.4.1", "js/matrix.js?v=0.4.1", "js/musica.js?v=0.4.1", "js/reproductor.js?v=0.4.1", "js/app.js?v=0.4.1",
   "fonts/alo-sans.woff2", "fonts/alo-sans-bold.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

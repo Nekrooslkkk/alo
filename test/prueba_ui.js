@@ -79,7 +79,7 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   /* chat */
   await p.click('[data-chat="d-juanito-wa"]'); await p.waitForTimeout(500);
   await p.fill('.p-chat textarea', 'Ya po (y)'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-  revisar(await p.evaluate(() => [...document.querySelectorAll('.p-chat .grupo.yo .txt')].some(t => t.textContent.includes('Ya po 👍'))), 'PC: el atajo (y) se manda como 👍');
+  revisar(await p.evaluate(() => [...document.querySelectorAll('.p-chat .grupo.yo .txt')].some(t => t.textContent.includes('Ya po 👍') && !!t.querySelector('.emo-retro .emo-svg'))), 'PC: el atajo (y) se manda como 👍 con emoticono retro brillante');
   await p.screenshot({ path: OUT + 'p4-chat.png' });
   await p.click('.p-chat .c-barra [data-a=zumbido]'); await p.waitForTimeout(120);
   revisar(await p.evaluate(() => !!document.querySelector('#pChat.temblor')), 'PC: el zumbido hace temblar el chat');
@@ -132,17 +132,17 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   await p.screenshot({ path: OUT + 'p6-visor-foto.png' });
   await p.keyboard.press('Escape');
   await p.screenshot({ path: OUT + 'p7-estados.png' });
-  /* Correo estilo Hotmail clásico */
+  /* Correo estilo Hotmail clásico completo */
   await p.click('.a-item[data-f="mail"]'); await p.waitForTimeout(350);
-  revisar(await p.isVisible('#correoBarra') && (await p.$$eval('.fila-correo', l => l.length)) >= 3, 'PC: Correo muestra barra clásica de carpetas y lista de correos');
-  await p.click('[data-chat="d-biblio"]'); await p.waitForTimeout(300);
-  revisar(await p.isVisible('.hm-vista .hm-asunto') && (await p.textContent('.hm-vista .hm-asunto')).includes('préstamo'), 'PC: Correo abre lectura estilo Hotmail clásico con asunto, remitente y adjunto');
+  revisar(await p.isVisible('#correoBarra') && (await p.$$eval('.c-carpeta', l => l.length)) === 6 && (await p.$$eval('.fila-correo', l => l.length)) >= 3, 'PC: Correo muestra 6 carpetas clásicas (Entrada, Destacados, Enviados, Borradores, Spam, Papelera)');
+  await p.click('[data-chat="d-taller-mail"]'); await p.waitForTimeout(300);
+  revisar(await p.isVisible('.hm-toolbar [data-hm="reenviar"]') && await p.isVisible('.hm-toolbar [data-hm="responder-todos"]') && await p.isVisible('.hm-toolbar [data-hm="imprimir"]'), 'PC: Correo trae barra clásica completa (Responder, A todos, Reenviar, Destacar, Spam, Imprimir)');
   await p.screenshot({ path: OUT + 'p9-correo.png' });
   await p.click('[data-correo="nuevo"]'); await p.waitForTimeout(350);
-  await p.fill('#hmPara', 'amigo@ejemplo.cl'); await p.fill('#hmAsunto', 'Prueba Hotmail Aero'); await p.fill('#hmTexto', 'Hola desde Aló! 0.4');
+  await p.fill('#hmPara', 'amigo@ejemplo.cl'); await p.fill('#hmCC', 'copia@ejemplo.cl'); await p.fill('#hmAsunto', 'Prueba Hotmail Aero'); await p.fill('#hmTexto', '**Hola** desde Aló! 0.4.1');
   await p.click('#hmEnviar'); await p.waitForTimeout(400);
-  revisar(await p.evaluate(() => App._S.carpetaCorreo === 'enviados' && Object.values(App._S.chats).some(c => c.red === 'mail' && c.carpeta === 'enviados')), 'PC: Nuevo correo se envía y queda en Enviados');
-  /* Reproductor de Aló!: abrir desde el orbe, crear playlist, corregir Artista desconocido y editar reproducciones */
+  revisar(await p.evaluate(() => App._S.carpetaCorreo === 'enviados' && Object.values(App._S.chats).some(c => c.red === 'mail' && c.carpeta === 'enviados' && c.cc === 'copia@ejemplo.cl')), 'PC: Nuevo correo con CC y formato se envía y queda en Enviados');
+  /* Reproductor de Aló!: abrir desde el orbe, crear playlist, corregir Artista desconocido (sin editar reproducciones) */
   await p.click('#orbe'); await p.waitForTimeout(250);
   await p.click('.inicio [data-m="reproductor"]');
   await p.waitForSelector('[data-id="reproductor"] .rep-wm-card', { timeout: 6000 });
@@ -152,9 +152,10 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   revisar(await p.evaluate(() => Reproductor._E.playlists.some(pl => pl.nombre === 'Noche Dark Aero')), 'Reproductor: crea playlists propias');
   await p.click('[data-rv="dudosos"]'); await p.waitForTimeout(250);
   await p.click('[data-ed="m-demo-2"]'); await p.waitForTimeout(250);
-  await p.fill('#edArtista', 'Los Prisioneros'); await p.fill('#edReps', '15'); await p.click('#edGuardar'); await p.waitForTimeout(350);
-  revisar(await p.evaluate(() => { const x = Reproductor._E.canciones.find(c => c.id === 'm-demo-2'); return x && x.artista === 'Los Prisioneros' && x.reproducciones === 15 && !x.dudoso; }),
-    'Reproductor: corrige Artista desconocido y edita las reproducciones manualmente');
+  revisar(!(await p.$('#edReps')), 'Reproductor: no permite editar reproducciones manualmente');
+  await p.fill('#edArtista', 'Los Prisioneros'); await p.click('#edGuardar'); await p.waitForTimeout(350);
+  revisar(await p.evaluate(() => { const x = Reproductor._E.canciones.find(c => c.id === 'm-demo-2'); return x && x.artista === 'Los Prisioneros' && x.reproducciones === 2 && !x.dudoso; }),
+    'Reproductor: corrige Artista desconocido manteniendo las reproducciones reales');
   await p.click('[data-rv="todas"]'); await p.waitForTimeout(250);
   await p.screenshot({ path: OUT + 'p10-reproductor.png' });
   await p.click('[data-id="reproductor"] .cb.cerrar'); await p.waitForTimeout(250);

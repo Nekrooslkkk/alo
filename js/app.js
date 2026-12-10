@@ -21,7 +21,7 @@ const App = (() => {
   const S = {
     cuenta: Almacen.leer("cuenta", null), prefs: cargarPrefs(),
     contactos: {}, chats: {}, misHistorias: [], vistas: {}, silenciados: {},
-    actual: null, pestana: "chats", filtro: "todo", carpetaCorreo: "entrada", busqueda: "",
+    actual: null, pestana: "chats", filtro: "todo", carpetaCorreo: "entrada", filtroCorreo: "todos", busqueda: "",
     escribiendo: {}, vistasChat: new Set(), conectores: {}, ultimoZumbido: {}
   };
   const nav = { hist: [{ pestana: "chats", filtro: "todo" }], pos: 0 };
@@ -37,9 +37,9 @@ const App = (() => {
     const d = Almacen.leer("datos", null);
     if (d && d.contactos && d.chats) {
       Object.assign(S, { contactos: d.contactos, chats: d.chats, misHistorias: d.misHistorias || [], vistas: d.vistas || {}, silenciados: d.silenciados || {} });
-      /* 0.4: suma los nuevos correos de muestra si el equipo traía datos de la 0.3 */
+      /* 0.4: suma los nuevos correos de muestra si el equipo traía datos anteriores */
       const sem = Demo.sembrar();
-      ["d-taller-mail", "d-sello-mail", "d-alo-mail"].forEach(id => {
+      ["d-taller-mail", "d-sello-mail", "d-alo-mail", "d-spam-mail"].forEach(id => {
         if (!S.chats[id] && sem.chats[id]) { S.contactos[id] = sem.contactos[id]; S.chats[id] = sem.chats[id]; }
       });
       Object.values(S.chats).forEach(ch => { if (ch.red === "mail" && !ch.carpeta) ch.carpeta = "entrada"; });
@@ -334,6 +334,13 @@ const App = (() => {
   /* ---------- lista ---------- */
   let ultClic = { id: null, t: 0 };
   function clicLista(e) {
+    const star = e.target.closest("[data-estrella]");
+    if (star) {
+      e.stopPropagation();
+      const c = S.chats[star.dataset.estrella];
+      if (c) { c.destacado = !c.destacado; guardarDatos(); pintarLista(); if (S.actual === c.id) actualizar(c.id); }
+      return;
+    }
     const ch = e.target.closest("[data-chat]");
     if (ch) {
       const id = ch.dataset.chat, ahora = Date.now();
@@ -358,8 +365,18 @@ const App = (() => {
   function cuerpoCorreo(texto) {
     return String(texto || "").replace(/^Asunto:[^\n]*\n*/i, "").trim();
   }
+  function formatoCorreoHtml(texto) {
+    return cuerpoCorreo(texto).split("\n").map(lin => {
+      if (/^>\s?/.test(lin)) return `<blockquote class="hm-cita">${textoAHtml(lin.replace(/^>\s?/, ""), false)}</blockquote>`;
+      let h = textoAHtml(lin, false);
+      h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|\s)_([^_]+)_(?=\s|[.,!?;:]|$)/g, "$1<em>$2</em>");
+      return h || "<br>";
+    }).join("\n");
+  }
   function clicBarraCorreo(e) {
     if (e.target.closest("[data-correo='nuevo']")) return abrirNuevoCorreo();
+    const fc = e.target.closest("[data-fcorreo]");
+    if (fc) { S.filtroCorreo = fc.dataset.fcorreo; return pintarLista(); }
     const c = e.target.closest("[data-carpeta]");
     if (c) { S.carpetaCorreo = c.dataset.carpeta; S.actual = null; pintarVacio(); pintarLista(); }
   }
@@ -370,10 +387,14 @@ const App = (() => {
     b.hidden = !on;
     if (!on) return;
     const mails = chatsVis().filter(ch => ch.red === "mail");
-    const cnt = k => mails.filter(ch => (ch.carpeta || "entrada") === k).length;
-    const carpeta = (k, nom) => `<button type="button" class="c-carpeta" data-carpeta="${k}" aria-pressed="${S.carpetaCorreo === k}">${glifo("g-carpeta", "")}<span>${nom}</span><b>${cnt(k)}</b></button>`;
-    b.innerHTML = `<div class="correo-bar-top"><button type="button" class="btn-aero" data-correo="nuevo">${glifo("g-correo-nuevo", "")} Nuevo correo</button><span class="correo-marca">Correo clásico · Aló! Mail</span></div>
-      <div class="correo-carpetas">${carpeta("entrada", "Entrada")}${carpeta("enviados", "Enviados")}${carpeta("borradores", "Borradores")}</div>`;
+    const cnt = k => k === "destacados"
+      ? mails.filter(ch => ch.destacado && ch.carpeta !== "papelera" && ch.carpeta !== "spam").length
+      : mails.filter(ch => (ch.carpeta || "entrada") === k).length;
+    const carpeta = (k, nom, ico = "g-carpeta") => `<button type="button" class="c-carpeta" data-carpeta="${k}" aria-pressed="${S.carpetaCorreo === k}">${glifo(ico, "")}<span>${nom}</span><b>${cnt(k)}</b></button>`;
+    const filt = (k, nom) => `<button type="button" class="c-fbtn" data-fcorreo="${k}" aria-pressed="${S.filtroCorreo === k}">${nom}</button>`;
+    b.innerHTML = `<div class="correo-bar-top"><button type="button" class="btn-aero" data-correo="nuevo">${glifo("g-correo-nuevo", "")} Nuevo correo</button><span class="correo-marca">Windows Live · Aló! Mail</span></div>
+      <div class="correo-carpetas">${carpeta("entrada", "Entrada")}${carpeta("destacados", "Destacados", "g-estrella")}${carpeta("enviados", "Enviados")}${carpeta("borradores", "Borradores")}${carpeta("spam", "Spam", "g-spam")}${carpeta("papelera", "Papelera", "g-borrar")}</div>
+      <div class="correo-filtros"><span>Ver:</span>${filt("todos", "Todos")}${filt("noleidos", "No leídos")}${filt("adjuntos", "Con adjuntos")}</div>`;
   }
 
   function chatsVisibles() {
@@ -381,7 +402,11 @@ const App = (() => {
     return chatsVis().filter(ch => {
       if (esVistaCorreo()) {
         if (ch.red !== "mail") return false;
-        if ((ch.carpeta || "entrada") !== S.carpetaCorreo) return false;
+        const carp = ch.carpeta || "entrada";
+        if (S.carpetaCorreo === "destacados") { if (!ch.destacado || carp === "papelera" || carp === "spam") return false; }
+        else if (carp !== S.carpetaCorreo) return false;
+        if (S.filtroCorreo === "noleidos" && !(ch.noLeidos > 0)) return false;
+        if (S.filtroCorreo === "adjuntos" && !ch.mensajes.some(m => m.adjuntos && m.adjuntos.length)) return false;
       } else {
         if (ch.red === "mail" && ch.carpeta && ch.carpeta !== "entrada") return false;
         if (S.filtro !== "todo" && ch.red !== S.filtro) return false;
@@ -404,10 +429,11 @@ const App = (() => {
     if (S.pestana === "estados") pintarEstados(caja);
     else if (esVistaCorreo()) {
       const lista = chatsVisibles();
-      const nomCarp = { entrada: "Bandeja de entrada", enviados: "Enviados", borradores: "Borradores" }[S.carpetaCorreo] || "Correo";
-      caja.innerHTML = lista.length
-        ? `<div class="g-cab">${esc(nomCarp)} <small>(${lista.length})</small></div>` + lista.map(itemCorreo).join("")
-        : `<div class="vacio-lista">No hay correos en ${esc(nomCarp)}.</div>`;
+      const nomCarp = { entrada: "Bandeja de entrada", destacados: "Destacados", enviados: "Enviados", borradores: "Borradores", spam: "Correo no deseado", papelera: "Papelera" }[S.carpetaCorreo] || "Correo";
+      caja.innerHTML = `<div class="hm-cols"><span>De / Asunto</span><span>Fecha</span></div>` +
+        (lista.length
+          ? `<div class="g-cab">${esc(nomCarp)} <small>(${lista.length})</small></div>` + lista.map(itemCorreo).join("")
+          : `<div class="vacio-lista">No hay correos en ${esc(nomCarp)}.</div>`);
       if (!S.actual) pintarVacio();
     } else {
       const lista = chatsVisibles();
@@ -419,16 +445,16 @@ const App = (() => {
   }
   function itemCorreo(ch) {
     const c = S.contactos[ch.contacto] || { nombre: "?" }, u = ultimo(ch), n = S.silenciados[ch.id] ? 0 : (ch.noLeidos || 0);
-    const asunto = asuntoCorreo(ch), texto = u ? cuerpoCorreo(u.texto) : "";
+    const asunto = asuntoCorreo(ch), texto = u ? cuerpoCorreo(u.texto).replace(/\*\*|_/g, "").replace(/^>\s*/gm, "") : "";
     const tieneAdj = ch.mensajes.some(m => m.adjuntos && m.adjuntos.length);
     const etiqueta = ch.carpeta === "enviados" ? "Para: " + c.nombre : ch.carpeta === "borradores" ? "[Borrador] " + c.nombre : c.nombre;
-    return `<button class="fila fila-correo${n ? " no-leidos" : ""}" role="listitem" data-chat="${esc(ch.id)}" aria-current="${S.actual === ch.id}">
+    return `<div class="fila fila-correo${n ? " no-leidos" : ""}" role="listitem" tabindex="0" data-chat="${esc(ch.id)}" aria-current="${S.actual === ch.id}">
       <span class="sobre-ico${n ? " nuevo" : ""}">${icoRed("mail", false)}</span>
-      <span class="f-nom">${esc(etiqueta)}</span>
+      <span class="f-nom">${ch.prioridad === "alta" ? '<b class="hm-prio-mini" title="Prioridad alta">!</b> ' : ""}${esc(etiqueta)}</span>
       <span class="f-hora">${tieneAdj ? glifo("g-adjunto", "adj-mini") : ""}${u ? esc(horaCorta(u.t)) : ""}</span>
       <span class="f-asunto">${esc(asunto)}</span>
       <span class="f-msj">${previaHtml(texto, false)}</span>
-      <span class="f-der">${n ? `<span class="perla">${conteo(n)}</span>` : ""}</span></button>`;
+      <span class="f-der"><button type="button" class="hm-star${ch.destacado ? " on" : ""}" data-estrella="${esc(ch.id)}" title="${ch.destacado ? "Quitar destacado" : "Destacar correo"}" aria-label="Destacar">${ch.destacado ? "★" : "☆"}</button>${n ? `<span class="perla">${conteo(n)}</span>` : ""}</span></div>`;
   }
   /* grupos como en el Explorador: Sin leer, Hoy, Ayer, Esta semana, Antes */
   function agrupar(lista) {
@@ -484,7 +510,7 @@ const App = (() => {
   }
   function miniEstado(h, extra = "") {
     const fondo = h.foto ? "f10" : (h.fondo || "f2");
-    return `<span class="est-mini ${esc(fondo)}">${h.foto ? `<img src="${esc(h.foto)}" alt="" loading="lazy">` : `<span class="emo">${esc(h.emoji || "")}</span>`}${h.texto ? `<span class="est-txt">${previaHtml(h.texto, S.prefs.atajos)}</span>` : ""}${extra}</span>`;
+    return `<span class="est-mini ${esc(fondo)}">${h.foto ? `<img src="${esc(h.foto)}" alt="" loading="lazy">` : (h.emoji ? emoHtml(h.emoji) : "")}${h.texto ? `<span class="est-txt">${previaHtml(h.texto, S.prefs.atajos)}</span>` : ""}${extra}</span>`;
   }
   const redesIcos = rs => `<span class="redes-m">${(rs || ["alo"]).map(r => icoRed(r)).join("")}</span>`;
   function pintarEstados(caja) {
@@ -551,7 +577,7 @@ const App = (() => {
     }
     p.innerHTML = `<div class="c-vacio"><img src="img/logo.svg" alt=""><h3>Elige una conversación</h3>
       <p>Todos tus chats en un solo lugar: Aló!, Instagram, WhatsApp, Telegram y correo. Sin reels, sin feed. Solo tu gente.</p>
-      <div class="reels">Reels vistos hoy en Aló!: <b>0</b> <span class="emo">😎</span></div></div>`;
+      <div class="reels">Reels vistos hoy en Aló!: <b>0</b> ${emoHtml("😎")}</div></div>`;
   }
 
   function plantillaChat(ch, c, enVentana) {
@@ -601,71 +627,129 @@ const App = (() => {
     const ch = S.chats[chatId], c = S.contactos[ch.contacto] || { nombre: "?", usuario: "" };
     S.vistasChat.forEach(v => { if (v.cont === cont) S.vistasChat.delete(v); });
     cont.style.setProperty("--rc", red("mail").rc);
-    const asunto = asuntoCorreo(ch), y = yo();
+    const asunto = asuntoCorreo(ch), y = yo(), carp = ch.carpeta || "entrada";
     const miDir = (y.nombre || "usuario").toLowerCase().replace(/\s+/g, ".") + "@alo.local";
     const prim = ch.mensajes[0] || {}, ult = ultimo(ch) || prim;
     const adj = ch.mensajes.flatMap(m => m.adjuntos || []);
     const fechaLarga = t => t ? new Date(t).toLocaleString("es-CL", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "";
+    const enEspecial = carp === "spam" || carp === "papelera";
     cont.innerHTML = `<div class="hm-vista">
+      <div class="hm-toolbar">
+        ${enVentana ? "" : `<button class="cromo atras" data-a="atras" aria-label="Volver a la bandeja">${glifo("g-atras", "")}</button>`}
+        ${carp === "borradores" ? `<button type="button" class="btn-aero" data-hm="editar-borr">${glifo("g-correo-nuevo", "")} Seguir escribiendo</button>` : ""}
+        <button type="button" class="btn" data-hm="responder">${glifo("g-responder", "")} Responder</button>
+        ${ch.cc ? `<button type="button" class="btn" data-hm="responder-todos">${glifo("g-responder", "")} A todos</button>` : ""}
+        <button type="button" class="btn" data-hm="reenviar">${glifo("g-reenviar", "")} Reenviar</button>
+        <button type="button" class="btn" data-hm="destacar" aria-pressed="${!!ch.destacado}">${glifo("g-estrella", "")} ${ch.destacado ? "Destacado" : "Destacar"}</button>
+        <button type="button" class="btn" data-hm="noleido">No leído</button>
+        ${enEspecial ? `<button type="button" class="btn" data-hm="restaurar">${glifo("g-restaurar", "")} Mover a Entrada</button>` :
+          `<button type="button" class="btn" data-hm="spam">${glifo("g-spam", "")} Spam</button>`}
+        <button type="button" class="btn peligro" data-hm="borrar">${glifo("g-borrar", "")} ${carp === "papelera" ? "Borrar definitivo" : "Eliminar"}</button>
+        <button type="button" class="btn" data-hm="imprimir" title="Imprimir correo">${glifo("g-imprimir", "")} Imprimir</button>
+      </div>
       <div class="hm-cab banda"><div class="banda-lineas"></div>
         <div class="hm-cab-top">
-          ${enVentana ? "" : `<button class="cromo atras" data-a="atras" aria-label="Volver a la bandeja">${glifo("g-atras", "")}</button>`}
-          <h2 class="hm-asunto">${esc(asunto)}</h2>
-          <div class="hm-acc">
-            <button type="button" class="btn" data-hm="responder">${glifo("g-responder", "")} Responder</button>
-            <button type="button" class="btn" data-hm="noleido">Marcar no leído</button>
-            <button type="button" class="btn peligro" data-hm="borrar">${glifo("g-borrar", "")} Eliminar</button>
-          </div>
+          <h2 class="hm-asunto">${ch.prioridad === "alta" ? '<span class="hm-prio-badge">! Prioridad alta</span> ' : ""}${esc(asunto)}</h2>
+          <span class="hm-carp-tag">${esc({ entrada: "Entrada", enviados: "Enviados", borradores: "Borradores", spam: "Spam", papelera: "Papelera" }[carp] || carp)}</span>
         </div>
         <div class="hm-meta">
           ${avatarHtml(c, 42, { punto: false, titulo: false })}
           <div class="hm-campos">
-            <div><b>De:</b> ${ch.carpeta === "enviados" ? esc(y.nombre) + " &lt;" + esc(miDir) + "&gt;" : esc(c.nombre) + (c.usuario ? " &lt;" + esc(c.usuario) + "&gt;" : "")}</div>
-            <div><b>Para:</b> ${ch.carpeta === "enviados" ? esc(c.nombre) + (c.usuario ? " &lt;" + esc(c.usuario) + "&gt;" : "") : esc(y.nombre) + " &lt;" + esc(miDir) + "&gt;"}</div>
+            <div><b>De:</b> ${carp === "enviados" || carp === "borradores" ? esc(y.nombre) + " &lt;" + esc(miDir) + "&gt;" : esc(c.nombre) + (c.usuario ? " &lt;" + esc(c.usuario) + "&gt;" : "")}</div>
+            <div><b>Para:</b> ${carp === "enviados" || carp === "borradores" ? esc(c.nombre) + (c.usuario ? " &lt;" + esc(c.usuario) + "&gt;" : "") : esc(y.nombre) + " &lt;" + esc(miDir) + "&gt;"}</div>
+            ${ch.cc ? `<div><b>CC:</b> ${esc(ch.cc)}</div>` : ""}
             <div><b>Fecha:</b> ${esc(fechaLarga(ult.t))}</div>
           </div>
         </div>
-        ${adj.length ? `<div class="hm-adjuntos">${adj.map(a => `<span class="hm-adj">${glifo("g-adjunto", "")} <b>${esc(a.nombre)}</b> <small>(${esc(a.peso || "")})</small></span>`).join("")}</div>` : ""}
+        ${adj.length ? `<div class="hm-adjuntos">${adj.map(a => `<button type="button" class="hm-adj" data-adj="${esc(a.nombre)}">${glifo("g-adjunto", "")} <b>${esc(a.nombre)}</b> <small>(${esc(a.peso || "")})</small></button>`).join("")}</div>` : ""}
       </div>
       <div class="hm-cuerpo">
         ${ch.mensajes.map((m, idx) => `<article class="hm-msg${m.de === "yo" ? " yo" : ""}">
           ${idx > 0 ? `<div class="hm-msg-sep"><b>${esc(nombreAutor(m, c))}</b> · <small>${esc(fechaLarga(m.t))}</small></div>` : ""}
-          <div class="hm-texto">${textoAHtml(cuerpoCorreo(m.texto), false)}</div>
+          <div class="hm-texto">${formatoCorreoHtml(m.texto)}</div>
         </article>`).join("")}
       </div>
-      <div class="hm-pie-info">${glifo("g-info", "ico")} <span>Bandeja clásica de Aló! Mail (modo muestra local). Cuando conectes un puente IMAP real, tus correos se enviarán y recibirán aquí.</span></div>
+      <div class="hm-pie-info">${glifo("g-info", "ico")} <span>Bandeja clásica de Aló! Mail (modo muestra local). Cuando conectes un puente IMAP real, tus correos se sincronizarán aquí.</span></div>
     </div>`;
     const v = { chatId, cont, enVentana, correo: true };
     S.vistasChat.add(v);
     const q = s => $(s, cont);
     if (q("[data-a=atras]")) q("[data-a=atras]").addEventListener("click", () => cerrarChatMovil());
+    if (q("[data-hm=editar-borr]")) q("[data-hm=editar-borr]").addEventListener("click", () => abrirNuevoCorreo({ para: c.usuario || c.nombre, cc: ch.cc || "", asunto, cuerpo: cuerpoCorreo(ult.texto), prioridad: ch.prioridad || "normal", borradorId: chatId }));
     q("[data-hm=responder]").addEventListener("click", () => abrirNuevoCorreo({ para: c.usuario || c.nombre, asunto: /^Re:/i.test(asunto) ? asunto : "Re: " + asunto, hiloId: chatId }));
+    if (q("[data-hm=responder-todos]")) q("[data-hm=responder-todos]").addEventListener("click", () => abrirNuevoCorreo({ para: c.usuario || c.nombre, cc: ch.cc, asunto: /^Re:/i.test(asunto) ? asunto : "Re: " + asunto, hiloId: chatId }));
+    q("[data-hm=reenviar]").addEventListener("click", () => abrirNuevoCorreo({
+      asunto: /^Fwd:/i.test(asunto) ? asunto : "Fwd: " + asunto,
+      cuerpo: `\n\n> ---------- Mensaje reenviado ----------\n> De: ${c.nombre} <${c.usuario || ""}>\n> Asunto: ${asunto}\n>\n` + cuerpoCorreo(ult.texto).split("\n").map(l => "> " + l).join("\n"),
+      adjuntos: adj.slice()
+    }));
+    q("[data-hm=destacar]").addEventListener("click", () => { ch.destacado = !ch.destacado; guardarDatos(); montarCorreo(cont, chatId, enVentana); pintarLista(); });
     q("[data-hm=noleido]").addEventListener("click", () => { ch.noLeidos = Math.max(1, (ch.noLeidos || 0) + 1); S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); });
-    q("[data-hm=borrar]").addEventListener("click", () => { quitarChat(chatId); guardarDatos(); toast({ titulo: "Aló! Mail", texto: "Correo eliminado de tu bandeja local." }); });
+    if (q("[data-hm=spam]")) q("[data-hm=spam]").addEventListener("click", () => { ch.carpeta = "spam"; S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); toast({ titulo: "Aló! Mail", texto: "Movido a Correo no deseado." }); });
+    if (q("[data-hm=restaurar]")) q("[data-hm=restaurar]").addEventListener("click", () => { ch.carpeta = "entrada"; S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); toast({ titulo: "Aló! Mail", texto: "Correo movido a Bandeja de entrada." }); });
+    q("[data-hm=borrar]").addEventListener("click", () => {
+      if (carp === "papelera") { quitarChat(chatId); guardarDatos(); toast({ titulo: "Aló! Mail", texto: "Correo eliminado definitivamente." }); }
+      else { ch.carpeta = "papelera"; S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); toast({ titulo: "Aló! Mail", texto: "Correo movido a la Papelera." }); }
+    });
+    q("[data-hm=imprimir]").addEventListener("click", () => { try { window.print(); } catch (e) { /* nada */ } });
+    $$("[data-adj]", cont).forEach(b => b.addEventListener("click", () => toast({ titulo: "Adjunto de muestra", texto: b.dataset.adj + " — los archivos reales se descargarán al conectar tu cuenta IMAP." })));
     return v;
   }
 
   function abrirNuevoCorreo(opc = {}) {
+    const adjs = Array.isArray(opc.adjuntos) ? opc.adjuntos.slice() : [];
     Ventanas.abrir({
-      id: "nuevo-correo", titulo: opc.hiloId ? "Responder correo" : "Nuevo correo", icono: glifo("g-correo-nuevo", ""), ancho: 580, alto: 520,
+      id: "nuevo-correo", titulo: opc.hiloId ? "Responder correo" : opc.borradorId ? "Editar borrador" : "Nuevo correo", icono: glifo("g-correo-nuevo", ""), ancho: 620, alto: 580,
       contenido: cuerpo => {
         cuerpo.innerHTML = `<form class="v-scroll hm-redactar" id="hmForm">
-          <label class="campo">Para<input type="text" id="hmPara" placeholder="nombre@ejemplo.cl" value="${esc(opc.para || "")}" required></label>
-          <label class="campo">Asunto<input type="text" id="hmAsunto" placeholder="Asunto del correo" value="${esc(opc.asunto || "")}" maxlength="160" required></label>
-          <label class="campo">Mensaje<textarea id="hmTexto" rows="10" placeholder="Escribe tu correo aquí…"></textarea></label>
+          <div class="hm-red-grid">
+            <label class="campo">Para<input type="text" id="hmPara" placeholder="nombre@ejemplo.cl" value="${esc(opc.para || "")}" required></label>
+            <label class="campo">CC (copia)<input type="text" id="hmCC" placeholder="opcional@ejemplo.cl" value="${esc(opc.cc || "")}"></label>
+          </div>
+          <div class="hm-red-grid hm-red-asu">
+            <label class="campo">Asunto<input type="text" id="hmAsunto" placeholder="Asunto del correo" value="${esc(opc.asunto || "")}" maxlength="160" required></label>
+            <label class="campo">Prioridad<select id="hmPrio"><option value="normal"${opc.prioridad === "normal" ? " selected" : ""}>Normal</option><option value="alta"${opc.prioridad === "alta" ? " selected" : ""}>Alta (!)</option><option value="baja"${opc.prioridad === "baja" ? " selected" : ""}>Baja</option></select></label>
+          </div>
+          <div class="hm-fmt-bar">
+            <button type="button" class="btn" data-fmt="b" title="Negrita"><b>N</b></button>
+            <button type="button" class="btn" data-fmt="i" title="Cursiva"><i>K</i></button>
+            <button type="button" class="btn" data-fmt="q" title="Citar línea">❝ Cita</button>
+            <label class="btn hm-adj-btn">${glifo("g-adjunto", "")} Adjuntar archivo<input type="file" id="hmAdjInp" multiple hidden></label>
+          </div>
+          <div class="hm-adjuntos" id="hmAdjLista"></div>
+          <label class="campo">Mensaje<textarea id="hmTexto" rows="9" placeholder="Escribe tu correo aquí…">${esc(opc.cuerpo || "")}</textarea></label>
           <p class="nota">Se guarda en tu bandeja local de Aló! Mail (Enviados / Borradores). El envío real por internet se activará con el puente IMAP/SMTP.</p>
           <div class="hm-red-acc">
             <button type="submit" class="btn-aero" id="hmEnviar">${glifo("g-correo-nuevo", "")} Enviar correo</button>
             <button type="button" class="btn" id="hmBorrador">Guardar borrador</button>
           </div>
         </form>`;
+        const ta = $("#hmTexto", cuerpo), listaAdj = $("#hmAdjLista", cuerpo);
+        const pintarAdjs = () => {
+          listaAdj.innerHTML = adjs.map((a, i) => `<span class="hm-adj">${glifo("g-adjunto", "")} <b>${esc(a.nombre)}</b> <small>(${esc(a.peso || "")})</small> <button type="button" data-qadj="${i}" aria-label="Quitar">×</button></span>`).join("");
+        };
+        pintarAdjs();
+        listaAdj.addEventListener("click", e => { const q = e.target.closest("[data-qadj]"); if (q) { adjs.splice(+q.dataset.qadj, 1); pintarAdjs(); } });
+        $("#hmAdjInp", cuerpo).addEventListener("change", e => {
+          Array.from(e.target.files || []).forEach(f => adjs.push({ nombre: f.name, peso: f.size > 1048576 ? (f.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(f.size / 1024)) + " KB" }));
+          e.target.value = "";
+          pintarAdjs();
+        });
+        $$("[data-fmt]", cuerpo).forEach(b => b.addEventListener("click", () => {
+          const ini = ta.selectionStart, fin = ta.selectionEnd, sel = ta.value.slice(ini, fin) || "texto";
+          const ins = b.dataset.fmt === "b" ? "**" + sel + "**" : b.dataset.fmt === "i" ? "_" + sel + "_" : "> " + sel;
+          ta.value = ta.value.slice(0, ini) + ins + ta.value.slice(fin);
+          ta.focus();
+        }));
         const guardar = carpeta => {
-          const para = $("#hmPara", cuerpo).value.trim(), asu = $("#hmAsunto", cuerpo).value.trim() || "(Sin asunto)", txt = $("#hmTexto", cuerpo).value.trim();
+          const para = $("#hmPara", cuerpo).value.trim(), cc = $("#hmCC", cuerpo).value.trim(), asu = $("#hmAsunto", cuerpo).value.trim() || "(Sin asunto)", prio = $("#hmPrio", cuerpo).value, txt = ta.value.trim();
           if (!para) { $("#hmPara", cuerpo).focus(); return; }
-          if (carpeta === "enviados" && !txt) { $("#hmTexto", cuerpo).focus(); return; }
+          if (carpeta === "enviados" && !txt) { ta.focus(); return; }
           const ahora = Date.now();
+          if (opc.borradorId && S.chats[opc.borradorId]) quitarChat(opc.borradorId);
           if (opc.hiloId && S.chats[opc.hiloId] && carpeta === "enviados") {
-            S.chats[opc.hiloId].mensajes.push({ id: uid(), de: "yo", t: ahora, asunto: asu, texto: txt });
+            S.chats[opc.hiloId].mensajes.push({ id: uid(), de: "yo", t: ahora, asunto: asu, texto: txt, adjuntos: adjs.slice() });
+            if (cc) S.chats[opc.hiloId].cc = cc;
             guardarDatos();
             Ventanas.cerrar("nuevo-correo");
             abrirChat(opc.hiloId);
@@ -674,7 +758,7 @@ const App = (() => {
           }
           const cid = "mail-" + uid(), nombre = para.split("@")[0] || para;
           S.contactos[cid] = { id: cid, persona: "p-" + cid, red: "mail", con: "local", nombre, usuario: para, estado: "desconectado", mensaje: para, emoji: "✉️", fondo: "f1", historias: [] };
-          S.chats[cid] = { id: cid, contacto: cid, red: "mail", con: "local", carpeta, noLeidos: 0, mensajes: [{ id: uid(), de: "yo", t: ahora, asunto: asu, texto: "Asunto: " + asu + "\n\n" + txt }] };
+          S.chats[cid] = { id: cid, contacto: cid, red: "mail", con: "local", carpeta, prioridad: prio, cc: cc || undefined, noLeidos: 0, mensajes: [{ id: uid(), de: "yo", t: ahora, asunto: asu, texto: "Asunto: " + asu + "\n\n" + txt, adjuntos: adjs.slice() }] };
           guardarDatos();
           Ventanas.cerrar("nuevo-correo");
           S.carpetaCorreo = carpeta;
@@ -820,7 +904,7 @@ const App = (() => {
     if ($(".emo-panel", barra)) return cerrarPanelEmo();
     cerrarPanelEmo();
     const codigos = new Map(ATAJOS.map(([k, e]) => [e, k]).reverse());
-    const p = nodo(`<div class="emo-panel" role="dialog" aria-label="Emoticonos">${PANEL_EMO.map(([t, l]) => `<h4>${esc(t)}</h4><div class="emo-grid">${l.split(" ").map(e => `<button type="button" data-e="${esc(e)}" title="${esc(codigos.get(e) ? "Atajo: " + codigos.get(e) : e)}"><span class="emo">${esc(e)}</span></button>`).join("")}</div>`).join("")}</div>`);
+    const p = nodo(`<div class="emo-panel" role="dialog" aria-label="Emoticonos">${PANEL_EMO.map(([t, l]) => `<h4>${esc(t)}</h4><div class="emo-grid">${l.split(" ").map(e => `<button type="button" data-e="${esc(e)}" title="${esc(codigos.get(e) ? "Atajo: " + codigos.get(e) : e)}">${emoHtml(e)}</button>`).join("")}</div>`).join("")}</div>`);
     barra.appendChild(p);
     boton.setAttribute("aria-expanded", "true");
     p.addEventListener("click", e => {
@@ -866,7 +950,7 @@ const App = (() => {
       <div class="h-barras">${lista.map((x, j) => `<i class="${j < v.i ? "lista" : ""}"><b></b></i>`).join("")}</div>
       <div class="h-cab">${avatarHtml(c, 32, { titulo: false, punto: false })}<div><b>${esc(c.nombre)}</b><br><small>${esc(haceCuanto(h.t))} · ${de}</small></div>
         ${v.propias ? '<button class="btn-ico" data-h="borrar" title="Borrar este estado"><span class="emo" style="font-size:17px">🗑️</span><span class="sr">Borrar</span></button>' : ""}<button class="btn-ico" data-h="cerrar" aria-label="Cerrar">${glifo("g-x", "")}</button></div>
-      <div class="h-cuerpo${h.foto ? " con-foto" : ""}">${!h.foto && h.emoji ? `<div class="h-emo"><span class="emo">${esc(h.emoji)}</span></div>` : ""}${h.texto ? `<div class="h-texto">${textoAHtml(h.texto, S.prefs.atajos)}</div>` : ""}</div>
+      <div class="h-cuerpo${h.foto ? " con-foto" : ""}">${!h.foto && h.emoji ? `<div class="h-emo">${emoHtml(h.emoji)}</div>` : ""}${h.texto ? `<div class="h-texto">${textoAHtml(h.texto, S.prefs.atajos)}</div>` : ""}</div>
       <button class="h-zona izq" data-h="ant" aria-label="Estado anterior"></button><button class="h-zona der" data-h="sig" aria-label="Estado siguiente"></button>
       <div class="h-pie">${pie}</div></div>`;
     v.el.querySelector(".h-card").addEventListener("click", e => {
@@ -973,7 +1057,7 @@ const App = (() => {
             <div class="panel-v">
               <div data-panel="texto">
                 <label class="campo">¿Qué quieres contar?<textarea id="neTexto" rows="3" maxlength="140" placeholder="Hoy…"></textarea></label>
-                <h2 class="sec">Dibujo</h2><div class="emo-elegir" id="neEmo">${EMOS.map(e => `<button type="button" data-e="${e}" aria-pressed="${e === sel.emoji}"><span class="emo">${e}</span></button>`).join("")}</div>
+                <h2 class="sec">Dibujo</h2><div class="emo-elegir" id="neEmo">${EMOS.map(e => `<button type="button" data-e="${e}" aria-pressed="${e === sel.emoji}">${emoHtml(e)}</button>`).join("")}</div>
                 <h2 class="sec">Fondo</h2><div class="fondos-elegir" id="neFondo">${FONDOS_H.map(f => `<button type="button" class="${f}" data-f="${f}" aria-pressed="${f === sel.fondo}" aria-label="Fondo ${f.slice(1)}"></button>`).join("")}</div>
               </div>
               <div data-panel="foto" hidden>
@@ -994,7 +1078,7 @@ const App = (() => {
             vista.innerHTML = sel.foto ? `<img src="${esc(sel.foto)}" alt="">${ley.value ? `<span style="margin-top:auto;background:rgba(0,0,0,.45);padding:3px 6px">${previaHtml(ley.value)}</span>` : ""}` : '<span class="emo">📷</span><span>Tu foto aquí</span>';
           } else {
             vista.className = "ne-vista " + sel.fondo;
-            vista.innerHTML = `<span class="emo">${esc(sel.emoji)}</span><span>${previaHtml(txt.value || "…")}</span>`;
+            vista.innerHTML = `${emoHtml(sel.emoji)}<span>${previaHtml(txt.value || "…")}</span>`;
           }
         };
         refrescar();
@@ -1062,7 +1146,7 @@ const App = (() => {
           <div class="v-scroll">
             <h2 class="sec">Está en</h2><div class="pf-redes">${misma.map(x => `<div class="pf-red">${icoRed(x.red)}<div><b>${esc(red(x.red).nombre)}</b><small>${esc(x.usuario || x.nombre)}</small></div><button class="btn" data-chat="${esc((chatDe(x.id) || {}).id || "")}">Abrir chat</button></div>`).join("")}</div>
             ${misma.length > 1 ? '<p class="nota">Aló! junta a la misma persona aunque te hable por distintas apps.</p>' : ""}
-            <h2 class="sec">Estados de hoy</h2>${hist.length ? `<div class="pf-hist">${hist.map(({ h, x }) => `<button class="mini-h ${esc(h.foto ? "f10" : h.fondo || "f2")}" data-ver="${esc(x.id)}">${h.foto ? `<img src="${esc(h.foto)}" alt="">` : `<span class="emo">${esc(h.emoji || "")}</span>`}<span>${previaHtml(h.texto || "")}</span></button>`).join("")}</div>` : '<p class="nota">No ha subido estados hoy.</p>'}
+            <h2 class="sec">Estados de hoy</h2>${hist.length ? `<div class="pf-hist">${hist.map(({ h, x }) => `<button class="mini-h ${esc(h.foto ? "f10" : h.fondo || "f2")}" data-ver="${esc(x.id)}">${h.foto ? `<img src="${esc(h.foto)}" alt="">` : emoHtml(h.emoji || "")}<span>${previaHtml(h.texto || "")}</span></button>`).join("")}</div>` : '<p class="nota">No ha subido estados hoy.</p>'}
             <h2 class="sec">Avisos</h2><label class="opcion"><input type="checkbox" id="pfMute"${S.silenciados[(chatDe(cid) || {}).id] ? " checked" : ""}><span>Silenciar este chat<small>No suena ni aparece el globito cuando escribe.</small></span></label>
           </div>`;
         cuerpo.addEventListener("click", e => {
@@ -1094,7 +1178,7 @@ const App = (() => {
           <div class="v-scroll" style="display:grid;gap:12px">
             <label class="campo">Nombre para mostrar<input type="text" id="miNombre" maxlength="40" value="${esc(y.nombre)}"></label>
             <label class="campo">Mensaje personal<input type="text" id="miMensaje" maxlength="120" placeholder="Escribe un mensaje personal" value="${esc(y.mensaje || "")}"></label>
-            <div><h2 class="sec">Imagen para mostrar</h2><div class="emo-elegir" id="miEmo">${EMOS.map(e => `<button type="button" data-e="${e}" aria-pressed="${e === y.emoji}"><span class="emo">${e}</span></button>`).join("")}</div></div>
+            <div><h2 class="sec">Imagen para mostrar</h2><div class="emo-elegir" id="miEmo">${EMOS.map(e => `<button type="button" data-e="${e}" aria-pressed="${e === y.emoji}">${emoHtml(e)}</button>`).join("")}</div></div>
             <div><h2 class="sec">Fondo de la imagen</h2><div class="fondos-elegir" id="miFondo">${["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9"].map(f => `<button type="button" class="${f}" data-f="${f}" aria-pressed="${f === y.fondo}" aria-label="Fondo ${f.slice(1)}"></button>`).join("")}</div></div>
           </div>`;
         const refrescar = () => { guardarCuenta(); $("#miAv", cuerpo).innerHTML = avatarHtml(yo(), 92); $("#miNom", cuerpo).textContent = yo().nombre; pintarLista(); };
@@ -1232,7 +1316,7 @@ const App = (() => {
           <h2 class="sec">Teclado</h2>
           <p class="nota"><kbd>Enter</kbd> envía · <kbd>Shift</kbd>+<kbd>Enter</kbd> salto de línea · <kbd>Ctrl</kbd>+<kbd>K</kbd> buscar · <kbd>Esc</kbd> cierra lo último · <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> atrás y adelante · <kbd>←</kbd> <kbd>→</kbd> en los estados</p>
           <h2 class="sec">Atajos de emoticonos</h2>
-          <div class="cols-atajos">${ATAJOS.filter((a, i, l) => l.findIndex(b => b[1] === a[1]) === i).map(([k, e]) => `<table class="tabla-atajos"><tr><td>${esc(k)}</td><td><span class="emo">${esc(e)}</span></td></tr></table>`).join("")}</div>
+          <div class="cols-atajos">${ATAJOS.filter((a, i, l) => l.findIndex(b => b[1] === a[1]) === i).map(([k, e]) => `<table class="tabla-atajos"><tr><td>${esc(k)}</td><td>${emoHtml(e)}</td></tr></table>`).join("")}</div>
           <h2 class="sec">Privacidad</h2>
           <p class="nota">Tu cuenta, tus estados y los chats de muestra se guardan solo en este navegador. Si conectas un servidor Matrix, los mensajes viven en ese servidor (el tuyo), no en Aló!.</p>
           <h2 class="sec">En qué va esto</h2>

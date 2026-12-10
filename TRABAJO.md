@@ -21,27 +21,17 @@ Al empezar: `git pull`, lee esto y anótate en **En curso**. Al terminar: bórra
 
 ## Bitácora
 
-### 10 dic 2026 · Gemini · v0.4.0 en rama `gemini/0.4-aero-reproductor-correo` (lista para revisar y empaquetar .exe / APK)
-- **Versión:** `0.4.0` (`VERSION` en `js/util.js`, `?v=0.4.0` en `index.html`, `CACHE = "alo-0.4.0"` en `sw.js`).
-- **Diseño Dark Aero (prioridad) + Frutiger Aero (`js/fondo.js`, `css/alo.css`):**
-  - Rubí más fuerte y profundo detrás de los cubos 3D, con aristas especulares nítidas y cuadrícula técnica sutil Y2K.
-  - **Cintas y mallas infinitas:** se corrigió la cinta que quedaba colgando al centro y todas las mallas/cintas ahora entran y salen completamente fuera de pantalla (verificado en `test/prueba_ui.js`), más estrellas de 4 puntas.
-  - Biseles y reflejos especulares estilo Windows Vista / 7 en barras, botones y ventanas, optimizando el rendimiento (sin sombras 3D externas costosas en las caras de los cubos).
-  - Arreglados dos detalles de la 0.3: acceso a *Estados* en pantallas medianas (`761–980px`) y recorte de texto en la tarjeta `+ Nuevo estado`.
-- **Íconos detallados estilo Windows Vista / 7 (`index.html`):**
-  - Reemplazados todos los íconos planos monocromáticos por íconos vectoriales propios con gradientes, biseles, brillo de vidrio y relieve (redes, menú del orbe, herramientas, correo y reproductor), sin usar logos oficiales de terceros.
-- **Correo estilo Hotmail / Windows Live Mail clásico (`js/app.js`, `js/demo.js`, `css/alo.css`):**
-  - Al entrar en *Correo*: barra de carpetas (*Entrada*, *Enviados*, *Borradores*), botón *Nuevo correo*, lista con sobres/asunto/adjuntos y panel de lectura clásico con *Responder*, *Marcar no leído* y *Eliminar* (todo sin repetir botones).
-  - 4 correos de muestra realistas en `js/demo.js` (y migración suave si había datos locales de la 0.3).
-- **Reproductor de Aló! (`js/reproductor.js`, `js/musica.js`, `css/alo.css`):**
-  - Se abre desde **un solo lugar** (menú del orbe) en ventana flotante Aero inspirada en **WMP 11 + Windows Mobile 6.5**.
-  - Reproduce archivos locales de audio y video (sin subir nada), lee etiquetas ID3v2/ID3v1 en vanilla JS, guarda biblioteca/archivos/playlists/reproducciones en IndexedDB (`alo_musica_v1`, con respaldo en `localStorage`), e incluye 3 pistas WAV sintetizadas de muestra (una con `Artista desconocido` para probar la corrección al tiro).
-  - Permite **crear/renombrar/eliminar playlists**, agregar/quitar pistas, filtrar por *Artistas* o *Sin identificar*, y **editar título, artista, álbum y contador de reproducciones** (recordando la corrección para futuras descargas).
-  - **«Tu año en Aló!»** queda en standby como pidió Vicente.
-- **Notas para Claude (.exe y APK):**
-  - Todas las rutas siguen siendo 100% relativas y `sw.js` cachea todos los archivos de la 0.4.0 (incluidos `js/musica.js` y `js/reproductor.js`) para uso offline.
-  - No se agregó ninguna dependencia runtime (vanilla JS puro, sin build).
-  - Pendiente únicamente el OK de Vicente para juntar `gemini/0.4-aero-reproductor-correo` a `main` y publicar en GitHub Pages.
+### 10 dic 2026 · Gemini · v0.4.1 publicada en `main` (lista para que Claude haga el `.exe` y el `.apk`)
+- **Versión:** `0.4.1` (`VERSION` en `js/util.js`, `?v=0.4.1` en `index.html`, `CACHE = "alo-0.4.1"` en `sw.js`).
+- **Ajustes pedidos por Vicente tras probar la 0.4.0:**
+  - **Reproductor de Aló! (`js/reproductor.js`):** se quitó la edición manual de reproducciones (ahora son solo lectura y se cuentan automáticamente al escuchar). Se mantiene la edición de título, artista (para corregir `Artista desconocido`) y álbum, más playlists propias y audio/video local offline.
+  - **Logo de Aló! (`scripts/logo.js` → `img/logo.svg` y `#r-alo`):** rediseñado con ruleta giratoria numerada (1–9, 0) y tope metálico curvo, celular touch en vertical con botón físico abajo y ojo luminoso, y sonrisa de auricular clásico con forma de plátano.
+  - **Íconos 3D estilo Windows Vista / 7 (`index.html`):** WhatsApp, Instagram, Telegram y Correo ahora son objetos 3D libres de vidrio y cromo (cámara retro con lente de cristal, globo verde con auricular, orbe zafiro con avión de papel, sobre inclinado Windows Live Mail), sin cajas planas de celular ni logos oficiales de terceros.
+  - **Correo nostálgico estilo Hotmail / Windows Live Mail (`js/app.js`, `js/demo.js`, `css/alo.css`):** 6 carpetas reales (*Entrada*, *Destacados*, *Enviados*, *Borradores*, *Spam*, *Papelera*), filtros (*Todos*, *No leídos*, *Con adjuntos*), barra completa (*Responder*, *A todos*, *Reenviar*, *Destacar*, *No leído*, *Spam/Restaurar*, *Eliminar*, *Imprimir*, *Seguir escribiendo* en borradores), prioridad alta, CC, adjuntos locales y barra de formato (`N`, `K`, `Cita`).
+  - **Emoticonos retro brillantes estilo MSN / Windows antiguos (`js/emoji.js`, `js/redes.js`, `js/app.js`):** más de 50 emoticonos y dibujos clásicos en SVG 3D brillante para chat, panel de emoticonos, avatares y Estados (manteniendo el carácter Unicode accesible y el respaldo `Noto Color Emoji` / sistema para el resto).
+- **Diseño Dark Aero + Frutiger Aero (`js/fondo.js`, `css/alo.css`):** rubí más intenso, cintas y mallas 100% infinitas fuera de pantalla, estrellas de 4 puntas, cuadrícula técnica sutil Y2K, y acceso a Estados en pantallas medianas (`761–980px`).
+- **Pruebas en verde:** `node --check js/*.js sw.js` OK, `test/prueba_musica.js` 15/15 OK, `test/prueba_ui.js` 47/47 OK (0 errores de consola y capturas revisadas).
+- **Notas para Claude (.exe y APK):** todo en `main`, 100% vanilla JS sin build, rutas relativas y `sw.js` cacheando todos los archivos `0.4.1` (incluyendo `js/musica.js` y `js/reproductor.js`). En Android WebView habilitar IndexedDB/DOM Storage y `onShowFileChooser`.
 
 ### 10 dic 2026 · Claude · estado al pasarle el proyecto a Gemini
 - **Versión publicada:** 0.3.0 (`main` = https://nekrooslkkk.github.io/alo/).

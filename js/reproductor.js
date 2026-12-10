@@ -429,7 +429,7 @@ const Reproductor = (() => {
     pintar();
   }
 
-  function guardarEdicion(id, { titulo, artista, album, reproducciones, recordar }) {
+  function guardarEdicion(id, { titulo, artista, album, recordar }) {
     const p = pistaPorId(id);
     if (!p) return;
     const artAnterior = p.artista;
@@ -437,8 +437,6 @@ const Reproductor = (() => {
     p.artista = String(artista || "").trim() || "Artista desconocido";
     p.album = String(album || "").trim() || "Sin álbum";
     p.dudoso = Musica.esDesconocido(p.artista);
-    const nRep = Math.max(0, Math.min(999999, parseInt(reproducciones, 10) || 0));
-    p.reproducciones = nRep;
     if (recordar && !p.dudoso) {
       const kArch = Musica.llave(p.archivo || p.titulo);
       if (kArch) E.correcciones[kArch] = { artista: p.artista, titulo: p.titulo, album: p.album };
@@ -646,7 +644,7 @@ const Reproductor = (() => {
             <div class="rep-artista">${esc(p.artista)}${alerta ? ' <span class="rep-tag-alerta">⚠ Sin identificar</span>' : ""}</div>
             <div class="rep-meta-linea">${esc(p.album || "Sin álbum")} · <b class="rep-reps-badge">▶ ${Number(p.reproducciones) || 0} reproducciones</b>${p.muestra != null ? ' · <span class="rep-tag-muestra">Muestra</span>' : ""}</div>
             <div class="rep-hero-acc">
-              <button type="button" class="btn" data-rep-editar="${esc(p.id)}">${glifo("g-lapiz", "")} Editar nombre / reproducciones</button>
+              <button type="button" class="btn" data-rep-editar="${esc(p.id)}">${glifo("g-lapiz", "")} Editar nombre / artista</button>
             </div>
           </div>
         </div>
@@ -664,18 +662,11 @@ const Reproductor = (() => {
     if (!p) { E.editandoId = null; caja.hidden = true; return; }
     caja.hidden = false;
     caja.innerHTML = `<form class="rep-ed-form" id="repEdForm">
-      <div class="rep-ed-tit">${glifo("g-lapiz", "ico")} <b>Propiedades de la pista</b> <small>Corrige el cantante o ajusta las reproducciones</small></div>
+      <div class="rep-ed-tit">${glifo("g-lapiz", "ico")} <b>Propiedades de la pista</b> <small>Corrige el cantante o el título (las reproducciones se cuentan solas al escuchar)</small></div>
       <div class="rep-ed-grid">
         <label class="campo">Título<input type="text" id="edTitulo" value="${esc(p.titulo)}" maxlength="120" required></label>
         <label class="campo">Artista / Cantante<input type="text" id="edArtista" value="${esc(p.artista)}" maxlength="100" placeholder="Ej: Los Bunkers, Nekrodeinas…" required></label>
-        <label class="campo">Álbum<input type="text" id="edAlbum" value="${esc(p.album || "")}" maxlength="100"></label>
-        <label class="campo">Reproducciones
-          <div class="rep-num-ctrl">
-            <button type="button" class="btn" data-delta="-1">−</button>
-            <input type="number" id="edReps" min="0" max="999999" value="${Number(p.reproducciones) || 0}">
-            <button type="button" class="btn" data-delta="1">+</button>
-          </div>
-        </label>
+        <label class="campo" style="grid-column:1/-1">Álbum<input type="text" id="edAlbum" value="${esc(p.album || "")}" maxlength="100"></label>
       </div>
       <label class="rep-ed-rec"><input type="checkbox" id="edRecordar" checked> Recordar este cantante si vuelves a cargar archivos con nombre parecido</label>
       <div class="rep-ed-acc">
@@ -683,10 +674,6 @@ const Reproductor = (() => {
         <button type="button" class="btn" id="edCancelar">Cancelar</button>
       </div>
     </form>`;
-    const inpR = $("#edReps", caja);
-    $$("[data-delta]", caja).forEach(b => b.addEventListener("click", () => {
-      inpR.value = Math.max(0, (parseInt(inpR.value, 10) || 0) + parseInt(b.dataset.delta, 10));
-    }));
     $("#edCancelar", caja).addEventListener("click", () => { E.editandoId = null; pintarEditor(); });
     $("#repEdForm", caja).addEventListener("submit", e => {
       e.preventDefault();
@@ -694,7 +681,6 @@ const Reproductor = (() => {
         titulo: $("#edTitulo", caja).value,
         artista: $("#edArtista", caja).value,
         album: $("#edAlbum", caja).value,
-        reproducciones: inpR.value,
         recordar: $("#edRecordar", caja).checked
       });
     });
@@ -741,7 +727,7 @@ const Reproductor = (() => {
         </div>
         <span class="rep-f-reps" title="Reproducciones">▶ ${Number(p.reproducciones) || 0}</span>
         <div class="rep-f-acc">
-          <button type="button" class="cromo chico" data-ed="${esc(p.id)}" title="Editar título, artista y reproducciones">${glifo("g-lapiz", "")}</button>
+          <button type="button" class="cromo chico" data-ed="${esc(p.id)}" title="Editar título y artista">${glifo("g-lapiz", "")}</button>
           ${enPl ? `<button type="button" class="cromo chico" data-quitar-pl="${esc(p.id)}" title="Quitar de esta playlist">${glifo("g-x", "")}</button>` :
             `<button type="button" class="cromo chico" data-mas-pl="${esc(p.id)}" title="Agregar a una playlist">${glifo("g-playlist", "")}</button>`}
           <button type="button" class="cromo chico" data-del="${esc(p.id)}" title="Eliminar de la biblioteca">${glifo("g-borrar", "")}</button>

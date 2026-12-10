@@ -36,6 +36,8 @@ const Demo = (() => {
       historias: [], resp: ["¡Genial! Apenas lo escuches nos mandas tus notas del master."] },
     { id: "d-alo-mail", persona: "p-alo-mail", red: "mail", nombre: "Equipo Aló!", usuario: "hola@alo.local", estado: "en_linea", mensaje: "hola@alo.local", emoji: "📞", fondo: "f2",
       historias: [], resp: ["¡Gracias por escribir! Cuando conectes tu cuenta IMAP real, tus correos llegarán aquí mismo."] },
+    { id: "d-spam-mail", persona: "p-spam-mail", red: "mail", nombre: "Premio Millonario", usuario: "ganador@oferta-falsa.ejemplo", estado: "desconectado", mensaje: "oferta-falsa.ejemplo", emoji: "🎁", fondo: "f3",
+      historias: [], resp: ["(Correo filtrado en Correo no deseado)"] },
     { id: "d-tio", persona: "p-tio", red: "wa", nombre: "Tío Pato", estado: "desconectado", mensaje: "Disponible", emoji: "🎣", fondo: "f1",
       historias: [], resp: ["¡Saludos!", "Aquí pescando 🎣", "Jajaja"] }
   ];
@@ -51,9 +53,10 @@ const Demo = (() => {
     "d-curso": [[250, "javi", "¿Alguien cachó qué hay que entregar el viernes?"], [244, "tomas", "El informe grupal, mínimo 5 páginas"], [200, "isi", "Yo hago la intro 🙋‍♀️"]],
     "d-vale": [[2 * 24 * 60, "el", "Te mandé la canción que te dije 🎧"]],
     "d-biblio": [[6 * 60, "el", "Asunto: Tu préstamo vence mañana\n\nHola,\n\nRecuerda devolver «Cien años de soledad» antes de las 18:00. Si necesitas más días, puedes renovarlo en el mesón de préstamos.\n\nSaludos,\nBiblioteca Central", { asunto: "Tu préstamo vence mañana", carpeta: "entrada", adjuntos: [{ nombre: "comprobante_prestamo.pdf", peso: "142 KB" }] }]],
-    "d-taller-mail": [[14 * 60, "el", "Asunto: Pauta entrega final · Crónica urbana\n\nEstimados y estimadas,\n\nLes dejo adjunta la pauta para la crónica final (extensión sugerida: 4 a 6 páginas, entrega el próximo viernes hasta las 23:59).\n\nCualquier duda la revisamos por acá.\n\nUn abrazo,\nProfe de Taller", { asunto: "Pauta entrega final · Crónica urbana", carpeta: "entrada", adjuntos: [{ nombre: "Pauta_Cronica_2026.docx", peso: "68 KB" }] }]],
-    "d-sello-mail": [[28 * 60, "el", "Asunto: Master listo para revisión — pista 03\n\nWena!\n\nYa quedó exportado el master de prueba con un poco más de pegada en el bombo y menos compresión en las voces. Escúchalo en el Reproductor de Aló! y nos cuentas qué te parece.\n\nSaludos,\nSello Sur", { asunto: "Master listo para revisión — pista 03", carpeta: "entrada", adjuntos: [{ nombre: "Pista03_Master_v2.wav", peso: "18.4 MB" }] }]],
-    "d-alo-mail": [[3 * 24 * 60, "el", "Asunto: Bienvenido a tu bandeja de Correo en Aló!\n\nHola!\n\nEsta es la vista clásica de correo estilo Windows Live / Hotmail dentro de Aló!: limpia, ordenada por carpetas y sin publicidad ni distracciones.\n\nPor ahora estás viendo correos de muestra guardados en tu equipo. Cuando se conecte el puente IMAP en tu servidor, tus correos reales llegarán aquí mismo.", { asunto: "Bienvenido a tu bandeja de Correo en Aló!", carpeta: "entrada", adjuntos: [] }]],
+    "d-taller-mail": [[14 * 60, "el", "Asunto: Pauta entrega final · Crónica urbana\n\nEstimados y estimadas,\n\nLes dejo adjunta la pauta para la **crónica final** (extensión sugerida: 4 a 6 páginas, entrega el próximo viernes hasta las 23:59).\n\n> Tip: recuerden citar bien las fuentes y revisar el titular antes de subir.\n\nUn abrazo,\nProfe de Taller", { asunto: "Pauta entrega final · Crónica urbana", cc: "curso.periodismo@facultad.ejemplo.cl", carpeta: "entrada", adjuntos: [{ nombre: "Pauta_Cronica_2026.docx", peso: "68 KB" }] }]],
+    "d-sello-mail": [[28 * 60, "el", "Asunto: Master listo para revisión — pista 03\n\nWena!\n\nYa quedó exportado el **master de prueba** con un poco más de pegada en el bombo y menos compresión en las voces. Escúchalo en el _Reproductor de Aló!_ y nos cuentas qué te parece.\n\nSaludos,\nSello Sur", { asunto: "Master listo para revisión — pista 03", prioridad: "alta", carpeta: "entrada", adjuntos: [{ nombre: "Pista03_Master_v2.wav", peso: "18.4 MB" }] }]],
+    "d-alo-mail": [[3 * 24 * 60, "el", "Asunto: Bienvenido a tu bandeja de Correo en Aló!\n\nHola!\n\nEsta es la vista clásica de correo estilo **Windows Live Mail / Hotmail** dentro de Aló!: limpia, ordenada por carpetas y sin publicidad ni distracciones.\n\nPor ahora estás viendo correos de muestra guardados en tu equipo. Cuando se conecte el puente IMAP en tu servidor, tus correos reales llegarán aquí mismo.", { asunto: "Bienvenido a tu bandeja de Correo en Aló!", carpeta: "entrada", adjuntos: [] }]],
+    "d-spam-mail": [[2 * 24 * 60, "el", "Asunto: ¡Felicidades! Ganaste 999.999 monedas mágicas\n\n(Correo de muestra en la carpeta de Correo no deseado para probar las carpetas clásicas de Aló! Mail.)", { asunto: "¡Felicidades! Ganaste 999.999 monedas mágicas", carpeta: "spam", adjuntos: [] }]],
     "d-tio": [[3 * 24 * 60, "el", "¿Cuándo viní pa'l sur? 🎣"]]
   };
   const NO_LEIDOS = { "d-juanito-wa": 1, "d-mama": 2, "d-curso": 3, "d-biblio": 1, "d-sello-mail": 1 };
@@ -68,7 +71,14 @@ const Demo = (() => {
         if (de === "zumbido") { m.de = c.id; m.tipo = "zumbido"; }
         return m;
       });
-      chats[c.id] = { id: c.id, contacto: c.id, red: c.red, con: id, mensajes, noLeidos: NO_LEIDOS[c.id] || 0, carpeta: c.red === "mail" ? "entrada" : undefined };
+      const meta0 = (HISTORIAL[c.id] && HISTORIAL[c.id][0] && HISTORIAL[c.id][0][3]) || {};
+      chats[c.id] = {
+        id: c.id, contacto: c.id, red: c.red, con: id, mensajes, noLeidos: NO_LEIDOS[c.id] || 0,
+        carpeta: c.red === "mail" ? (meta0.carpeta || "entrada") : undefined,
+        destacado: c.id === "d-sello-mail" ? true : undefined,
+        prioridad: meta0.prioridad || undefined,
+        cc: meta0.cc || undefined
+      };
     });
     return { contactos, chats };
   }
