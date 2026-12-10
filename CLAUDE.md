@@ -1,7 +1,13 @@
 # CLAUDE.md — Aló!
 
-> Al empezar una sesión: **no pidas que te re-expliquen el proyecto.** Lee `LEEME.md` (qué es y cómo se prueba),
-> `PLAN.md` (la ruta real con fuentes) y `git log --oneline`. Después sigue con lo que pida el autor.
+> Al empezar una sesión: **no pidas que te re-expliquen el proyecto.** Lee `TRABAJO.md` (quién está haciendo qué),
+> `LEEME.md` (qué es y cómo se prueba), `PLAN.md` (la ruta real con fuentes) y `git log --oneline`. Después sigue
+> con lo que pida el autor.
+>
+> **Desde el 10 dic 2026 también trabaja Gemini en este repo.** El protocolo para no pisarse está en `GEMINI.md ▸ 2`
+> y vale igual para Claude: anótate en `TRABAJO.md ▸ En curso` antes de empezar, no toques lo que la otra IA tiene
+> anotado, trabaja en una rama propia (`claude/<tema>`) y junta a `main` (el sitio publicado) solo con las pruebas en
+> verde. Al terminar, escribe en la bitácora de `TRABAJO.md`.
 
 ## Qué es
 **Aló!** es un mensajero que junta en una sola bandeja los chats de WhatsApp, Instagram, Telegram (y después correo),
