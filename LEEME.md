@@ -58,6 +58,9 @@ Pon cualquier nombre y una contraseña: la cuenta es **local** (vive en este nav
   - *Responder:* abajo dice por qué app se va (“Se responde por WhatsApp”) y el mensaje llega a ese chat con la cita.
   - Honesto: hoy se publica de verdad en Aló!. En las otras apps se publicará cuando esas cuentas estén conectadas y
     su puente permita estados.
+- **Correo clásico estilo Hotmail / Windows Live Mail (0.4):** al entrar en *Correo*, bandeja ordenada por carpetas (*Entrada*, *Enviados*, *Borradores*), vista de lectura con asunto, remitente, fecha y adjuntos, más ventana para redactar o responder (por ahora local/muestra; luego se conecta por puente IMAP).
+- **Reproductor de Aló! (0.4):** desde el menú del orbe, con estética de **Windows Media Player 11 + tarjeta de Windows Mobile 6.5**. Reproduce tus archivos locales de audio y video (sin subir nada), permite armar **playlists propias**, corrige artistas desconocidos con memoria automática y deja **editar el nombre, artista, álbum y contador de reproducciones** de cada pista. («Tu año en Aló!» queda en pausa por ahora, pero las reproducciones ya se guardan listas).
+- **Íconos detallados estilo Windows Vista / 7 (0.4):** todos los íconos de redes y herramientas tienen biseles, brillo de vidrio y relieve propio (nada plano ni logos oficiales de terceros).
 - **Globos de aviso:** mini ventanas de vidrio que asoman abajo a la derecha (arriba en el celular).
 - **Perfil** con marco Messenger cuadrado por estado (verde disponible, rojo ocupado, ámbar ausente, gris
   desconectado). Si una persona está en varias redes, aparece unida en un solo perfil.
@@ -84,12 +87,14 @@ css/alo.css           los dos diseños (oscuro y claro), la app a pantalla compl
 js/
 ├── util.js           $, esc, Almacen (localStorage seguro), horas, Sonido (WebAudio)
 ├── emoji.js          envolver emojis, atajos MSN, enlaces, autoprueba de fuente
-├── fondo.js          el fondo: cubos 3D (CSS), mallas y cintas de luz (canvas), y su versión clara
+├── fondo.js          el fondo: cubos 3D rubí (CSS), mallas y cintas de luz infinitas (canvas), y su versión Frutiger clara
 ├── ventanas.js       ventanas aparte: arrastrar, Aero Snap, maximizar, temblar
 ├── redes.js          redes (con su color de brillo), estados de presencia, avatares con marco
-├── demo.js           contactos y chats de muestra (todo inventado)
+├── demo.js           contactos, chats y correos de muestra (todo inventado)
 ├── matrix.js         conector Matrix real (login, sync, enviar, leer, zumbido, puentes)
-└── app.js            la app: login, barra con orbe y menú, chat, estados con fotos, perfiles, cuentas, opciones
+├── musica.js         cerebro del reproductor: lectura de nombres, ID3v2/ID3v1, correcciones y resumen anual
+├── reproductor.js    interfaz del Reproductor de Aló! (WMP11 + WM6.5, IndexedDB, playlists y editor)
+└── app.js            la app: login, barra con orbe y menú, chat, correo Hotmail, estados con fotos, perfiles, cuentas, opciones
 img/logo.svg          logo generado por scripts/logo.js
 fonts/                Alo Sans = DejaVu Sans Condensed recortada (licencia libre Bitstream Vera)
 manifest.webmanifest  instalable como app (PWA)
@@ -97,7 +102,7 @@ sw.js                 caché para abrir sin internet
 test/                 pruebas con Playwright + servidor Matrix local
 ```
 
-Orden de carga: `util → emoji → fondo → ventanas → redes → demo → matrix → app` (todo con `defer`).
+Orden de carga: `util → emoji → fondo → ventanas → redes → demo → matrix → musica → reproductor → app` (todo con `defer`).
 Estilo: identificadores en español, `"use strict"`, funciones cortas.
 
 ## Probar

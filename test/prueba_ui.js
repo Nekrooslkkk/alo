@@ -64,14 +64,18 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   await p.screenshot({ path: OUT + 'p2-app.png' });
   /* nada repetido: cada acción en un solo lugar */
   await p.click('#orbe'); await p.waitForTimeout(400);
-  const enMenu = await contarBotones(p, ['Mi perfil', 'Cuentas conectadas', 'Opciones', 'Ayuda', 'Cerrar sesión', 'Nuevo estado']);
-  revisar(enMenu['Mi perfil'] === 1 && enMenu['Cuentas conectadas'] === 1 && enMenu['Opciones'] === 1 && enMenu['Ayuda'] === 1 && enMenu['Cerrar sesión'] === 1 && enMenu['Nuevo estado'] === 0,
+  const enMenu = await contarBotones(p, ['Mi perfil', 'Reproductor de Aló!', 'Cuentas conectadas', 'Opciones', 'Ayuda', 'Cerrar sesión', 'Nuevo estado']);
+  revisar(enMenu['Mi perfil'] === 1 && enMenu['Reproductor de Aló!'] === 1 && enMenu['Cuentas conectadas'] === 1 && enMenu['Opciones'] === 1 && enMenu['Ayuda'] === 1 && enMenu['Cerrar sesión'] === 1 && enMenu['Nuevo estado'] === 0,
     'PC: con el menú abierto cada acción aparece una sola vez ' + JSON.stringify(enMenu));
   await p.screenshot({ path: OUT + 'p3-menu.png' });
   await p.click('.inicio [data-est="ocupado"]'); await p.waitForTimeout(200);
   revisar(await p.evaluate(() => App._S.cuenta.estado === 'ocupado' && !document.querySelector('.inicio')), 'PC: el estado (Ocupado) se cambia en el menú');
-  const fuera = await contarBotones(p, ['Mi perfil', 'Cuentas conectadas', 'Opciones', 'Cerrar sesión']);
+  const fuera = await contarBotones(p, ['Mi perfil', 'Reproductor de Aló!', 'Cuentas conectadas', 'Opciones', 'Cerrar sesión']);
   revisar(Object.values(fuera).every(n => n === 0), 'PC: fuera del menú no se repiten esas acciones ' + JSON.stringify(fuera));
+  /* fondo: ninguna cinta ni malla queda colgando dentro de la pantalla */
+  revisar(await p.evaluate(() => Fondo._CINTAS.every(c => (c.p[0][0] <= -0.1 || c.p[0][0] >= 1.1) && (c.p[3][0] <= -0.1 || c.p[3][0] >= 1.1)) &&
+    Fondo._MALLAS.every(m => (m.o[0] <= -0.1 || m.o[0] >= 1.1 || m.o[1] <= -0.05 || m.o[1] >= 1.05) && (m.e[0] <= -0.1 || m.e[0] >= 1.1 || m.e[1] <= -0.05 || m.e[1] >= 1.05))),
+    'PC: las cintas y mallas del fondo entran y salen fuera de pantalla (nunca colgando)');
   /* chat */
   await p.click('[data-chat="d-juanito-wa"]'); await p.waitForTimeout(500);
   await p.fill('.p-chat textarea', 'Ya po (y)'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
@@ -89,7 +93,7 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   revisar((await p.textContent('#direccion')).includes('WhatsApp'), 'PC: Adelante vuelve a WhatsApp');
   /* doble clic: ventana aparte (sin minimizar: no hay barra de tareas), zumbido y Aero Snap */
   await p.click('.a-item[data-f="todo"]');
-  await p.click('[data-chat="d-benja"]'); await p.waitForTimeout(150); await p.click('[data-chat="d-benja"]'); await p.waitForTimeout(600);
+  await p.dblclick('[data-chat="d-benja"]'); await p.waitForTimeout(600);
   revisar(await p.isVisible('[data-id="chat:d-benja"]') && !(await p.$('[data-id="chat:d-benja"] .cb.min')), 'PC: doble clic abre el chat en una ventana aparte (sin botón minimizar)');
   await p.click('[data-id="chat:d-benja"] .c-barra [data-a=zumbido]'); await p.waitForTimeout(120);
   revisar(await p.evaluate(() => !!document.querySelector('[data-id="chat:d-benja"].temblor')), 'PC: el zumbido hace temblar la ventana');
@@ -128,6 +132,32 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   await p.screenshot({ path: OUT + 'p6-visor-foto.png' });
   await p.keyboard.press('Escape');
   await p.screenshot({ path: OUT + 'p7-estados.png' });
+  /* Correo estilo Hotmail clásico */
+  await p.click('.a-item[data-f="mail"]'); await p.waitForTimeout(350);
+  revisar(await p.isVisible('#correoBarra') && (await p.$$eval('.fila-correo', l => l.length)) >= 3, 'PC: Correo muestra barra clásica de carpetas y lista de correos');
+  await p.click('[data-chat="d-biblio"]'); await p.waitForTimeout(300);
+  revisar(await p.isVisible('.hm-vista .hm-asunto') && (await p.textContent('.hm-vista .hm-asunto')).includes('préstamo'), 'PC: Correo abre lectura estilo Hotmail clásico con asunto, remitente y adjunto');
+  await p.screenshot({ path: OUT + 'p9-correo.png' });
+  await p.click('[data-correo="nuevo"]'); await p.waitForTimeout(350);
+  await p.fill('#hmPara', 'amigo@ejemplo.cl'); await p.fill('#hmAsunto', 'Prueba Hotmail Aero'); await p.fill('#hmTexto', 'Hola desde Aló! 0.4');
+  await p.click('#hmEnviar'); await p.waitForTimeout(400);
+  revisar(await p.evaluate(() => App._S.carpetaCorreo === 'enviados' && Object.values(App._S.chats).some(c => c.red === 'mail' && c.carpeta === 'enviados')), 'PC: Nuevo correo se envía y queda en Enviados');
+  /* Reproductor de Aló!: abrir desde el orbe, crear playlist, corregir Artista desconocido y editar reproducciones */
+  await p.click('#orbe'); await p.waitForTimeout(250);
+  await p.click('.inicio [data-m="reproductor"]');
+  await p.waitForSelector('[data-id="reproductor"] .rep-wm-card', { timeout: 6000 });
+  revisar(await p.isVisible('[data-id="reproductor"] .rep-wm-card'), 'PC: Reproductor de Aló! abre con tarjeta estilo WMP11 / WM6.5');
+  await p.click('#repNuevaPl'); await p.waitForTimeout(250);
+  await p.fill('#repPlNom', 'Noche Dark Aero'); await p.click('#repPlForm button[type="submit"]'); await p.waitForTimeout(300);
+  revisar(await p.evaluate(() => Reproductor._E.playlists.some(pl => pl.nombre === 'Noche Dark Aero')), 'Reproductor: crea playlists propias');
+  await p.click('[data-rv="dudosos"]'); await p.waitForTimeout(250);
+  await p.click('[data-ed="m-demo-2"]'); await p.waitForTimeout(250);
+  await p.fill('#edArtista', 'Los Prisioneros'); await p.fill('#edReps', '15'); await p.click('#edGuardar'); await p.waitForTimeout(350);
+  revisar(await p.evaluate(() => { const x = Reproductor._E.canciones.find(c => c.id === 'm-demo-2'); return x && x.artista === 'Los Prisioneros' && x.reproducciones === 15 && !x.dudoso; }),
+    'Reproductor: corrige Artista desconocido y edita las reproducciones manualmente');
+  await p.click('[data-rv="todas"]'); await p.waitForTimeout(250);
+  await p.screenshot({ path: OUT + 'p10-reproductor.png' });
+  await p.click('[data-id="reproductor"] .cb.cerrar'); await p.waitForTimeout(250);
   /* Opciones: tema claro y panel de navegación */
   await p.click('#orbe'); await p.click('.inicio [data-m="opciones"]'); await p.waitForTimeout(400);
   await p.click('.tema-m[data-tema="claro"]'); await p.waitForTimeout(800);
@@ -151,6 +181,12 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   await p.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('alo1_prefs', JSON.stringify({ tema: 'claro', globos: true })); } });
   await p.goto(URL); await entrar(p);
   revisar(await p.evaluate(() => document.documentElement.dataset.tema === 'oscuro'), 'migración 0.1 → 0.3: estrena el Dark Aero');
+  await ctx.close();
+
+  /* pantalla mediana (900px): sin árbol pero con acceso a Estados */
+  ctx = await b.newContext({ viewport: { width: 900, height: 760 } }); p = await ctx.newPage(); hook(p);
+  await p.goto(URL); await entrar(p);
+  revisar(!(await p.isVisible('#arbol')) && (await p.isVisible('.pestana[data-ir="estados"]')), 'pantalla mediana (900px): sin árbol, conserva pestañas Chats y Estados');
   await ctx.close();
 
   revisar(!errores.length, 'sin errores de consola' + (errores.length ? ':\n  ' + errores.join('\n  ') : ''));

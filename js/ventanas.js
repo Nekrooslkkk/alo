@@ -164,7 +164,7 @@ const Ventanas = (() => {
     if (!v) return;
     if (v.min) restaurar(id);
     v.el.classList.remove("temblor"); void v.el.offsetWidth; v.el.classList.add("temblor");
-    setTimeout(() => v.el.classList.remove("temblor"), 600);
+    setTimeout(() => v.el.classList.remove("temblor"), 900);
     if (navigator.vibrate) try { navigator.vibrate([60, 40, 60, 40, 90]); } catch (e) { /* sin vibrar */ }
   }
   function titulo(id, t) {

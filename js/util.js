@@ -1,6 +1,6 @@
 /* ALÓ! · util.js — ayudas chicas que usa todo el resto. */
 "use strict";
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

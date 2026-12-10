@@ -28,5 +28,10 @@ revisar(r.artistas[0].artista === 'Pepito Pérez' && r.artistas[0].veces === 4, 
 revisar(r.mes === 'marzo' && r.hora === 22 && r.racha === 3 && r.primera.titulo === 'Uno', 'Tu año: mes favorito, hora favorita, racha y primera canción');
 revisar(r.minutos === Math.round((200 + 180 + 210 + 240 + 100) / 60), 'Tu año: minutos escuchados');
 
+const corr = Musica.aplicarCorrecciones({ archivo: 'Artista desconocido - Pista 02.wav', artista: '', titulo: 'Pista 02', llaveArtista: '', dudoso: true },
+  { [Musica.llave('Artista desconocido - Pista 02.wav')]: { artista: 'Los Tres', titulo: 'He Barrido el Sol', album: 'La Espada & La Pared' } });
+revisar(corr.artista === 'Los Tres' && corr.titulo === 'He Barrido el Sol' && !corr.dudoso, 'correcciones guardadas: reemplaza Artista desconocido automáticamente');
+revisar(Musica.formatearTiempo(125) === '2:05' && Musica.formatearTiempo(3661) === '1:01:01', 'formatearTiempo: mm:ss y h:mm:ss');
+
 console.log(fallas.length ? `\n${fallas.length} falla(s).` : '\nTodo verde.');
 process.exit(fallas.length ? 1 : 0);
