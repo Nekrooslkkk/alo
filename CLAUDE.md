@@ -28,7 +28,8 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Nunca** los logos reales de WhatsApp, Instagram, Telegram ni de Microsoft: dibujos propios que imitan la idea.
 - Los emojis **nunca** pueden salir como cuadrito vacío (`probarFuenteEmoji()` en `js/emoji.js`).
 - Lo que viene (pedido del autor): **APK** para Android y **.exe** para Windows con un **instalador que se vea de la
-  época** (no un .py). Prefiere la versión de computador.
+  época** (no un .py). Prefiere la versión de computador. Después: el **Reproductor de Aló!** (música y video
+  descargados) y **Tu año en Aló!**; está preparado en `PLAN.md ▸ 7` y `js/musica.js` (no se carga aún).
 
 ## Reglas técnicas
 - Vanilla JS (ES6), **sin build, sin npm, sin frameworks**. Se abre con `python3 -m http.server`.
@@ -46,8 +47,9 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 1. `node --check js/*.js sw.js`
 2. `python3 -m http.server 8731 &` y `node test/prueba_ui.js` → tiene que decir **Todo verde** (sale con código 1 si no).
    Si agregas algo a la interfaz, **agrega su chequeo** a `test/prueba_ui.js`.
-3. Si tocas `js/matrix.js`: Synapse local + `python3 test/sembrar_matrix.py` + `node test/prueba_matrix.js` (pasos en `LEEME.md`).
-4. Mira las capturas (`SALIDA=/carpeta`) en PC y en celular: lo visual se revisa con los ojos, no solo con tests.
+3. `node test/prueba_musica.js` (el cerebro del reproductor: nombres de canciones y Tu año en Aló!).
+4. Si tocas `js/matrix.js`: Synapse local + `python3 test/sembrar_matrix.py` + `node test/prueba_matrix.js` (pasos en `LEEME.md`).
+5. Mira las capturas (`SALIDA=/carpeta`) en PC y en celular: lo visual se revisa con los ojos, no solo con tests.
 
 ## Publicación (GitHub Pages)
 - Sitio: https://nekrooslkkk.github.io/alo/ — se publica **desde `main`, carpeta raíz**, sin build ni workflow.

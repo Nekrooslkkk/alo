@@ -129,3 +129,44 @@ Resultado el 9 dic 2026, repetido el 10 dic con la 0.2:
 - al recargar, la sesión se retomó sola.
 
 Pasos para repetirlo en `LEEME.md`.
+
+## 7. Preparado: el Reproductor de Aló! y «Tu año en Aló!» (idea del autor, 10 dic 2026)
+
+> Estado: **preparado, no construido.** El orden acordado es: primero probar la 0.3, después el **.exe con su
+> instalador**, y recién ahí esto. Lo que ya existe: `js/musica.js` (sin interfaz, no se carga todavía en
+> `index.html`) y su prueba `node test/prueba_musica.js` (13 chequeos en verde).
+
+**La idea.** Un reproductor de **música y video** dentro de Aló!, para la gente que **descarga sus canciones**: las
+pone ahí y las escucha sin Spotify. Y a fin de año, un resumen tipo «tu año en el reproductor» (**Tu año en Aló!**),
+hecho solo con la música escuchada en Aló!, para sentir lo mismo que con el resumen anual de Spotify. Qué muestra
+exactamente el resumen lo define el autor; hoy calcula: canciones escuchadas, minutos, días, racha más larga,
+top 5 artistas, top 5 canciones, mes y hora favoritos, y la primera canción del año.
+
+**Nombres bien leídos (pedido explícito).** Las descargas vienen mal etiquetadas. Si sale
+«Artista desconocido - Pepito Pérez», el resumen **no** puede decir «escuchaste mucho a Artista desconocido»:
+tiene que entender que el artista es **Pepito Pérez**. `Musica.leerNombre()` ya lo hace:
+- ignora «Artista desconocido», «Unknown», «<unknown>», «Varios artistas»…;
+- si el artista no está, lo saca del título o del nombre del archivo (`Artista - Título`);
+- limpia «(Video Oficial)», «[Official Audio]», «320kbps», páginas de descarga, números de pista y guiones bajos;
+- separa los invitados (`feat.`, `ft.`);
+- junta las formas de escribir al mismo artista («Pepito Pérez» = «pepito perez») con `Musica.llave()`;
+- cuando no hay cómo saberlo seguro, devuelve `dudoso: true`: la interfaz le pregunta a la persona **una vez** y
+  guarda la corrección (por llave) para todas sus canciones.
+
+**Cómo se arma (para aplicarlo al tiro):**
+1. *Ventana* «Reproductor de Aló!» con piel de **Windows Media Player 11** (la referencia 4 del autor): cromo negro,
+   botón Play redondo grande (el mismo de Enviar), barra de progreso de vidrio, carátula, biblioteca por artista,
+   álbum y canción. Se abre desde el menú del orbe (un solo lugar).
+2. *Agregar música:* `<input type="file" multiple accept="audio/*,video/*">` (y elegir carpeta donde el navegador lo
+   permita; en el `.exe`, leer la carpeta Música directamente). Los archivos **se quedan en el equipo**: nada se sube.
+3. *Etiquetas:* leer ID3 (MP3) y MP4 a mano (sin librerías), pasarlas por `Musica.leerNombre()`.
+4. *Guardar:* la biblioteca y el historial de reproducciones en **IndexedDB** (localStorage queda corto):
+   `canciones { id, artista, titulo, album, dur }` y `reproducciones { id, t, seg }`.
+5. *Reproducir:* `<audio>`/`<video>` con cola, aleatorio, repetir y la Media Session API (controles en la pantalla
+   bloqueada del celular).
+6. *Tu año en Aló!:* `Musica.resumenAnual()` + una pantalla de tarjetas animadas (cubos, cintas de luz) que se pueda
+   compartir como imagen (o como estado de Aló!).
+7. Pruebas: agregar a `test/prueba_ui.js` (cargar un audio de prueba, reproducir, que cuente) y el chequeo de botones
+   repetidos.
+
+Legal y honesto: el reproductor solo toca archivos que la persona ya tiene; Aló! no descarga ni comparte música.
