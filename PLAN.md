@@ -8,12 +8,13 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 
 ---
 
-## 1. Dónde estamos (v0.1.0)
+## 1. Dónde estamos (v0.2.0)
 
 | Pieza | Estado |
 |---|---|
 | Interfaz completa (login, lista, chat, estados, perfil, ventanas, barra de tareas, globos, zumbido) | ✅ hecha |
-| Temas Frutiger Aero (claro) y Dark Aero (oscuro), modo liviano para equipos lentos | ✅ hecho |
+| 0.2 · Dark Aero profundo: vidrio de Windows 7 tintado, Explorador (árbol, dirección, detalles), superbar, menú Inicio, Aero Snap y Shake, Personalizar, celular estilo Windows Mobile | ✅ hecho, 24 chequeos en `test/prueba_ui.js` |
+| Temas Dark Aero (por defecto) y Aero claro; fondos Aurora, Rubí, Horizonte y Cielo; modo liviano para equipos lentos | ✅ hecho |
 | Emojis que no salen como cuadrito vacío (fuente Noto Color Emoji + autoprueba que cae al emoji del sistema si la fuente no pinta) | ✅ hecho y probado (iPhone y Android emulados) |
 | Chats de muestra para probar sin cuentas | ✅ hecho |
 | **Conector Matrix real** (entrar, sincronizar, recibir, enviar, “escribiendo…”, recibos de lectura, zumbido, ícono por red según el puente) | ✅ **probado contra un servidor Synapse de verdad** (ver `test/prueba_matrix.js`) |
@@ -115,7 +116,7 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 
 En este mismo repo, `test/sembrar_matrix.py` crea en un Synapse local una sala que **imita** un puente de WhatsApp
 (con `m.bridge`) y una sala Matrix pura, y `test/prueba_matrix.js` usa Aló! en un navegador real (Playwright).
-Resultado el 9 dic 2026:
+Resultado el 9 dic 2026, repetido el 10 dic con la 0.2:
 
 - la sala “WhatsApp” sale con ícono de WhatsApp y la otra como red Aló!;
 - se vio “escribiendo…” en vivo;

@@ -1,0 +1,43 @@
+# CLAUDE.md — Aló!
+
+> Al empezar una sesión: **no pidas que te re-expliquen el proyecto.** Lee `LEEME.md` (qué es y cómo se prueba),
+> `PLAN.md` (la ruta real con fuentes) y `git log --oneline`. Después sigue con lo que pida el autor.
+
+## Qué es
+**Aló!** es un mensajero que junta en una sola bandeja los chats de WhatsApp, Instagram, Telegram (y después correo),
+para leer tus mensajes **sin caer en los reels**. También es una red propia. Va para PC y celular.
+Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini (`alo/`) y desde la 0.2 vive aquí.
+
+## La idea de diseño (lo intocable)
+- **Dark Aero profundo** por defecto: el vidrio negro de Windows 7 (tema negro del Explorador), con vetas, brillo y
+  profundidad. Referencias del autor: el Explorador de Windows 7 en negro, el logo de Windows rodeado de cintas de luz,
+  el fondo rojo de cubos, Windows Media Player (botones de cromo) y Windows Mobile 6.5.
+  Pidió **“más dark aero”**, que no parezca **“un WhatsApp cualquiera y desordenado”**.
+- Alma de **Windows Live Messenger**: zumbido, “X dice:”, globos de aviso, marco de imagen por estado.
+- **Aero claro** (Frutiger, el diseño de su proyecto Cuidandroga) se mantiene como segundo tema.
+- Logo propio: auricular de teléfono antiguo como sonrisa, celular tipo Galaxy S2 como ojo, los hoyitos del disco
+  de teléfono alrededor. Estilo de ícono XP/7 con brillo, nunca plano (`scripts/logo.js` lo genera).
+- **Nunca** los logos reales de WhatsApp, Instagram, Telegram ni de Microsoft: dibujos propios que imitan la idea.
+- Los emojis **nunca** pueden salir como cuadrito vacío (`probarFuenteEmoji()` en `js/emoji.js`).
+
+## Reglas técnicas
+- Vanilla JS (ES6), **sin build, sin npm, sin frameworks**. Se abre con `python3 -m http.server`.
+- Identificadores y comentarios en español, `"use strict"`, funciones cortas, `const` de primer nivel.
+- Orden de carga fijo en `index.html`: `util → emoji → fondo → ventanas → redes → demo → matrix → app`.
+- Al subir `VERSION` (`js/util.js`), sube también los `?v=` de `index.html` y la caché de `sw.js`.
+- Assets solo con licencia libre (OFL, MIT, Apache, CC0). La vista previa de Claude bloquea imágenes remotas y fetch
+  a otros hosts: la conexión Matrix solo funciona instalada o servida localmente.
+- Tiene que poder vivir sin internet: si se cae la red, se degrada, no se rompe.
+- **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
+  es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
+
+## Cómo se prueba (antes de cada commit)
+1. `node --check js/*.js sw.js`
+2. `python3 -m http.server 8731 &` y `node test/prueba_ui.js` → tiene que decir **Todo verde** (sale con código 1 si no).
+   Si agregas algo a la interfaz, **agrega su chequeo** a `test/prueba_ui.js`.
+3. Si tocas `js/matrix.js`: Synapse local + `python3 test/sembrar_matrix.py` + `node test/prueba_matrix.js` (pasos en `LEEME.md`).
+4. Mira las capturas (`SALIDA=/carpeta`) en PC y en celular: lo visual se revisa con los ojos, no solo con tests.
+
+## Cómo trabaja el autor
+Escribe en español chileno; le gusta que le expliquen, con fuentes cuando son datos. Prefiere todo commiteado y
+documentado. Manda bocetos e imágenes de referencia: el diseño se sigue al pie de la letra.
