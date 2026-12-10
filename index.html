@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="es" data-tema="claro">
+<html lang="es" data-tema="oscuro" data-tinte="grafito" data-fondo="aurora">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Aló!</title>
-<meta name="claude:search" content="Aló! es un mensajero que junta en una sola bandeja los chats de varias apps, con estética de Windows 7 y Messenger: ventanas de vidrio verde, fondos animados y modo oscuro Dark Aero. Se inicia sesión, se ven las conversaciones, los estados de cada contacto, se mandan emoticonos y zumbidos. Prototipo con chats de muestra.">
-<meta name="theme-color" content="#3fae12">
+<meta name="claude:search" content="Aló! es un mensajero que junta en una sola bandeja los chats de varias apps, con la estética de Windows 7 en negro (Dark Aero): ventanas de vidrio tintado, barra de tareas con orbe, menú Inicio y un fondo de cintas de luz alrededor de un logo brillante. Se inicia sesión como en Windows 7, se navega como en el Explorador, se chatea, se mandan zumbidos y se ven estados; también tiene un tema claro tipo Frutiger Aero.">
+<meta name="theme-color" content="#0b0d10">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap">
-<link rel="stylesheet" href="css/alo.css?v=0.1.0">
-<script>try{var p=JSON.parse(localStorage.getItem("alo1_prefs")||"{}");if(p.tema)document.documentElement.dataset.tema=p.tema;if(p.liviano)document.documentElement.classList.add("liviano");}catch(e){}</script>
+<link rel="stylesheet" href="css/alo.css?v=0.2.0">
+<script>try{var p=JSON.parse(localStorage.getItem("alo1_prefs")||"{}"),r=document.documentElement,t=p.v===2&&p.tema?p.tema:"oscuro";r.dataset.tema=t;r.dataset.tinte=p.tinte||"grafito";r.dataset.fondo=p.fondo&&p.fondo!=="auto"?p.fondo:(t==="oscuro"?"aurora":"cielo");if(p.liviano)r.classList.add("liviano");}catch(e){}</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -91,6 +91,7 @@
 <symbol id="g-estados" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 1 9.5 7l-1.9.6A8 8 0 0 0 12 4ZM2.5 9A10 10 0 0 1 10 2.2l.3 2A8 8 0 0 0 4.4 9.6ZM2 12h2a8 8 0 0 0 6 7.7l-.5 2A10 10 0 0 1 2 12Zm20 0a10 10 0 0 1-7.5 9.7l-.5-2A8 8 0 0 0 20 12ZM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></symbol>
 <symbol id="g-salir" viewBox="0 0 24 24"><path d="M11 2h2v10h-2Zm-4.2 3.2 1.4 1.4A6 6 0 1 0 15.8 6.6l1.4-1.4A8 8 0 1 1 6.8 5.2Z"/></symbol>
 <symbol id="g-info" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1 8v7h2v-7Zm0-4v2h2V6Z"/></symbol>
+<symbol id="g-ayuda" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 13.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6ZM12.2 6c-2.3 0-3.9 1.3-4 3.4h2.2c.1-.9.8-1.5 1.8-1.5s1.7.6 1.7 1.4c0 .7-.3 1.1-1.3 1.7-1.2.7-1.7 1.5-1.6 2.8v.6h2.1v-.5c0-.8.3-1.1 1.3-1.7 1.1-.7 1.8-1.6 1.8-2.9C16.2 7.3 14.6 6 12.2 6Z"/></symbol>
 <symbol id="g-x" viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4Z"/></symbol>
 <symbol id="g-mute-on" viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2v.7c3 .8 5 3.3 5 6.3V16l2 2v1H3v-1l2-2v-4.5c0-3.1 2-5.6 5-6.3V4a2 2 0 0 1 2-2Zm0 20a2 2 0 0 1-2-2h4a2 2 0 0 1-2 2Z"/></symbol>
 </svg>
@@ -102,13 +103,13 @@
 <nav id="tareas" hidden aria-label="Barra de tareas"></nav>
 <div id="toasts" aria-live="polite"></div>
 
-<script defer src="js/util.js?v=0.1.0"></script>
-<script defer src="js/emoji.js?v=0.1.0"></script>
-<script defer src="js/fondo.js?v=0.1.0"></script>
-<script defer src="js/ventanas.js?v=0.1.0"></script>
-<script defer src="js/redes.js?v=0.1.0"></script>
-<script defer src="js/demo.js?v=0.1.0"></script>
-<script defer src="js/matrix.js?v=0.1.0"></script>
-<script defer src="js/app.js?v=0.1.0"></script>
+<script defer src="js/util.js?v=0.2.0"></script>
+<script defer src="js/emoji.js?v=0.2.0"></script>
+<script defer src="js/fondo.js?v=0.2.0"></script>
+<script defer src="js/ventanas.js?v=0.2.0"></script>
+<script defer src="js/redes.js?v=0.2.0"></script>
+<script defer src="js/demo.js?v=0.2.0"></script>
+<script defer src="js/matrix.js?v=0.2.0"></script>
+<script defer src="js/app.js?v=0.2.0"></script>
 </body>
 </html>

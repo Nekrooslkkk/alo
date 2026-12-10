@@ -1,12 +1,13 @@
-/* ALÓ! · redes.js — de qué app viene cada chat, sus iconos (dibujos propios, no los logos de las marcas) y los avatares estilo Messenger. */
+/* ALÓ! · redes.js — de qué app viene cada chat, sus iconos (dibujos propios, no los logos de las marcas), su color de brillo (rc)
+   y los avatares estilo Messenger. */
 "use strict";
 const REDES = {
-  alo: { nombre: "Aló!", corto: "Aló!", ico: "r-alo" },
-  ig: { nombre: "Instagram", corto: "Insta", ico: "r-ig" },
-  wa: { nombre: "WhatsApp", corto: "WhatsApp", ico: "r-wa" },
-  tg: { nombre: "Telegram", corto: "Telegram", ico: "r-tg" },
-  mail: { nombre: "Correo", corto: "Correo", ico: "r-mail" },
-  otro: { nombre: "Otra app", corto: "Otra", ico: "r-otro" }
+  alo: { nombre: "Aló!", corto: "Aló!", ico: "r-alo", rc: "96,224,128" },
+  ig: { nombre: "Instagram", corto: "Insta", ico: "r-ig", rc: "236,72,140" },
+  wa: { nombre: "WhatsApp", corto: "WhatsApp", ico: "r-wa", rc: "64,204,96" },
+  tg: { nombre: "Telegram", corto: "Telegram", ico: "r-tg", rc: "52,164,236" },
+  mail: { nombre: "Correo", corto: "Correo", ico: "r-mail", rc: "240,182,44" },
+  otro: { nombre: "Otra app", corto: "Otra", ico: "r-otro", rc: "150,166,180" }
 };
 const ESTADOS = {
   en_linea: "Disponible",

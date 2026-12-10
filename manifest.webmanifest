@@ -1,14 +1,19 @@
 {
   "name": "Aló!",
   "short_name": "Aló!",
-  "description": "Todos tus chats en un solo lugar, con estilo Windows 7 y Messenger.",
+  "description": "Todos tus chats en un solo lugar, con el vidrio de Windows 7 (Dark Aero) y el alma de Messenger.",
   "lang": "es-CL",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#145f0a",
-  "theme_color": "#3fae12",
+  "background_color": "#000000",
+  "theme_color": "#0b0d10",
   "icons": [
-    { "src": "img/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "img/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ]
 }

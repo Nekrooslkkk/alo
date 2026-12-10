@@ -1,27 +1,37 @@
-/* ALÓ! · ventanas.js — ventanas de vidrio que se arrastran, minimizan, maximizan y tiemblan (zumbido).
-   En el celular cada ventana ocupa la pantalla y se abre deslizando. */
+/* ALÓ! · ventanas.js — ventanas de vidrio de Windows 7.
+   Se arrastran por el título, se minimizan volando hacia su botón de la barra, se maximizan con animación,
+   tiemblan (zumbido) y traen Aero Snap (arrástrala al borde de arriba o de los lados) y Aero Shake
+   (sacúdela y las demás se minimizan). En el celular cada ventana ocupa la pantalla. */
 "use strict";
 const Ventanas = (() => {
   const abiertas = new Map();
-  let z = 10, cascada = 0, alCambiar = () => {};
+  let z = 10, cascada = 0, alCambiar = () => {}, sacudidas = null;
+  const SNAP = ["max", "snap-izq", "snap-der"];
+  const G_MIN = '<svg viewBox="0 0 14 12" aria-hidden="true"><path d="M3.5 7.4h7v2.6h-7z"/></svg>';
+  const G_MAX = '<svg class="g-max" viewBox="0 0 14 12" aria-hidden="true"><path fill-rule="evenodd" d="M2.6 1.6h8.8v8.8H2.6zM4.3 4.4v4.3h5.4V4.4z"/></svg>' +
+    '<svg class="g-rest" viewBox="0 0 14 12" aria-hidden="true"><path fill-rule="evenodd" d="M4.6.8h7.2v6.6H10V2.8H4.6zM2.2 3.6h7.2v7.4H2.2zm1.5 2.4v3.6h4.2V6z"/></svg>';
+  const G_X = '<svg viewBox="0 0 15 13" aria-hidden="true"><path d="M3.3 1.6 7.5 5l4.2-3.4 1.6 1.6L9.4 6.5l3.9 3.3-1.6 1.6-4.2-3.4-4.2 3.4-1.6-1.6 3.9-3.3L1.7 3.2Z"/></svg>';
+
+  const area = () => $("#escritorio").getBoundingClientRect();
 
   function abrir(o) {
     if (abiertas.has(o.id)) { const v = abiertas.get(o.id); if (v.min) restaurar(o.id); enfocar(o.id); return v.el; }
     const el = nodo(`<section class="ventana ${o.clase || ""}" data-id="${esc(o.id)}" aria-label="${esc(o.titulo)}">
       <div class="cap"><span class="cap-ico">${o.icono || ""}</span><span class="cap-titulo">${esc(o.titulo)}</span><span class="cap-extra"></span>
-        <span class="cap-btns">${o.sinMin ? "" : '<button class="cb min" data-acc="min" aria-label="Minimizar" title="Minimizar"></button>'}${o.sinMax ? "" : '<button class="cb max" data-acc="max" aria-label="Maximizar" title="Maximizar"></button>'}<button class="cb cerrar" data-acc="cerrar" aria-label="Cerrar" title="Cerrar"></button></span></div>
-      <div class="v-cuerpo"></div></section>`);
-    const esc_ = $("#escritorio"), area = esc_.getBoundingClientRect();
-    const ancho = Math.min(o.ancho || 560, area.width - 16), alto = Math.min(o.alto || 460, area.height - 16);
-    const x = o.x != null ? o.x : Math.max(8, (area.width - ancho) / 2 + cascada * 26);
-    const y = o.y != null ? o.y : Math.max(8, (area.height - alto) / 2 + cascada * 22);
+        <span class="cap-btns">${o.sinMin ? "" : `<button class="cb min" data-acc="min" aria-label="Minimizar" title="Minimizar">${G_MIN}</button>`}${o.sinMax ? "" : `<button class="cb max" data-acc="max" aria-label="Maximizar" title="Maximizar">${G_MAX}</button>`}<button class="cb cerrar" data-acc="cerrar" aria-label="Cerrar" title="Cerrar">${G_X}</button></span></div>
+      ${o.vidrio ? '<div class="v-vidrio"></div>' : ""}<div class="v-cuerpo"></div></section>`);
+    const zona = area();
+    const ancho = Math.min(o.ancho || 560, zona.width - 16), alto = Math.min(o.alto || 460, zona.height - 16);
+    const x = o.x != null ? o.x : Math.max(8, (zona.width - ancho) / 2 + cascada * 26);
+    const y = o.y != null ? o.y : Math.max(8, (zona.height - alto) / 2 + cascada * 22);
     cascada = (cascada + 1) % 6;
     Object.assign(el.style, { left: x + "px", top: y + "px", width: ancho + "px", height: alto + "px" });
     if (o.redimensionable !== false) el.classList.add("redim");
     if (esMovil()) el.classList.add("pantalla");
     const v = { id: o.id, el, o, min: false };
     abiertas.set(o.id, v);
-    esc_.appendChild(el);
+    $("#escritorio").appendChild(el);
+    if (o.vidrio) { const vv = $(".v-vidrio", el); if (typeof o.vidrio === "function") o.vidrio(vv, el); else vv.innerHTML = o.vidrio; }
     if (typeof o.contenido === "function") o.contenido($(".v-cuerpo", el), el);
     else if (o.contenido) $(".v-cuerpo", el).innerHTML = o.contenido;
     $(".cap-btns", el).addEventListener("click", e => {
@@ -31,58 +41,127 @@ const Ventanas = (() => {
       else if (b.dataset.acc === "max") maximizar(o.id);
       else cerrar(o.id);
     });
-    arrastrable(el, $(".cap", el), o.id);
+    arrastrable(v, $(".cap", el));
     el.addEventListener("pointerdown", () => enfocar(o.id), true);
     enfocar(o.id);
     alCambiar();
     return el;
   }
 
-  function arrastrable(el, cap, id) {
-    let ini = null;
-    cap.addEventListener("dblclick", e => { if (!e.target.closest("button") && !esMovil()) maximizar(id); });
+  /* ---------- arrastrar, Aero Snap y Aero Shake ---------- */
+  function arrastrable(v, cap) {
+    const el = v.el;
+    let ini = null, vista = null, destino = null;
+    cap.addEventListener("dblclick", e => { if (!e.target.closest("button") && !esMovil()) maximizar(v.id); });
     cap.addEventListener("pointerdown", e => {
-      if (e.button !== 0 || e.target.closest("button,select,input") || esMovil() || el.classList.contains("max")) return;
-      ini = { x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop };
+      if (e.button !== 0 || e.target.closest("button,select,input") || esMovil()) return;
+      ini = { x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop, suelta: SNAP.some(c => el.classList.contains(c)), movio: false };
+      sacudidas = { ult: e.clientX, dir: 0, cambios: [], hecho: false };
       cap.setPointerCapture(e.pointerId);
     });
     cap.addEventListener("pointermove", e => {
       if (!ini) return;
-      const area = $("#escritorio").getBoundingClientRect();
-      const l = Math.min(Math.max(ini.l + e.clientX - ini.x, 60 - el.offsetWidth), area.width - 60);
-      const t = Math.min(Math.max(ini.t + e.clientY - ini.y, 0), area.height - 32);
+      const dx = e.clientX - ini.x, dy = e.clientY - ini.y;
+      if (!ini.movio && Math.hypot(dx, dy) < 5) return;
+      const zona = area();
+      if (!ini.movio) {
+        ini.movio = true;
+        /* arrastrar una ventana maximizada o pegada la devuelve a su tamaño, bajo el mouse (como en Windows 7) */
+        if (ini.suelta) {
+          const prop = (e.clientX - zona.left - el.offsetLeft) / el.offsetWidth;
+          SNAP.forEach(c => el.classList.remove(c));
+          const w = el.offsetWidth;
+          ini.l = Math.round(e.clientX - zona.left - w * Math.min(Math.max(prop, .1), .9));
+          ini.t = 0; ini.x = e.clientX; ini.y = e.clientY;
+          el.style.left = ini.l + "px"; el.style.top = "0px";
+        }
+      }
+      const l = Math.min(Math.max(ini.l + e.clientX - ini.x, 60 - el.offsetWidth), zona.width - 60);
+      const t = Math.min(Math.max(ini.t + e.clientY - ini.y, 0), zona.height - 32);
       el.style.left = l + "px"; el.style.top = t + "px";
+      /* ¿se acerca a un borde? se muestra la vista previa de dónde va a quedar */
+      const px = e.clientX - zona.left, py = e.clientY - zona.top;
+      destino = py <= 2 ? "max" : px <= 3 ? "snap-izq" : px >= zona.width - 4 ? "snap-der" : null;
+      vistaSnap(destino, zona);
+      sacudir(v, e.clientX);
     });
-    const soltar = () => { ini = null; };
+    const soltar = () => {
+      if (!ini) return;
+      if (destino) { el.classList.add("geo"); el.classList.add(destino); setTimeout(() => el.classList.remove("geo"), 260); }
+      ini = null; destino = null; vistaSnap(null);
+    };
     cap.addEventListener("pointerup", soltar);
     cap.addEventListener("pointercancel", soltar);
+    function vistaSnap(d, zona) {
+      if (!d) { if (vista) { vista.remove(); vista = null; } return; }
+      if (!vista) { vista = nodo('<div class="snap-vista"></div>'); document.body.appendChild(vista); }
+      const w = d === "max" ? zona.width : zona.width / 2;
+      Object.assign(vista.style, { left: (zona.left + (d === "snap-der" ? zona.width / 2 : 0) + 6) + "px", top: (zona.top + 6) + "px", width: (w - 12) + "px", height: (zona.height - 12) + "px" });
+    }
+  }
+  /* Aero Shake: varios cambios bruscos de dirección en menos de un segundo */
+  function sacudir(v, x) {
+    const s = sacudidas;
+    if (!s || s.hecho) return;
+    const d = Math.sign(x - s.ult);
+    if (Math.abs(x - s.ult) < 14) return;
+    if (d && d !== s.dir) { s.cambios.push(performance.now()); s.dir = d; }
+    s.ult = x;
+    s.cambios = s.cambios.filter(t => performance.now() - t < 900);
+    if (s.cambios.length >= 6) {
+      s.hecho = true;
+      const otras = Array.from(abiertas.values()).filter(w => w.id !== v.id);
+      const todasMin = otras.every(w => w.min);
+      otras.forEach(w => (todasMin ? restaurar(w.id) : minimizar(w.id)));
+      enfocar(v.id);
+    }
   }
 
   function enfocar(id) {
     const v = abiertas.get(id);
     if (!v) return;
-    abiertas.forEach(w => w.el.classList.toggle("foco", w.id === id));
+    abiertas.forEach(w => w.el.classList.toggle("foco", w.id === id && !w.min));
     v.el.style.zIndex = ++z;
     alCambiar();
+  }
+  /* hacia dónde vuela la ventana al minimizarse: el centro de su botón en la barra */
+  function rumbo(v) {
+    const b = document.querySelector(`.t-btn[data-v="${CSS.escape(v.id)}"]`), r = v.el.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (b) { const q = b.getBoundingClientRect(); v.el.style.setProperty("--mx", (q.left + q.width / 2 - cx) + "px"); v.el.style.setProperty("--my", (q.top + q.height / 2 - cy) + "px"); }
+    else { v.el.style.setProperty("--mx", "0px"); v.el.style.setProperty("--my", (window.innerHeight - cy) + "px"); }
   }
   function minimizar(id) {
     const v = abiertas.get(id);
     if (!v || v.min) return;
     v.min = true;
+    rumbo(v);
+    v.el.classList.remove("foco", "restaurando");
     v.el.classList.add("minimizando");
-    setTimeout(() => { if (v.min) v.el.hidden = true; v.el.classList.remove("minimizando"); }, 220);
-    alCambiar();
+    setTimeout(() => { if (v.min) v.el.hidden = true; v.el.classList.remove("minimizando"); }, 300);
+    const otra = Array.from(abiertas.values()).filter(w => !w.min).sort((a, b) => (+b.el.style.zIndex) - (+a.el.style.zIndex))[0];
+    if (otra) enfocar(otra.id); else alCambiar();
   }
   function restaurar(id) {
     const v = abiertas.get(id);
     if (!v) return;
+    const estaba = v.min;
     v.min = false; v.el.hidden = false;
-    v.el.style.animation = "none"; void v.el.offsetWidth; v.el.style.animation = "";
+    if (estaba) {
+      rumbo(v);
+      v.el.classList.remove("restaurando"); void v.el.offsetWidth; v.el.classList.add("restaurando");
+      setTimeout(() => v.el.classList.remove("restaurando"), 320);
+    }
     enfocar(id);
   }
   function maximizar(id) {
     const v = abiertas.get(id);
-    if (v && !esMovil()) v.el.classList.toggle("max");
+    if (!v || esMovil()) return;
+    const el = v.el, pegada = SNAP.some(c => el.classList.contains(c));
+    el.classList.add("geo");
+    SNAP.forEach(c => el.classList.remove(c));
+    if (!pegada) el.classList.add("max");
+    setTimeout(() => el.classList.remove("geo"), 260);
   }
   function cerrar(id) {
     const v = abiertas.get(id);
@@ -90,10 +169,16 @@ const Ventanas = (() => {
     if (v.o.alCerrar && v.o.alCerrar() === false) return;
     abiertas.delete(id);
     v.el.classList.add("cerrando");
-    setTimeout(() => v.el.remove(), 180);
+    setTimeout(() => v.el.remove(), 200);
     alCambiar();
   }
   function cerrarTodas() { abiertas.forEach(v => v.el.remove()); abiertas.clear(); alCambiar(); }
+  /* "Mostrar escritorio": minimiza todo; si ya estaba todo minimizado, lo devuelve */
+  function escritorio() {
+    const todas = Array.from(abiertas.values());
+    if (todas.every(v => v.min)) todas.forEach(v => restaurar(v.id));
+    else todas.forEach(v => minimizar(v.id));
+  }
   function temblar(id) {
     const v = abiertas.get(id);
     if (!v) return;
@@ -112,7 +197,7 @@ const Ventanas = (() => {
   }, { passive: true });
 
   return {
-    abrir, cerrar, cerrarTodas, enfocar, minimizar, restaurar, maximizar, temblar, titulo,
+    abrir, cerrar, cerrarTodas, enfocar, minimizar, restaurar, maximizar, temblar, titulo, escritorio,
     existe: id => abiertas.has(id),
     lista: () => Array.from(abiertas.values()),
     enFoco: id => { const v = abiertas.get(id); return !!v && !v.min && v.el.classList.contains("foco"); },
