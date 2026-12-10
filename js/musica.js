@@ -1,9 +1,9 @@
-/* ALÓ! · musica.js — PREPARADO para el Reproductor de Aló! (todavía NO se carga en index.html; ver PLAN.md ▸ 6).
-   Dos cerebros, sin interfaz:
+/* ALÓ! · musica.js — cerebro del Reproductor de Aló! (cargado desde la 0.4; "Tu año en Aló!" en standby).
    1. leerNombre(): adivina bien artista y título aunque la descarga venga mal etiquetada.
       "Artista desconocido - Pepito Pérez - Mi canción (Video Oficial).mp3" → artista Pepito Pérez, título Mi canción.
       Si no hay cómo saberlo seguro, marca `dudoso` para que la persona lo corrija una vez (y se recuerde).
-   2. resumenAnual(): "Tu año en Aló!", armado solo con lo que se escuchó en el reproductor (nada sale del equipo).
+   2. leerEtiquetasID3(): lee título, artista y álbum de MP3 (ID3v2 / ID3v1) en vanilla JS sin librerías.
+   3. resumenAnual(): "Tu año en Aló!", listo para cuando el autor decida activarlo (nada sale del equipo).
    Prueba: node test/prueba_musica.js */
 "use strict";
 const Musica = (() => {
@@ -87,6 +87,65 @@ const Musica = (() => {
     };
   }
 
-  return { leerNombre, resumenAnual, llave, limpiar, esDesconocido };
+  /* Decodificador ligero de etiquetas ID3v2 / ID3v1 para archivos MP3 (sin librerías externas) */
+  function textoID3(bytes, enc) {
+    try {
+      if (enc === 1 || enc === 2) {
+        const le = enc === 1 && bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe;
+        const ini = enc === 1 && bytes.length >= 2 && ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) ? 2 : 0;
+        return new TextDecoder(le ? "utf-16le" : "utf-16be").decode(bytes.subarray(ini)).replace(/\0+$/g, "").trim();
+      }
+      return new TextDecoder(enc === 3 ? "utf-8" : "iso-8859-1").decode(bytes).replace(/\0+$/g, "").trim();
+    } catch (e) { return ""; }
+  }
+  function leerEtiquetasID3(buffer) {
+    const res = { titulo: "", artista: "", album: "" };
+    if (!buffer || buffer.byteLength < 10) return res;
+    const b = new Uint8Array(buffer);
+    if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) { /* "ID3" (ID3v2) */
+      const ver = b[3];
+      const tam = ((b[6] & 0x7f) << 21) | ((b[7] & 0x7f) << 14) | ((b[8] & 0x7f) << 7) | (b[9] & 0x7f);
+      let pos = 10, lim = Math.min(b.length, 10 + tam);
+      const mapa = { TIT2: "titulo", TPE1: "artista", TALB: "album" };
+      while (pos + 10 <= lim && b[pos] !== 0) {
+        const id = String.fromCharCode(b[pos], b[pos + 1], b[pos + 2], b[pos + 3]);
+        const fTam = ver === 4
+          ? ((b[pos + 4] & 0x7f) << 21) | ((b[pos + 5] & 0x7f) << 14) | ((b[pos + 6] & 0x7f) << 7) | (b[pos + 7] & 0x7f)
+          : (b[pos + 4] << 24) | (b[pos + 5] << 16) | (b[pos + 6] << 8) | b[pos + 7];
+        pos += 10;
+        if (fTam <= 0 || pos + fTam > lim) break;
+        if (mapa[id] && !res[mapa[id]]) res[mapa[id]] = textoID3(b.subarray(pos + 1, pos + fTam), b[pos]);
+        pos += fTam;
+      }
+    }
+    if ((!res.titulo || !res.artista) && b.length >= 128) {
+      const o = b.length - 128;
+      if (b[o] === 0x54 && b[o + 1] === 0x41 && b[o + 2] === 0x47) { /* "TAG" (ID3v1) */
+        const s = (a, l) => textoID3(b.subarray(o + a, o + a + l), 0);
+        if (!res.titulo) res.titulo = s(3, 30);
+        if (!res.artista) res.artista = s(33, 30);
+        if (!res.album) res.album = s(63, 30);
+      }
+    }
+    return res;
+  }
+
+  function aplicarCorrecciones(info, mapa = {}) {
+    const k = llave(info.archivo || info.titulo || "");
+    const c = (k && mapa[k]) || (info.llaveArtista && mapa["a:" + info.llaveArtista]);
+    if (!c) return info;
+    const artista = c.artista || info.artista;
+    const titulo = c.titulo || info.titulo;
+    const album = c.album != null ? c.album : (info.album || "");
+    return Object.assign({}, info, { artista, titulo, album, llaveArtista: llave(artista), dudoso: esDesconocido(artista) });
+  }
+
+  function formatearTiempo(seg) {
+    if (!isFinite(seg) || seg < 0) return "0:00";
+    const s = Math.floor(seg), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0");
+  }
+
+  return { leerNombre, leerEtiquetasID3, aplicarCorrecciones, formatearTiempo, resumenAnual, llave, limpiar, esDesconocido };
 })();
 if (typeof module !== "undefined") module.exports = Musica;

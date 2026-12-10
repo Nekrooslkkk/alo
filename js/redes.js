@@ -28,7 +28,7 @@ function avatarHtml(c, t = 40, opc = {}) {
   const estado = (c && c.estado) || "desconectado";
   let dentro;
   if (c && c.foto) dentro = `<img src="${esc(c.foto)}" alt="" loading="lazy" decoding="async">`;
-  else if (c && c.emoji) dentro = `<span class="emo">${esc(c.emoji)}</span>`;
+  else if (c && c.emoji) dentro = emoHtml(c.emoji);
   else dentro = `<span class="ini">${esc(((c && c.nombre) || "?").trim().charAt(0).toUpperCase())}</span>`;
   const clases = ["av"];
   if (opc.historia) clases.push("historia");

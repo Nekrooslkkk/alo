@@ -4,96 +4,261 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Aló!</title>
-<meta name="claude:search" content="Aló! es un mensajero que junta en una sola bandeja los chats de varias apps, con la estética de Windows 7 en negro (Dark Aero): la app ocupa toda la pantalla, con una barra de vidrio, el orbe de Aló! que abre su menú, un panel de redes, la lista de chats y el chat; detrás, cubos rojos de vidrio flotando en 3D y cintas de luz. Tiene estados con fotos que se publican en las apps que elijas, zumbidos, y un tema claro tipo Frutiger Aero.">
-<meta name="theme-color" content="#140709">
+<meta name="claude:search" content="Aló! es un mensajero que junta en una sola bandeja los chats de varias apps, correo estilo Hotmail clásico y el Reproductor de Aló!, con la estética de Windows Vista y Windows 7 en negro (Dark Aero): cubos rojos de vidrio flotando en 3D, mallas y cintas de luz infinitas, íconos brillantes estilo Vista/7, estados con fotos, zumbidos y un tema claro tipo Frutiger Aero.">
+<meta name="theme-color" content="#1a0408">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap">
-<link rel="stylesheet" href="css/alo.css?v=0.3.0">
+<link rel="stylesheet" href="css/alo.css?v=0.4.1">
 <script>try{var p=JSON.parse(localStorage.getItem("alo1_prefs")||"{}"),r=document.documentElement;r.dataset.tema=(p.v===2||p.v===3)&&p.tema?p.tema:"oscuro";if(p.liviano)r.classList.add("liviano");}catch(e){}</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
 <defs>
-  <linearGradient id="gBrillo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient>
-  <linearGradient id="gIg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffa3c9"/><stop offset=".5" stop-color="#e83c86"/><stop offset=".52" stop-color="#d12a73"/><stop offset="1" stop-color="#9c0f55"/></linearGradient>
-  <linearGradient id="gWa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6f58f"/><stop offset=".5" stop-color="#3fcb52"/><stop offset=".52" stop-color="#27b03f"/><stop offset="1" stop-color="#127a2a"/></linearGradient>
-  <linearGradient id="gTg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6e9ff"/><stop offset=".5" stop-color="#3fb0ee"/><stop offset=".52" stop-color="#2496dc"/><stop offset="1" stop-color="#11619f"/></linearGradient>
-  <linearGradient id="gMail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeaa3"/><stop offset=".5" stop-color="#f6bf3a"/><stop offset=".52" stop-color="#eaa71b"/><stop offset="1" stop-color="#b87605"/></linearGradient>
-  <linearGradient id="gOtro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef3f5"/><stop offset=".5" stop-color="#a9bcc4"/><stop offset=".52" stop-color="#93a8b1"/><stop offset="1" stop-color="#5a6e77"/></linearGradient>
+  <!-- Brillos y metales estilo Windows Vista / Windows 7 -->
+  <linearGradient id="gBrillo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".92"/><stop offset=".55" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="gCromo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#d2dbe4"/><stop offset=".52" stop-color="#8b98a6"/><stop offset=".85" stop-color="#cfd8e2"/><stop offset="1" stop-color="#626f7d"/></linearGradient>
+  <linearGradient id="gAzul" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ccf0ff"/><stop offset=".42" stop-color="#43a8f5"/><stop offset=".54" stop-color="#1778d4"/><stop offset="1" stop-color="#09428a"/></linearGradient>
+  <linearGradient id="gVerde" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dcffbe"/><stop offset=".44" stop-color="#5cd943"/><stop offset=".54" stop-color="#2ca822"/><stop offset="1" stop-color="#0f5e14"/></linearGradient>
+  <linearGradient id="gOro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8cc"/><stop offset=".45" stop-color="#ffd046"/><stop offset=".56" stop-color="#e89c0c"/><stop offset="1" stop-color="#9e5a00"/></linearGradient>
+  <linearGradient id="gRojo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc4bc"/><stop offset=".44" stop-color="#f24438"/><stop offset=".55" stop-color="#c41914"/><stop offset="1" stop-color="#6e0708"/></linearGradient>
+  <linearGradient id="gPapel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".75" stop-color="#e8eff6"/><stop offset="1" stop-color="#bfd0e2"/></linearGradient>
+  <linearGradient id="gDisco" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef7ff"/><stop offset=".25" stop-color="#9be4ff"/><stop offset=".48" stop-color="#f7b2ff"/><stop offset=".72" stop-color="#b7ffce"/><stop offset="1" stop-color="#8db4d8"/></linearGradient>
+  <linearGradient id="gIg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbad6"/><stop offset=".46" stop-color="#ec3e89"/><stop offset=".52" stop-color="#c41f68"/><stop offset="1" stop-color="#7c083f"/></linearGradient>
+  <linearGradient id="gWa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7ffad"/><stop offset=".46" stop-color="#45d155"/><stop offset=".52" stop-color="#22a538"/><stop offset="1" stop-color="#0b611d"/></linearGradient>
+  <linearGradient id="gTg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ccf0ff"/><stop offset=".46" stop-color="#42b4f2"/><stop offset=".52" stop-color="#1c8cd4"/><stop offset="1" stop-color="#0a4c82"/></linearGradient>
+  <linearGradient id="gMail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b3"/><stop offset=".46" stop-color="#f7c23b"/><stop offset=".52" stop-color="#de9910"/><stop offset="1" stop-color="#995d02"/></linearGradient>
+  <linearGradient id="gOtro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f6f9"/><stop offset=".48" stop-color="#a5b8c2"/><stop offset=".54" stop-color="#7f95a1"/><stop offset="1" stop-color="#495b65"/></linearGradient>
   <radialGradient id="gAloCara" cx="42%" cy="30%" r="75%"><stop offset="0" stop-color="#f0ffd0"/><stop offset=".35" stop-color="#8fe94e"/><stop offset=".75" stop-color="#2fa323"/><stop offset="1" stop-color="#0b5214"/></radialGradient>
   <linearGradient id="gAloAro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#a9cfbb"/></linearGradient>
   <radialGradient id="gAst" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff6c8"/><stop offset=".5" stop-color="#ffc21a"/><stop offset="1" stop-color="#c46a00"/></radialGradient>
+  <radialGradient id="gEsferaAzul" cx="35%" cy="28%" r="72%"><stop offset="0" stop-color="#d8f6ff"/><stop offset=".35" stop-color="#3da4f5"/><stop offset=".78" stop-color="#0d57b0"/><stop offset="1" stop-color="#062963"/></radialGradient>
+  <radialGradient id="gEsferaOro" cx="35%" cy="28%" r="72%"><stop offset="0" stop-color="#fffbe0"/><stop offset=".38" stop-color="#ffd53b"/><stop offset=".78" stop-color="#e08900"/><stop offset="1" stop-color="#8a4400"/></radialGradient>
+  <radialGradient id="gEsferaRoja" cx="35%" cy="28%" r="72%"><stop offset="0" stop-color="#ffd6d0"/><stop offset=".38" stop-color="#f23c30"/><stop offset=".8" stop-color="#a60f0c"/><stop offset="1" stop-color="#570305"/></radialGradient>
+  <radialGradient id="gEsferaVerde" cx="35%" cy="28%" r="72%"><stop offset="0" stop-color="#e5ffd0"/><stop offset=".4" stop-color="#60d93f"/><stop offset=".8" stop-color="#1d8517"/><stop offset="1" stop-color="#0b450b"/></radialGradient>
+  <linearGradient id="gCarpeta" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b8"/><stop offset=".48" stop-color="#f6c74a"/><stop offset=".54" stop-color="#dfa01c"/><stop offset="1" stop-color="#a86a07"/></linearGradient>
+  <linearGradient id="gIgCuerpo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd06b"/><stop offset=".38" stop-color="#f24782"/><stop offset=".75" stop-color="#9e26b8"/><stop offset="1" stop-color="#4e167a"/></linearGradient>
+  <radialGradient id="gWaOrbe" cx="34%" cy="24%" r="76%"><stop offset="0" stop-color="#e5ffd0"/><stop offset=".28" stop-color="#5ce65a"/><stop offset=".68" stop-color="#1aa634"/><stop offset="1" stop-color="#074d18"/></radialGradient>
+  <radialGradient id="gTgOrbe" cx="34%" cy="24%" r="76%"><stop offset="0" stop-color="#e3f8ff"/><stop offset=".28" stop-color="#4cc2ff"/><stop offset=".68" stop-color="#147bd1"/><stop offset="1" stop-color="#06336e"/></radialGradient>
+  <linearGradient id="gSobreOro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8d6"/><stop offset=".45" stop-color="#ffca42"/><stop offset=".55" stop-color="#e09409"/><stop offset="1" stop-color="#8c4e00"/></linearGradient>
 </defs>
+
+<!-- ÍCONOS DE REDES (objetos 3D libres estilo Windows Vista / 7: vidrio, cromo y brillo; nada de cuadros planos de celular) -->
 <symbol id="r-alo" viewBox="0 0 32 32">
-  <circle cx="16" cy="16" r="14.4" fill="url(#gAloAro)" stroke="#174d31" stroke-width="1.3"/>
-  <g fill="#3fd0b0" stroke="#075445" stroke-width=".6"><circle cx="16" cy="3.9" r="1.8"/><circle cx="7.4" cy="7.4" r="1.8"/><circle cx="3.9" cy="16" r="1.8"/><circle cx="7.4" cy="24.6" r="1.8"/><circle cx="16" cy="28.1" r="1.8"/><circle cx="24.6" cy="7.4" r="1.8"/><circle cx="28.1" cy="16" r="1.8"/></g>
-  <circle cx="16" cy="16" r="9.6" fill="url(#gAloCara)" stroke="#0b4714" stroke-width="1"/>
-  <rect x="11" y="10.3" width="10" height="5.4" rx="1.6" fill="#fff" stroke="#2e3d45" stroke-width=".8"/>
-  <rect x="12.4" y="11.2" width="6.8" height="3.6" rx=".6" fill="#0a1418"/>
-  <circle cx="15.8" cy="13" r="1.3" fill="#7dff5a"/>
-  <path d="M11.2 18.6 Q16 23.6 20.8 18.6" fill="none" stroke="#2e3d45" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M11.2 18.6 Q16 23.6 20.8 18.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="16" cy="16" r="14.6" fill="url(#gCromo)" stroke="#143d28" stroke-width="1.2"/>
+  <g fill="#f2faf6" stroke="#184732" stroke-width=".65"><circle cx="16" cy="3.6" r="1.7"/><circle cx="7.4" cy="7.2" r="1.7"/><circle cx="3.6" cy="16" r="1.7"/><circle cx="7.4" cy="24.6" r="1.7"/><circle cx="16" cy="28.3" r="1.7"/><circle cx="24.6" cy="7.2" r="1.7"/><circle cx="28.3" cy="16" r="1.7"/></g>
+  <line x1="22.4" y1="23.2" x2="26.2" y2="27" stroke="#2c3c45" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="16" cy="16" r="9.8" fill="url(#gAloCara)" stroke="#083d11" stroke-width="1"/>
+  <ellipse cx="16" cy="10.2" rx="6.4" ry="3.2" fill="url(#gBrillo)" opacity=".75"/>
+  <!-- celular touch vertical con botón abajo -->
+  <rect x="12.2" y="7.8" width="7.6" height="10" rx="1.4" fill="url(#gCromo)" stroke="#1e2a33" stroke-width=".75"/>
+  <rect x="13.2" y="9.1" width="5.6" height="6.2" rx=".5" fill="#091218"/>
+  <circle cx="16" cy="12.2" r="1.8" fill="#7cff6e" stroke="#06401a" stroke-width=".4"/>
+  <circle cx="15.5" cy="11.7" r=".55" fill="#fff"/>
+  <rect x="14.9" y="16" width="2.2" height="1" rx=".4" fill="#eef6f2" stroke="#455560" stroke-width=".3"/>
+  <!-- sonrisa: teléfono plátano antiguo -->
+  <path d="M10.2 19.3 C12.2 23.6, 19.8 23.6, 21.8 19.3" fill="none" stroke="#233138" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M10.2 19.3 C12.2 23.6, 19.8 23.6, 21.8 19.3" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>
 </symbol>
 <symbol id="r-ig" viewBox="0 0 32 32">
-  <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="url(#gIg)" stroke="#7a0b42" stroke-width="1.3"/>
-  <path d="M2.5 10Q2.5 2.5 10 2.5H22Q29.5 2.5 29.5 10V14Q16 17.5 2.5 14Z" fill="url(#gBrillo)" opacity=".75"/>
-  <rect x="7" y="11.6" width="18" height="12.6" rx="3" fill="#5a0630" opacity=".35" transform="translate(.6 1)"/>
-  <rect x="11.5" y="8.6" width="6.4" height="4.2" rx="1.4" fill="#fff"/>
-  <rect x="7" y="11.6" width="18" height="12.6" rx="3" fill="#fff"/>
-  <circle cx="16.5" cy="17.9" r="4.6" fill="#c61f6b"/><circle cx="16.5" cy="17.9" r="2.8" fill="#5a0630"/><circle cx="15.4" cy="16.8" r="1.1" fill="#fff"/>
-  <circle cx="22" cy="14" r="1" fill="#e83c86"/>
+  <!-- cámara retro 3D estilo ícono de Windows Vista Photo Gallery -->
+  <ellipse cx="16" cy="28.2" rx="11.5" ry="2" fill="#000" opacity=".32"/>
+  <path d="M9.2 6.2h8.4l2.2 3.4H7Z" fill="url(#gCromo)" stroke="#38104a" stroke-width="1" stroke-linejoin="round"/>
+  <rect x="21.5" y="7.4" width="4.4" height="2.4" rx=".8" fill="url(#gCromo)" stroke="#38104a" stroke-width=".8"/>
+  <rect x="2.6" y="9.2" width="26.8" height="17.8" rx="3.2" fill="url(#gIgCuerpo)" stroke="#420a3d" stroke-width="1.3"/>
+  <rect x="3.8" y="10.4" width="24.4" height="15.4" rx="2.2" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width=".9"/>
+  <path d="M3.5 10h25v7.5Q16 20 3.5 17.5Z" fill="url(#gBrillo)" opacity=".72"/>
+  <!-- lente 3D cromado sobresaliendo -->
+  <circle cx="16" cy="18.2" r="6.8" fill="#290428" opacity=".45" transform="translate(.8 1.2)"/>
+  <circle cx="16" cy="18.2" r="6.6" fill="url(#gCromo)" stroke="#2e0c36" stroke-width="1.1"/>
+  <circle cx="16" cy="18.2" r="4.6" fill="url(#gEsferaAzul)" stroke="#091f42" stroke-width=".8"/>
+  <circle cx="16" cy="18.2" r="2.2" fill="#061224"/>
+  <circle cx="14.3" cy="16.4" r="1.4" fill="#fff" opacity=".92"/>
+  <circle cx="17.8" cy="19.8" r=".7" fill="#8ce4ff" opacity=".85"/>
+  <!-- flash de vidrio arriba a la derecha -->
+  <rect x="23" y="11.8" width="4" height="2.6" rx=".7" fill="url(#gOro)" stroke="#6e3500" stroke-width=".6"/>
 </symbol>
 <symbol id="r-wa" viewBox="0 0 32 32">
-  <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="url(#gWa)" stroke="#0c5a1e" stroke-width="1.3"/>
-  <path d="M2.5 10Q2.5 2.5 10 2.5H22Q29.5 2.5 29.5 10V14Q16 17.5 2.5 14Z" fill="url(#gBrillo)" opacity=".75"/>
-  <path d="M16 7.2C10.6 7.2 6.8 10.8 6.8 15.2c0 2.3 1 4.3 2.6 5.8l-1.1 4.4 4.6-2c1 .4 2 .6 3.1.6 5.4 0 9.2-3.6 9.2-8S21.4 7.2 16 7.2Z" fill="#0b4d18" opacity=".3" transform="translate(.6 1)"/>
-  <path d="M16 7.2C10.6 7.2 6.8 10.8 6.8 15.2c0 2.3 1 4.3 2.6 5.8l-1.1 4.4 4.6-2c1 .4 2 .6 3.1.6 5.4 0 9.2-3.6 9.2-8S21.4 7.2 16 7.2Z" fill="#fff"/>
-  <path d="M10.8 15.4l2.2 2.2 3.8-4.3M15.2 17.4l.3.3 3.8-4.3" fill="none" stroke="#1f9d3a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- globo de vidrio verde esmeralda 3D estilo Windows Live Messenger con auricular clásico -->
+  <ellipse cx="16" cy="28.6" rx="10" ry="1.8" fill="#000" opacity=".32"/>
+  <path d="M16 3.2C8.8 3.2 3.4 8.3 3.4 14.7c0 3.2 1.4 6 3.7 8.1l-1.9 5.6 6.4-2.6c1.4.4 2.9.6 4.4.6 7.2 0 12.6-5.1 12.6-11.7S23.2 3.2 16 3.2Z" fill="url(#gWaOrbe)" stroke="#063e12" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M7.2 12.8A10.4 8.2 0 0 1 24.8 12.8Q16 15.8 7.2 12.8Z" fill="url(#gBrillo)" opacity=".88"/>
+  <!-- auricular antiguo brillante adentro -->
+  <path d="M11.6 10.2c-.8.4-1.6 1.5-1.5 2.7.2 2.4 2 4.8 4.1 6.3 2.1 1.5 4.4 2.3 6.2 1.8 1-.3 1.8-1.2 1.9-2.1l-2.5-1.4c-.5-.3-1.1-.1-1.5.4l-.6.7c-1.5-.6-2.9-1.9-3.6-3.3l.7-.7c.4-.4.5-1 .2-1.5Z" fill="#05380f" opacity=".45" transform="translate(.7 1)"/>
+  <path d="M11.6 10.2c-.8.4-1.6 1.5-1.5 2.7.2 2.4 2 4.8 4.1 6.3 2.1 1.5 4.4 2.3 6.2 1.8 1-.3 1.8-1.2 1.9-2.1l-2.5-1.4c-.5-.3-1.1-.1-1.5.4l-.6.7c-1.5-.6-2.9-1.9-3.6-3.3l.7-.7c.4-.4.5-1 .2-1.5Z" fill="url(#gPapel)" stroke="#0a5219" stroke-width=".9" stroke-linejoin="round"/>
 </symbol>
 <symbol id="r-tg" viewBox="0 0 32 32">
-  <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="url(#gTg)" stroke="#0b4677" stroke-width="1.3"/>
-  <path d="M2.5 10Q2.5 2.5 10 2.5H22Q29.5 2.5 29.5 10V14Q16 17.5 2.5 14Z" fill="url(#gBrillo)" opacity=".75"/>
-  <path d="M6.2 15.6 25.4 8l-3.6 16.4-6.2-4.6-2.6 3.6-.4-5.2Z" fill="#06304f" opacity=".3" transform="translate(.6 1)"/>
-  <path d="M6.2 15.6 25.4 8l-3.6 16.4-6.2-4.6-2.6 3.6-.4-5.2Z" fill="#fff"/>
-  <path d="M12.6 18.2 22.6 10.4M13 23.4l2.6-3.6" fill="none" stroke="#2496dc" stroke-width="1.3" stroke-linecap="round"/>
+  <!-- orbe de cristal zafiro 3D estilo Windows 7 con avión de papel metálico/vidrio -->
+  <ellipse cx="16" cy="28.6" rx="10" ry="1.8" fill="#000" opacity=".32"/>
+  <circle cx="16" cy="15.5" r="12.8" fill="url(#gTgOrbe)" stroke="#062e5e" stroke-width="1.4"/>
+  <circle cx="16" cy="15.5" r="11.5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".9"/>
+  <ellipse cx="16" cy="9.2" rx="8.8" ry="4.6" fill="url(#gBrillo)" opacity=".9"/>
+  <path d="M7.2 15.6 24.4 8.6l-3.4 15.2-5.6-4.1-2.5 3.2-.4-4.8Z" fill="#042142" opacity=".42" transform="translate(.8 1.2)"/>
+  <path d="M7.2 15.6 24.4 8.6l-3.4 15.2-5.6-4.1-2.5 3.2-.4-4.8Z" fill="url(#gPapel)" stroke="#0b4d82" stroke-width=".9" stroke-linejoin="round"/>
+  <path d="M12.5 18.1 23.6 9.4 15.4 19.7l-2.5 3.2Z" fill="#8ad2fa"/>
+  <path d="M12.5 18.1 22.4 10.4" fill="none" stroke="#1876bc" stroke-width="1.2" stroke-linecap="round"/>
 </symbol>
 <symbol id="r-mail" viewBox="0 0 32 32">
-  <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="url(#gMail)" stroke="#8a5600" stroke-width="1.3"/>
-  <path d="M2.5 10Q2.5 2.5 10 2.5H22Q29.5 2.5 29.5 10V14Q16 17.5 2.5 14Z" fill="url(#gBrillo)" opacity=".75"/>
-  <rect x="6.5" y="9.5" width="19" height="13.5" rx="2" fill="#6b4300" opacity=".3" transform="translate(.6 1)"/>
-  <rect x="6.5" y="9.5" width="19" height="13.5" rx="2" fill="#fff"/>
-  <path d="M7.2 10.6 16 17.2l8.8-6.6" fill="none" stroke="#d68f0c" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- sobre 3D estilo Windows Live Mail / Hotmail 2008 -->
+  <ellipse cx="16" cy="27.6" rx="12" ry="2" fill="#000" opacity=".32"/>
+  <g transform="rotate(-5 16 16)">
+    <rect x="3" y="7.5" width="26" height="17.8" rx="1.8" fill="url(#gPapel)" stroke="#5c3800" stroke-width="1.3"/>
+    <path d="M3.6 24.6 12.2 16.4M28.4 24.6 19.8 16.4" stroke="#9eb4c8" stroke-width="1.3"/>
+    <path d="M3.4 8.2 16 18 28.6 8.2Z" fill="url(#gSobreOro)" stroke="#7a4500" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M4.6 8.6h22.8L16 16.4Z" fill="url(#gBrillo)" opacity=".6"/>
+    <circle cx="16" cy="17.6" r="2.6" fill="url(#gEsferaAzul)" stroke="#072b59" stroke-width=".7"/>
+  </g>
 </symbol>
 <symbol id="r-otro" viewBox="0 0 32 32">
-  <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="url(#gOtro)" stroke="#3d4e56" stroke-width="1.3"/>
-  <path d="M2.5 10Q2.5 2.5 10 2.5H22Q29.5 2.5 29.5 10V14Q16 17.5 2.5 14Z" fill="url(#gBrillo)" opacity=".75"/>
+  <rect x="1.5" y="1.5" width="29" height="29" rx="4" fill="url(#gOtro)" stroke="#303e45" stroke-width="1.3"/>
+  <rect x="2.6" y="2.6" width="26.8" height="26.8" rx="3" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".9"/>
+  <path d="M3 3H29V13.8Q16 17 3 13.8Z" fill="url(#gBrillo)" opacity=".8"/>
   <path d="M13.5 18.5l5-5M12 14.5l-2 2a3.5 3.5 0 0 0 5 5l2-2M20 17.5l2-2a3.5 3.5 0 0 0-5-5l-2 2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
 </symbol>
-<symbol id="g-buscar" viewBox="0 0 24 24"><path d="M10 3a7 7 0 0 1 5.6 11.2l5 5-1.4 1.4-5-5A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></symbol>
-<symbol id="g-flecha" viewBox="0 0 24 24"><path d="M12.6 4.6 20 12l-7.4 7.4-1.5-1.5 4.9-4.9H4v-2h12l-4.9-4.9Z"/></symbol>
-<symbol id="g-atras" viewBox="0 0 24 24"><path d="M11.4 4.6 4 12l7.4 7.4 1.5-1.5L8 13h12v-2H8l4.9-4.9Z"/></symbol>
+
+<!-- ÍCONOS DEL SISTEMA Y HERRAMIENTAS (estilo Windows Vista / 7: coloridos, con bisel, brillo de vidrio y relieve) -->
+<symbol id="g-buscar" viewBox="0 0 24 24">
+  <circle cx="10.2" cy="10.2" r="6.2" fill="url(#gEsferaAzul)" fill-opacity=".42" stroke="url(#gCromo)" stroke-width="2.1"/>
+  <path d="M7 8.4a4.2 4.2 0 0 1 5.6-1.4" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" opacity=".85"/>
+  <path d="M15 15l5.4 5.4" stroke="#18222c" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M15 15l5.4 5.4" stroke="url(#gCromo)" stroke-width="2.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="g-flecha" viewBox="0 0 24 24"><path d="M12.6 4.6 20 12l-7.4 7.4-1.5-1.5 4.9-4.9H4v-2h12l-4.9-4.9Z" fill="currentColor"/></symbol>
+<symbol id="g-atras" viewBox="0 0 24 24"><path d="M11.4 4.6 4 12l7.4 7.4 1.5-1.5L8 13h12v-2H8l4.9-4.9Z" fill="currentColor"/></symbol>
 <symbol id="g-ast" viewBox="0 0 24 24"><path d="M12 2.5l1.6 6.2 5.6-3.2-3.2 5.6 6.2 1.6-6.2 1.6 3.2 5.6-5.6-3.2-1.6 6.2-1.6-6.2-5.6 3.2 3.2-5.6-6.2-1.6 6.2-1.6-3.2-5.6 5.6 3.2Z" fill="url(#gAst)" stroke="#9a5200" stroke-width=".9" stroke-linejoin="round"/></symbol>
-<symbol id="g-opciones" viewBox="0 0 24 24"><path d="M13.7 2l.5 2.6a8 8 0 0 1 1.9 1.1l2.5-.9 1.7 3-2 1.7a8 8 0 0 1 0 2.2l2 1.7-1.7 3-2.5-.9a8 8 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a8 8 0 0 1-1.9-1.1l-2.5.9-1.7-3 2-1.7a8 8 0 0 1 0-2.2l-2-1.7 1.7-3 2.5.9a8 8 0 0 1 1.9-1.1L10.3 2ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/></symbol>
-<symbol id="g-cuentas" viewBox="0 0 24 24"><path d="M8 2h2v5h4V2h2v5h1a1 1 0 0 1 1 1v3a6 6 0 0 1-5 5.9V22h-2v-5.1A6 6 0 0 1 6 11V8a1 1 0 0 1 1-1h1Z"/></symbol>
-<symbol id="g-tema" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2v16a8 8 0 0 1 0-16Z"/></symbol>
-<symbol id="g-zumbido" viewBox="0 0 24 24"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 3v11h8V6Zm3 12.2a1 1 0 1 0 2 0 1 1 0 0 0-2 0ZM2.5 7.5l1.5.8-1 1.7 1 1.7-1 1.7 1 1.7-1.5.8-1.3-2.5 1-1.7-1-1.7Zm19 0 1.3 2.5-1 1.7 1 1.7-1.3 2.5-1.5-.8 1-1.7-1-1.7 1-1.7-1-1.7Z"/></symbol>
-<symbol id="g-emo" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-3.5 4.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM7.5 13.5h9a4.5 4.5 0 0 1-9 0Z"/></symbol>
-<symbol id="g-enviar" viewBox="0 0 24 24"><path d="M3 20.5 21.5 12 3 3.5l.1 6.6L15 12 3.1 13.9Z"/></symbol>
-<symbol id="g-perfil" viewBox="0 0 24 24"><path d="M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 11c4.4 0 8 2.2 8 5v2H4v-2c0-2.8 3.6-5 8-5Z"/></symbol>
-<symbol id="g-ventana" viewBox="0 0 24 24"><path d="M14 3h7v7h-2V6.4l-7.3 7.3-1.4-1.4L17.6 5H14ZM5 5h6v2H6v11h11v-5h2v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/></symbol>
-<symbol id="g-lapiz" viewBox="0 0 24 24"><path d="M15.6 3.4a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L9 20H4v-5Z"/></symbol>
-<symbol id="g-silencio" viewBox="0 0 24 24"><path d="M3.3 2 2 3.3l4.2 4.2A6.9 6.9 0 0 0 5 11.5V16l-2 2v1h14.7l3 3 1.3-1.3ZM12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm7-6.2V11.5c0-3.1-2-5.6-5-6.3V4.5a2 2 0 0 0-4 0v.7c-.7.2-1.3.4-1.9.8Z"/></symbol>
-<symbol id="g-mas" viewBox="0 0 24 24"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7Z"/></symbol>
-<symbol id="g-chats" viewBox="0 0 24 24"><path d="M4 3h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3.5V14H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm15 5h1a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-1v3l-3.5-3H11a2 2 0 0 1-2-2v-1h6a4 4 0 0 0 4-4Z"/></symbol>
-<symbol id="g-estados" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 1 9.5 7l-1.9.6A8 8 0 0 0 12 4ZM2.5 9A10 10 0 0 1 10 2.2l.3 2A8 8 0 0 0 4.4 9.6ZM2 12h2a8 8 0 0 0 6 7.7l-.5 2A10 10 0 0 1 2 12Zm20 0a10 10 0 0 1-7.5 9.7l-.5-2A8 8 0 0 0 20 12ZM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></symbol>
-<symbol id="g-salir" viewBox="0 0 24 24"><path d="M11 2h2v10h-2Zm-4.2 3.2 1.4 1.4A6 6 0 1 0 15.8 6.6l1.4-1.4A8 8 0 1 1 6.8 5.2Z"/></symbol>
-<symbol id="g-info" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1 8v7h2v-7Zm0-4v2h2V6Z"/></symbol>
-<symbol id="g-ayuda" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 13.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6ZM12.2 6c-2.3 0-3.9 1.3-4 3.4h2.2c.1-.9.8-1.5 1.8-1.5s1.7.6 1.7 1.4c0 .7-.3 1.1-1.3 1.7-1.2.7-1.7 1.5-1.6 2.8v.6h2.1v-.5c0-.8.3-1.1 1.3-1.7 1.1-.7 1.8-1.6 1.8-2.9C16.2 7.3 14.6 6 12.2 6Z"/></symbol>
-<symbol id="g-x" viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4Z"/></symbol>
-<symbol id="g-mute-on" viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2v.7c3 .8 5 3.3 5 6.3V16l2 2v1H3v-1l2-2v-4.5c0-3.1 2-5.6 5-6.3V4a2 2 0 0 1 2-2Zm0 20a2 2 0 0 1-2-2h4a2 2 0 0 1-2 2Z"/></symbol>
+<symbol id="g-opciones" viewBox="0 0 24 24">
+  <path d="M13.8 2l.6 2.6a7.8 7.8 0 0 1 1.9 1.1l2.5-.9 1.8 3.1-2 1.7a7.8 7.8 0 0 1 0 2.2l2 1.7-1.8 3.1-2.5-.9a7.8 7.8 0 0 1-1.9 1.1l-.6 2.6h-3.6l-.6-2.6a7.8 7.8 0 0 1-1.9-1.1l-2.5.9-1.8-3.1 2-1.7a7.8 7.8 0 0 1 0-2.2l-2-1.7 1.8-3.1 2.5.9a7.8 7.8 0 0 1 1.9-1.1L10.2 2Z" fill="url(#gCromo)" stroke="#232c36" stroke-width="1.1" stroke-linejoin="round"/>
+  <circle cx="12" cy="12" r="4.3" fill="url(#gEsferaAzul)" stroke="#123055" stroke-width=".9"/>
+  <circle cx="11.2" cy="10.8" r="1.4" fill="#fff" opacity=".75"/>
+</symbol>
+<symbol id="g-cuentas" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9.4" fill="url(#gEsferaAzul)" stroke="#092d5c" stroke-width="1.1"/>
+  <ellipse cx="12" cy="12" rx="4.5" ry="9" fill="none" stroke="#b9ebff" stroke-width="1"/>
+  <path d="M3 12h18M4.6 7.5h14.8M4.6 16.5h14.8" fill="none" stroke="#b9ebff" stroke-width="1"/>
+  <ellipse cx="12" cy="7.2" rx="6.4" ry="3.4" fill="url(#gBrillo)" opacity=".85"/>
+  <circle cx="18.2" cy="17.8" r="3.4" fill="url(#gEsferaVerde)" stroke="#0b3d0d" stroke-width=".9"/>
+  <path d="M16.7 17.8l1.1 1.1 2-2.2" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+</symbol>
+<symbol id="g-tema" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9.5" fill="url(#gEsferaAzul)" stroke="#10253a" stroke-width="1.1"/>
+  <path d="M12 2.5a9.5 9.5 0 0 0 0 19Z" fill="url(#gRojo)"/>
+  <ellipse cx="12" cy="7.5" rx="6.5" ry="3.6" fill="url(#gBrillo)" opacity=".8"/>
+</symbol>
+<symbol id="g-zumbido" viewBox="0 0 24 24">
+  <path d="M2.6 7.2l1.6.9-1.1 1.9 1.1 1.9-1.1 1.9 1.1 1.9-1.6.9-1.4-2.8 1.1-1.9-1.1-1.9Z" fill="url(#gOro)" stroke="#7a3e00" stroke-width=".4"/>
+  <path d="M21.4 7.2l1.4 2.8-1.1 1.9 1.1 1.9-1.4 2.8-1.6-.9 1.1-1.9-1.1-1.9 1.1-1.9-1.1-1.9Z" fill="url(#gOro)" stroke="#7a3e00" stroke-width=".4"/>
+  <rect x="6.5" y="2.8" width="11" height="18.4" rx="2" fill="url(#gCromo)" stroke="#1b222a" stroke-width="1.1"/>
+  <rect x="8.2" y="5.4" width="7.6" height="10.4" rx=".8" fill="url(#gEsferaAzul)" stroke="#0b2847" stroke-width=".7"/>
+  <path d="M8.6 6h6.8v4.2Q12 11.4 8.6 10.2Z" fill="url(#gBrillo)" opacity=".75"/>
+  <circle cx="12" cy="18.4" r="1.2" fill="#2e3b48"/>
+</symbol>
+<symbol id="g-emo" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9.6" fill="url(#gEsferaOro)" stroke="#7a3f00" stroke-width="1.1"/>
+  <ellipse cx="12" cy="7.3" rx="6.4" ry="3.4" fill="url(#gBrillo)" opacity=".9"/>
+  <ellipse cx="8.8" cy="10.2" rx="1.3" ry="1.8" fill="#2d1800"/>
+  <ellipse cx="15.2" cy="10.2" rx="1.3" ry="1.8" fill="#2d1800"/>
+  <path d="M7.6 13.8q4.4 4.8 8.8 0" fill="#fff" stroke="#662d00" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+</symbol>
+<symbol id="g-enviar" viewBox="0 0 24 24"><path d="M4.5 20.2 21 12 4.5 3.8l.1 6.3L14.8 12 4.6 13.9Z" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".6" stroke-linejoin="round"/></symbol>
+<symbol id="g-perfil" viewBox="0 0 24 24">
+  <path d="M4 20.6c0-4.2 3.5-6.6 8-6.6s8 2.4 8 6.6v1H4Z" fill="url(#gVerde)" stroke="#0d4a11" stroke-width="1.1" stroke-linejoin="round"/>
+  <circle cx="12" cy="7.8" r="4.6" fill="url(#gEsferaVerde)" stroke="#0d4a11" stroke-width="1.1"/>
+  <ellipse cx="11.4" cy="5.9" rx="2.4" ry="1.3" fill="#fff" opacity=".7"/>
+  <path d="M6.4 17.2c1.4-1.5 3.4-2.2 5.6-2.2s4.2.7 5.6 2.2" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.1" stroke-linecap="round"/>
+</symbol>
+<symbol id="g-ventana" viewBox="0 0 24 24">
+  <rect x="3" y="4.5" width="18" height="15" rx="2" fill="url(#gPapel)" stroke="#1b3048" stroke-width="1.1"/>
+  <rect x="3.5" y="5" width="17" height="4.2" rx="1.2" fill="url(#gAzul)"/>
+  <circle cx="18.2" cy="7.1" r="1.1" fill="#ff6655"/>
+  <path d="M12.5 11.5h5v5h-1.6v-2.3l-4.5 4.5-1.1-1.1 4.5-4.5h-2.3Z" fill="#1860b0"/>
+</symbol>
+<symbol id="g-lapiz" viewBox="0 0 24 24">
+  <path d="M15.4 3.4l5.2 5.2L9.2 20H4v-5.2Z" fill="url(#gOro)" stroke="#6e3c00" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M15.4 3.4l5.2 5.2-2.2 2.2-5.2-5.2Z" fill="url(#gRojo)" stroke="#5c0c0a" stroke-width=".8"/>
+  <path d="M4 20l1.4-4.2 2.8 2.8Z" fill="#2c241b"/>
+</symbol>
+<symbol id="g-silencio" viewBox="0 0 24 24">
+  <path d="M12 3a6 6 0 0 1 6 6v5.2l2 2v1.3H4v-1.3l2-2V9a6 6 0 0 1 6-6Z" fill="url(#gCromo)" stroke="#2b343d" stroke-width="1.1"/>
+  <path d="M3.2 2.8 21 20.6" stroke="#e53429" stroke-width="2.4" stroke-linecap="round"/>
+</symbol>
+<symbol id="g-mas" viewBox="0 0 24 24"><path d="M10.5 3.5h3v7h7v3h-7v7h-3v-7h-7v-3h7Z" fill="url(#gVerde)" stroke="#0b4a12" stroke-width="1"/></symbol>
+<symbol id="g-chats" viewBox="0 0 24 24">
+  <path d="M3 4.5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9.2L5 19v-3.5H3a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z" fill="url(#gAzul)" stroke="#093366" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M10.5 9.5h9.5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1.2V22l-3.2-2.5H10.5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z" fill="url(#gVerde)" stroke="#0b4c12" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M10.5 11.3h9.5v2.4H10.5Z" fill="url(#gBrillo)" opacity=".65"/>
+</symbol>
+<symbol id="g-estados" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9.4" fill="none" stroke="url(#gAzul)" stroke-width="2.6" stroke-dasharray="14 3.5"/>
+  <circle cx="12" cy="12" r="6" fill="url(#gEsferaOro)" stroke="#804400" stroke-width="1"/>
+  <ellipse cx="11.4" cy="9.7" rx="3.2" ry="1.6" fill="#fff" opacity=".82"/>
+</symbol>
+<symbol id="g-salir" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9.5" fill="url(#gEsferaRoja)" stroke="#520406" stroke-width="1.1"/>
+  <ellipse cx="12" cy="7.2" rx="6.2" ry="3.2" fill="url(#gBrillo)" opacity=".8"/>
+  <path d="M12 6.2v5.4M8.5 8.2a5.2 5.2 0 1 0 7 0" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/>
+</symbol>
+<symbol id="g-info" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9.5" fill="url(#gEsferaAzul)" stroke="#0a2e5c" stroke-width="1.1"/>
+  <ellipse cx="12" cy="7.2" rx="6.2" ry="3.2" fill="url(#gBrillo)" opacity=".85"/>
+  <rect x="10.8" y="10.2" width="2.4" height="7" rx=".6" fill="#fff"/>
+  <circle cx="12" cy="7.4" r="1.4" fill="#fff"/>
+</symbol>
+<symbol id="g-ayuda" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9.5" fill="url(#gEsferaAzul)" stroke="#0a2e5c" stroke-width="1.1"/>
+  <ellipse cx="12" cy="7.2" rx="6.2" ry="3.2" fill="url(#gBrillo)" opacity=".85"/>
+  <path d="M12 16a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Zm.2-9.8c-2.3 0-3.9 1.3-4 3.4h2.2c.1-.9.8-1.5 1.8-1.5s1.7.6 1.7 1.4c0 .7-.3 1.1-1.3 1.7-1.2.7-1.7 1.5-1.6 2.8v.6h2.1v-.5c0-.8.3-1.1 1.3-1.7 1.1-.7 1.8-1.6 1.8-2.9 0-2-1.6-3.3-4-3.3Z" fill="#fff"/>
+</symbol>
+<symbol id="g-x" viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4Z" fill="currentColor"/></symbol>
+<symbol id="g-mute-on" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 1 6 6v5.2l2 2v1.3H4v-1.3l2-2V9a6 6 0 0 1 6-6Zm0 18.5a2.2 2.2 0 0 1-2.2-2h4.4a2.2 2.2 0 0 1-2.2 2Z" fill="url(#gOro)" stroke="#6e4000" stroke-width="1"/></symbol>
+
+<!-- ÍCONOS NUEVOS 0.4: REPRODUCTOR DE ALÓ! (WMP11 / Vista) Y CORREO ESTILO HOTMAIL -->
+<symbol id="g-musica" viewBox="0 0 24 24">
+  <circle cx="11" cy="12.5" r="8.6" fill="url(#gDisco)" stroke="#2b4560" stroke-width="1.1"/>
+  <circle cx="11" cy="12.5" r="2.8" fill="#182636" stroke="#fff" stroke-width="1"/>
+  <path d="M5 9.5a7.2 7.2 0 0 1 11.4-2.2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".75"/>
+  <path d="M15.5 4.2l6.2-1.4v11.6a3 3 0 1 1-1.8-2.7V6.6l-3.4.8v8.4a3 3 0 1 1-1.8-2.7V4.2Z" fill="url(#gAzul)" stroke="#072752" stroke-width=".9" stroke-linejoin="round"/>
+</symbol>
+<symbol id="g-correo-nuevo" viewBox="0 0 24 24">
+  <rect x="2.2" y="6.2" width="16.8" height="12.4" rx="1.4" fill="url(#gPapel)" stroke="#6d4300" stroke-width="1.1"/>
+  <path d="M2.6 6.8 10.6 13l8-6.2" fill="url(#gOro)" fill-opacity=".4" stroke="#b86f00" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M16.6 3l4.4 4.4-7.6 7.6H9v-4.4Z" fill="url(#gOro)" stroke="#5c3100" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M16.6 3l4.4 4.4-1.8 1.8-4.4-4.4Z" fill="url(#gRojo)"/>
+</symbol>
+<symbol id="g-responder" viewBox="0 0 24 24">
+  <path d="M10.5 5L3 11.5 10.5 18v-4c4.5 0 7.6 1.5 9.8 5.2-.8-5.6-3.7-9.8-9.8-10.4Z" fill="url(#gAzul)" stroke="#093266" stroke-width="1.1" stroke-linejoin="round"/>
+</symbol>
+<symbol id="g-borrar" viewBox="0 0 24 24">
+  <path d="M5.5 7.5h13l-1.2 13.2a1.4 1.4 0 0 1-1.4 1.3H8.1a1.4 1.4 0 0 1-1.4-1.3Z" fill="url(#gCromo)" stroke="#232c36" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M4 5.5h16v2H4ZM9 3h6v2.5H9Z" fill="url(#gRojo)" stroke="#590a0a" stroke-width=".9"/>
+  <path d="M9.5 10.5v8M12 10.5v8M14.5 10.5v8" stroke="#394654" stroke-width="1.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="g-adjunto" viewBox="0 0 24 24">
+  <path d="M16.5 6.8l-7.8 7.8a2.2 2.2 0 0 0 3.1 3.1l8.1-8.1a4 4 0 0 0-5.7-5.7l-8.4 8.4a5.8 5.8 0 0 0 8.2 8.2l7-7" fill="none" stroke="url(#gCromo)" stroke-width="2.1" stroke-linecap="round"/>
+</symbol>
+<symbol id="g-carpeta" viewBox="0 0 24 24">
+  <path d="M2.5 5.5h6.8l2 2.2h10.2v11.8a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5Z" fill="url(#gCarpeta)" stroke="#704400" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M3.2 8.6h17.6v3.2H3.2Z" fill="url(#gBrillo)" opacity=".75"/>
+</symbol>
+<symbol id="g-playlist" viewBox="0 0 24 24">
+  <rect x="3" y="3" width="14.5" height="18" rx="1.4" fill="url(#gPapel)" stroke="#2e4054" stroke-width="1.1"/>
+  <path d="M3.6 3.6h13.3v3.2H3.6Z" fill="url(#gAzul)"/>
+  <path d="M6 10h8M6 13.5h6.5M6 17h5" stroke="#5b728a" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M16.2 10.5l5-.9v7.2a2.1 2.1 0 1 1-1.4-1.9v-3.2l-2.2.4v5.7a2.1 2.1 0 1 1-1.4-1.9Z" fill="url(#gVerde)" stroke="#0b4a10" stroke-width=".8"/>
+</symbol>
+<symbol id="g-play" viewBox="0 0 24 24"><path d="M7.5 4.8 19.8 12 7.5 19.2Z" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".7" stroke-linejoin="round"/></symbol>
+<symbol id="g-pausa" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx=".8" fill="#fff"/><rect x="13.5" y="5" width="4" height="14" rx=".8" fill="#fff"/></symbol>
+<symbol id="g-prev" viewBox="0 0 24 24"><path d="M6 6h2.4v12H6Zm3.4 6L18 6v12Z" fill="currentColor"/></symbol>
+<symbol id="g-sig" viewBox="0 0 24 24"><path d="M15.6 6H18v12h-2.4ZM6 6l8.6 6L6 18Z" fill="currentColor"/></symbol>
+<symbol id="g-aleatorio" viewBox="0 0 24 24"><path d="M16 4l4 3.5-4 3.5V8.6h-2.4L9 16.5H4v-2h3.9l4.6-7.9H16Zm0 9l4 3.5-4 3.5v-2.4h-3.5l-1.9-3.2 1.2-2.1 1.8 3.3H16ZM4 7.5h5l1.7 2.8-1.2 2.1L7.9 9.5H4Z" fill="currentColor"/></symbol>
+<symbol id="g-repetir" viewBox="0 0 24 24"><path d="M17 3l4 3.5-4 3.5V7.6H7v4.4H5V5.6h12ZM7 21l-4-3.5L7 14v2.4h10V12h2v6.4H7Z" fill="currentColor"/></symbol>
+<symbol id="g-volumen" viewBox="0 0 24 24"><path d="M4 9.5h4.2L13.5 5v14l-5.3-4.5H4Z" fill="url(#gCromo)" stroke="#1e2730" stroke-width=".9" stroke-linejoin="round"/><path d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.4 8.4 0 0 1 0 12" fill="none" stroke="#6cc4ff" stroke-width="1.6" stroke-linecap="round"/></symbol>
+<symbol id="g-reenviar" viewBox="0 0 24 24"><path d="M13.5 5L21 11.5 13.5 18v-4c-4.5 0-7.6 1.5-9.8 5.2.8-5.6 3.7-9.8 9.8-10.4Z" fill="url(#gVerde)" stroke="#0b4a12" stroke-width="1.1" stroke-linejoin="round"/></symbol>
+<symbol id="g-estrella" viewBox="0 0 24 24"><path d="M12 2.4l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.2l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9Z" fill="url(#gOro)" stroke="#7a4200" stroke-width="1.1" stroke-linejoin="round"/></symbol>
+<symbol id="g-spam" viewBox="0 0 24 24"><path d="M12 2.4 21.6 19.6a1.2 1.2 0 0 1-1 1.8H3.4a1.2 1.2 0 0 1-1-1.8Z" fill="url(#gRojo)" stroke="#5c0808" stroke-width="1.1" stroke-linejoin="round"/><rect x="10.9" y="8.6" width="2.2" height="6.2" rx=".7" fill="#fff"/><circle cx="12" cy="17.6" r="1.3" fill="#fff"/></symbol>
+<symbol id="g-imprimir" viewBox="0 0 24 24"><rect x="6.5" y="3" width="11" height="6" fill="url(#gPapel)" stroke="#2c3a48" stroke-width="1"/><rect x="3" y="8.5" width="18" height="9" rx="1.6" fill="url(#gCromo)" stroke="#232d38" stroke-width="1.1"/><rect x="6.5" y="14" width="11" height="7" fill="url(#gPapel)" stroke="#2c3a48" stroke-width="1"/><path d="M8.5 16.5h7M8.5 18.8h5" stroke="#53667a" stroke-width="1.1"/><circle cx="17.8" cy="11.2" r="1.2" fill="#4fe058"/></symbol>
+<symbol id="g-restaurar" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.4 5H2.4l3.2-4.2L9 9H6.8A6 6 0 1 0 12 6Z" fill="url(#gAzul)" stroke="#09305e" stroke-width=".9" stroke-linejoin="round"/></symbol>
 </svg>
 
 <div id="fondo" aria-hidden="true"></div>
@@ -103,13 +268,15 @@
 <div id="escritorio"></div>
 <div id="toasts" aria-live="polite"></div>
 
-<script defer src="js/util.js?v=0.3.0"></script>
-<script defer src="js/emoji.js?v=0.3.0"></script>
-<script defer src="js/fondo.js?v=0.3.0"></script>
-<script defer src="js/ventanas.js?v=0.3.0"></script>
-<script defer src="js/redes.js?v=0.3.0"></script>
-<script defer src="js/demo.js?v=0.3.0"></script>
-<script defer src="js/matrix.js?v=0.3.0"></script>
-<script defer src="js/app.js?v=0.3.0"></script>
+<script defer src="js/util.js?v=0.4.1"></script>
+<script defer src="js/emoji.js?v=0.4.1"></script>
+<script defer src="js/fondo.js?v=0.4.1"></script>
+<script defer src="js/ventanas.js?v=0.4.1"></script>
+<script defer src="js/redes.js?v=0.4.1"></script>
+<script defer src="js/demo.js?v=0.4.1"></script>
+<script defer src="js/matrix.js?v=0.4.1"></script>
+<script defer src="js/musica.js?v=0.4.1"></script>
+<script defer src="js/reproductor.js?v=0.4.1"></script>
+<script defer src="js/app.js?v=0.4.1"></script>
 </body>
 </html>
