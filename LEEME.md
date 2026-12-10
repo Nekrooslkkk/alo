@@ -17,6 +17,10 @@ El plan completo, con fuentes y riesgos de cada red, está en [`PLAN.md`](PLAN.m
 
 ## Abrirla
 
+**En internet:** https://nekrooslkkk.github.io/alo/ (GitHub Pages, sale de la rama `main` tal cual).
+
+**En tu compu:**
+
 ```bash
 python3 -m http.server 8731
 # abre http://localhost:8731

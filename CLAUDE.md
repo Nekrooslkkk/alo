@@ -38,6 +38,17 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 3. Si tocas `js/matrix.js`: Synapse local + `python3 test/sembrar_matrix.py` + `node test/prueba_matrix.js` (pasos en `LEEME.md`).
 4. Mira las capturas (`SALIDA=/carpeta`) en PC y en celular: lo visual se revisa con los ojos, no solo con tests.
 
+## Publicación (GitHub Pages)
+- Sitio: https://nekrooslkkk.github.io/alo/ — se publica **desde `main`, carpeta raíz**, sin build ni workflow.
+  Cada push a `main` actualiza el sitio en 1–2 minutos.
+- `.nojekyll` en la raíz: GitHub sirve los archivos tal cual (sin Jekyll). No borrarlo.
+- Todas las rutas son **relativas** (`sw.js`, `manifest.webmanifest`, `./`): el sitio vive en `/alo/`, no en `/`.
+  Nunca usar rutas que empiecen con `/`.
+- Al subir de versión, cambiar `VERSION` (js/util.js), los `?v=` de index.html y `CACHE` de sw.js: si no, el service
+  worker sigue sirviendo lo viejo a quien ya la abrió.
+- La API de Pages está bloqueada para la IA en la nube: activar o cambiar Pages lo hace el autor en
+  Settings ▸ Pages. Pages gratis exige repo **público** (privado necesita GitHub Pro).
+
 ## Cómo trabaja el autor
 Escribe en español chileno; le gusta que le expliquen, con fuentes cuando son datos. Prefiere todo commiteado y
 documentado. Manda bocetos e imágenes de referencia: el diseño se sigue al pie de la letra.
