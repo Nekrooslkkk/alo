@@ -9,21 +9,32 @@ para leer tus mensajes **sin caer en los reels**. También es una red propia. Va
 Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini (`alo/`) y desde la 0.2 vive aquí.
 
 ## La idea de diseño (lo intocable)
-- **Dark Aero profundo** por defecto: el vidrio negro de Windows 7 (tema negro del Explorador), con vetas, brillo y
-  profundidad. Referencias del autor: el Explorador de Windows 7 en negro, el logo de Windows rodeado de cintas de luz,
-  el fondo rojo de cubos, Windows Media Player (botones de cromo) y Windows Mobile 6.5.
-  Pidió **“más dark aero”**, que no parezca **“un WhatsApp cualquiera y desordenado”**.
+- **Un solo diseño oscuro y un solo diseño claro** (pedido del autor, 0.3). Nada de elegir fondos ni colores de ventana:
+  cada tema **mezcla** sus referencias: el fondo rojo de cubos de vidrio en 3D (su favorito, “más profesional”),
+  el Explorador de Windows 7 en negro, el logo de Windows rodeado de cintas de luz, Windows Media Player (cromo) y
+  Windows Mobile 6.5. Lo quiere **loco y llamativo**, que no parezca **“un WhatsApp cualquiera y desordenado”**.
+- **Formas cuadradas.** No le gustan los “cuadrados medio circulares” ni los círculos: esquinas de 2–3 px (`--r`).
+  Redondos solo: el orbe de Aló!, las flechas atrás/adelante, la flecha del login y el botón Enviar (el Play).
+- **Letra de Windows de antes:** `Tahoma` primero (la real en Windows); respaldo libre `Alo Sans` (DejaVu Sans
+  Condensed recortada) en Android/iPhone. Títulos grandes: `Segoe UI` (Light) donde exista. Nada de letras “nuevas”.
+- **Cada acción en UN solo lugar.** El orbe abre el menú (Mi perfil, Cuentas conectadas, Opciones, Ayuda, tu estado,
+  Cerrar sesión); Nuevo estado vive en Estados; la muestra vive en Cuentas; el tema en Opciones (y en el login).
+  `test/prueba_ui.js` cuenta los botones: si agregas uno que ya existe en otro lado, la prueba falla.
+- **PC = la página completa** (como WhatsApp Web), sin barra de tareas. **Celular = el mismo diseño** ordenado como
+  WhatsApp (pestañas Chats/Estados, chat a pantalla completa), rápido: sin desenfoque y con el fondo congelado.
 - Alma de **Windows Live Messenger**: zumbido, “X dice:”, globos de aviso, marco de imagen por estado.
-- **Aero claro** (Frutiger, el diseño de su proyecto Cuidandroga) se mantiene como segundo tema.
 - Logo propio: auricular de teléfono antiguo como sonrisa, celular tipo Galaxy S2 como ojo, los hoyitos del disco
   de teléfono alrededor. Estilo de ícono XP/7 con brillo, nunca plano (`scripts/logo.js` lo genera).
 - **Nunca** los logos reales de WhatsApp, Instagram, Telegram ni de Microsoft: dibujos propios que imitan la idea.
 - Los emojis **nunca** pueden salir como cuadrito vacío (`probarFuenteEmoji()` en `js/emoji.js`).
+- Lo que viene (pedido del autor): **APK** para Android y **.exe** para Windows con un **instalador que se vea de la
+  época** (no un .py). Prefiere la versión de computador.
 
 ## Reglas técnicas
 - Vanilla JS (ES6), **sin build, sin npm, sin frameworks**. Se abre con `python3 -m http.server`.
 - Identificadores y comentarios en español, `"use strict"`, funciones cortas, `const` de primer nivel.
 - Orden de carga fijo en `index.html`: `util → emoji → fondo → ventanas → redes → demo → matrix → app`.
+- Las preferencias van en `alo1_prefs` con `v: 3`; `cargarPrefs()` migra las de la 0.1 y la 0.2 (prueba incluida).
 - Al subir `VERSION` (`js/util.js`), sube también los `?v=` de `index.html` y la caché de `sw.js`.
 - Assets solo con licencia libre (OFL, MIT, Apache, CC0). La vista previa de Claude bloquea imágenes remotas y fetch
   a otros hosts: la conexión Matrix solo funciona instalada o servida localmente.

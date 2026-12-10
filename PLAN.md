@@ -8,13 +8,15 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 
 ---
 
-## 1. Dónde estamos (v0.2.0)
+## 1. Dónde estamos (v0.3.0)
 
 | Pieza | Estado |
 |---|---|
 | Interfaz completa (login, lista, chat, estados, perfil, ventanas, barra de tareas, globos, zumbido) | ✅ hecha |
 | 0.2 · Dark Aero profundo: vidrio de Windows 7 tintado, Explorador (árbol, dirección, detalles), superbar, menú Inicio, Aero Snap y Shake, Personalizar, celular estilo Windows Mobile | ✅ hecho, 24 chequeos en `test/prueba_ui.js` |
-| Temas Dark Aero (por defecto) y Aero claro; fondos Aurora, Rubí, Horizonte y Cielo; modo liviano para equipos lentos | ✅ hecho |
+| Temas Dark Aero (por defecto) y Aero claro; fondos Aurora, Rubí, Horizonte y Cielo; modo liviano para equipos lentos | ✅ hecho (reemplazado en la 0.3) |
+| 0.3 · Un solo diseño oscuro y uno claro (mezcla de las referencias), app a pantalla completa sin barra de tareas, orbe con menú, nada repetido, formas cuadradas, letra Tahoma, celular a lo WhatsApp, estados con fotos y elección de apps | ✅ hecho, 38 chequeos en `test/prueba_ui.js` y Matrix real OK |
+| Versiones instalables: APK (Android) y .exe con instalador de época (Windows) | ⏳ siguiente pasada |
 | Emojis que no salen como cuadrito vacío (fuente Noto Color Emoji + autoprueba que cae al emoji del sistema si la fuente no pinta) | ✅ hecho y probado (iPhone y Android emulados) |
 | Chats de muestra para probar sin cuentas | ✅ hecho |
 | **Conector Matrix real** (entrar, sincronizar, recibir, enviar, “escribiendo…”, recibos de lectura, zumbido, ícono por red según el puente) | ✅ **probado contra un servidor Synapse de verdad** (ver `test/prueba_matrix.js`) |

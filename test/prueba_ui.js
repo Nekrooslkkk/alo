@@ -5,7 +5,13 @@ const OUT = (process.env.SALIDA || require('os').tmpdir()) + '/';
 const URL = (process.env.ALO || 'http://localhost:8731/') + '?v=' + Date.now();
 const fallas = [];
 const revisar = (ok, que) => { console.log((ok ? 'OK   ' : 'FALLA') + ' ' + que); if (!ok) fallas.push(que); };
-const entrar = async p => { await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); await p.waitForSelector('.principal .fila', { timeout: 9000 }); await p.waitForTimeout(400); };
+const entrar = async p => { await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); await p.waitForSelector('#app .fila', { timeout: 9000 }); await p.waitForTimeout(400); };
+/* cada acción vive en UN solo lugar: cuenta los botones visibles con ese texto */
+const contarBotones = (p, textos) => p.evaluate(ts => {
+  const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const botones = [...document.querySelectorAll('button,a')].filter(vis).map(b => b.textContent.replace(/\s+/g, ' ').trim());
+  return Object.fromEntries(ts.map(t => [t, botones.filter(x => x === t || x.startsWith(t + ' ')).length]));
+}, textos);
 (async () => {
   const b = await chromium.launch();
   const errores = [];
@@ -17,40 +23,63 @@ const entrar = async p => { await p.fill('#lgNombre', 'Vicente'); await p.fill('
   revisar(await p.evaluate(() => document.documentElement.classList.contains('emo-sistema')), 'iPhone: emoji del sistema (la fuente web no pinta ahí)');
   await ctx.close();
 
-  /* celular Android: estilo Windows Mobile con softkeys */
+  /* celular Android: el mismo diseño, a lo WhatsApp */
   ctx = await b.newContext({ ...devices['Pixel 7'] }); p = await ctx.newPage(); hook(p);
   await p.goto(URL); await p.waitForTimeout(900);
   await p.screenshot({ path: OUT + 'm1-login.png' });
   await entrar(p); await p.waitForTimeout(3200);
   revisar(!(await p.evaluate(() => document.documentElement.classList.contains('emo-sistema'))), 'Android: usa Noto Color Emoji');
-  revisar(await p.isVisible('#softkeys [data-sk="estados"]'), 'celular: softkey Estados visible');
+  revisar(await p.evaluate(() => document.fonts.check('12px "Alo Sans"')), 'Android: carga la letra de respaldo (Alo Sans, parecida a Tahoma)');
+  revisar(await p.isVisible('.pestana[data-ir="estados"]'), 'celular: pestañas Chats y Estados abajo');
+  revisar(await p.evaluate(() => document.documentElement.classList.contains('fondo-quieto')), 'celular: el fondo se congela mientras la app lo tapa (batería)');
   await p.screenshot({ path: OUT + 'm2-lista.png' });
   await p.click('[data-chat="d-juanito-wa"]'); await p.waitForTimeout(600);
-  revisar(await p.isVisible('#softkeys [data-sk="atras"]'), 'celular: al abrir un chat el softkey izquierdo es Atrás');
+  revisar(await p.isVisible('.p-chat [data-a="atras"]') && !(await p.isVisible('.barra')), 'celular: el chat ocupa la pantalla, con botón Atrás');
   await p.screenshot({ path: OUT + 'm3-chat.png' });
-  await p.click('#softkeys [data-sk="atras"]'); await p.waitForTimeout(400);
-  await p.click('#softkeys [data-sk="estados"]'); await p.waitForTimeout(400);
+  await p.click('.p-chat [data-a="atras"]'); await p.waitForTimeout(400);
+  await p.click('.pestana[data-ir="estados"]'); await p.waitForTimeout(400);
+  revisar(await p.$$eval('.est-tile[data-c]', l => l.length) > 0, 'celular: estados en cuadros');
   await p.screenshot({ path: OUT + 'm4-estados.png' });
-  await p.click('.est-item[data-c]'); await p.waitForTimeout(1200);
+  await p.click('.est-tile[data-c="d-mama"]'); await p.waitForTimeout(900);
   revisar(await p.isVisible('.visor .h-card'), 'celular: se abre el visor de estados');
+  revisar((await p.textContent('.visor .h-por')).includes('WhatsApp'), 'visor: dice por qué app se responde');
+  await p.fill('.h-resp input', 'Qué rico (y)'); await p.press('.h-resp input', 'Enter'); await p.waitForTimeout(300);
+  revisar(await p.evaluate(() => { const m = App._S.chats['d-mama'].mensajes.slice(-1)[0]; return m.texto === 'Qué rico 👍' && m.cita && m.cita.red === 'wa'; }), 'responder un estado manda el mensaje por la app del estado');
   await p.screenshot({ path: OUT + 'm5-visor.png' });
   await p.keyboard.press('Escape');
-  await p.click('#softkeys [data-sk="inicio"]'); await p.waitForTimeout(300);
-  revisar(await p.isVisible('.inicio'), 'celular: el orbe abre el menú Inicio');
+  await p.click('#orbe'); await p.waitForTimeout(400);
+  revisar(await p.isVisible('.inicio'), 'celular: el orbe abre el menú de Aló!');
+  await p.screenshot({ path: OUT + 'm6-menu.png' });
   await ctx.close();
 
   /* PC, Dark Aero */
   ctx = await b.newContext({ viewport: { width: 1366, height: 800 } }); p = await ctx.newPage(); hook(p);
   await p.goto(URL); await p.waitForTimeout(800);
-  revisar(await p.evaluate(() => document.documentElement.dataset.tema === 'oscuro' && document.documentElement.dataset.fondo === 'aurora'), 'PC: por defecto Dark Aero con fondo Aurora');
+  revisar(await p.evaluate(() => document.documentElement.dataset.tema === 'oscuro' && !document.documentElement.dataset.fondo), 'PC: por defecto Dark Aero, un solo fondo (sin elegir fondos)');
+  revisar(await p.evaluate(() => getComputedStyle(document.body).fontFamily.startsWith('Tahoma')), 'PC: letra de Windows de antes (Tahoma primero)');
   await p.screenshot({ path: OUT + 'p1-login.png' });
-  await entrar(p); await p.waitForTimeout(2500);
-  await p.screenshot({ path: OUT + 'p2-principal.png' });
+  await entrar(p); await p.waitForTimeout(1500);
+  const r0 = await p.evaluate(() => { const r = document.querySelector('#app').getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight]; });
+  revisar(r0[0] === r0[2] && r0[1] === r0[3] && !(await p.$('#tareas')), 'PC: la app ocupa toda la página y no hay barra de tareas');
+  await p.screenshot({ path: OUT + 'p2-app.png' });
+  /* nada repetido: cada acción en un solo lugar */
+  await p.click('#orbe'); await p.waitForTimeout(400);
+  const enMenu = await contarBotones(p, ['Mi perfil', 'Cuentas conectadas', 'Opciones', 'Ayuda', 'Cerrar sesión', 'Nuevo estado']);
+  revisar(enMenu['Mi perfil'] === 1 && enMenu['Cuentas conectadas'] === 1 && enMenu['Opciones'] === 1 && enMenu['Ayuda'] === 1 && enMenu['Cerrar sesión'] === 1 && enMenu['Nuevo estado'] === 0,
+    'PC: con el menú abierto cada acción aparece una sola vez ' + JSON.stringify(enMenu));
+  await p.screenshot({ path: OUT + 'p3-menu.png' });
+  await p.click('.inicio [data-est="ocupado"]'); await p.waitForTimeout(200);
+  revisar(await p.evaluate(() => App._S.cuenta.estado === 'ocupado' && !document.querySelector('.inicio')), 'PC: el estado (Ocupado) se cambia en el menú');
+  const fuera = await contarBotones(p, ['Mi perfil', 'Cuentas conectadas', 'Opciones', 'Cerrar sesión']);
+  revisar(Object.values(fuera).every(n => n === 0), 'PC: fuera del menú no se repiten esas acciones ' + JSON.stringify(fuera));
+  /* chat */
   await p.click('[data-chat="d-juanito-wa"]'); await p.waitForTimeout(500);
   await p.fill('.p-chat textarea', 'Ya po (y)'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
   revisar(await p.evaluate(() => [...document.querySelectorAll('.p-chat .grupo.yo .txt')].some(t => t.textContent.includes('Ya po 👍'))), 'PC: el atajo (y) se manda como 👍');
-  await p.screenshot({ path: OUT + 'p3-chat.png' });
-  /* navegación del Explorador: árbol, dirección, atrás y adelante */
+  await p.screenshot({ path: OUT + 'p4-chat.png' });
+  await p.click('.p-chat .c-barra [data-a=zumbido]'); await p.waitForTimeout(120);
+  revisar(await p.evaluate(() => !!document.querySelector('#pChat.temblor')), 'PC: el zumbido hace temblar el chat');
+  /* navegación: árbol, dirección, atrás y adelante */
   await p.click('.a-item[data-f="wa"]'); await p.waitForTimeout(250);
   const soloWa = await p.$$eval('.fila', l => l.length);
   revisar((await p.textContent('#direccion')).includes('WhatsApp') && soloWa > 0, 'PC: el árbol filtra por red y la dirección lo muestra');
@@ -58,57 +87,70 @@ const entrar = async p => { await p.fill('#lgNombre', 'Vicente'); await p.fill('
   revisar(!(await p.textContent('#direccion')).includes('WhatsApp'), 'PC: Atrás vuelve a Todos los chats');
   await p.click('[data-nav="1"]'); await p.waitForTimeout(250);
   revisar((await p.textContent('#direccion')).includes('WhatsApp'), 'PC: Adelante vuelve a WhatsApp');
-  /* Ver ▸ Panel de navegación */
-  await p.click('#mVer'); await p.click('.menu button:has-text("Panel de navegación")'); await p.waitForTimeout(250);
-  revisar(!(await p.isVisible('#arbol')), 'PC: Ver ▸ Panel de navegación lo esconde');
-  await p.click('#mVer'); await p.click('.menu button:has-text("Panel de navegación")'); await p.waitForTimeout(250);
-  /* doble clic: ventana aparte y zumbido */
-  await p.click('.a-sec[data-f="todo"]');
+  /* doble clic: ventana aparte (sin minimizar: no hay barra de tareas), zumbido y Aero Snap */
+  await p.click('.a-item[data-f="todo"]');
   await p.click('[data-chat="d-benja"]'); await p.waitForTimeout(150); await p.click('[data-chat="d-benja"]'); await p.waitForTimeout(600);
-  revisar(await p.isVisible('[data-id="chat:d-benja"]'), 'PC: doble clic abre el chat en una ventana aparte');
+  revisar(await p.isVisible('[data-id="chat:d-benja"]') && !(await p.$('[data-id="chat:d-benja"] .cb.min')), 'PC: doble clic abre el chat en una ventana aparte (sin botón minimizar)');
   await p.click('[data-id="chat:d-benja"] .c-barra [data-a=zumbido]'); await p.waitForTimeout(120);
   revisar(await p.evaluate(() => !!document.querySelector('[data-id="chat:d-benja"].temblor')), 'PC: el zumbido hace temblar la ventana');
   await p.waitForTimeout(500);
-  /* Aero Snap: arrastrar el título al borde de arriba maximiza */
   const r = await (await p.$('[data-id="chat:d-benja"] .cap-titulo')).boundingBox();
   await p.mouse.move(r.x + 20, r.y + 8); await p.mouse.down(); await p.mouse.move(r.x + 60, r.y + 40, { steps: 4 }); await p.mouse.move(r.x + 60, 1, { steps: 8 });
   revisar(await p.isVisible('.snap-vista'), 'PC: Aero Snap muestra la vista previa');
   await p.mouse.up(); await p.waitForTimeout(350);
   revisar(await p.evaluate(() => document.querySelector('[data-id="chat:d-benja"]').classList.contains('max')), 'PC: Aero Snap al borde de arriba maximiza');
-  await p.screenshot({ path: OUT + 'p4-snap.png' });
   await p.dblclick('[data-id="chat:d-benja"] .cap-titulo'); await p.waitForTimeout(300);
   revisar(await p.evaluate(() => !document.querySelector('[data-id="chat:d-benja"]').classList.contains('max')), 'PC: doble clic en el título la devuelve a su tamaño');
-  /* minimizar vuela a la barra y vuelve */
-  await p.click('[data-id="chat:d-benja"] .cb.min'); await p.waitForTimeout(450);
-  revisar(await p.evaluate(() => document.querySelector('[data-id="chat:d-benja"]').hidden), 'PC: minimizar esconde la ventana');
-  await p.click('.t-btn[data-v="chat:d-benja"]'); await p.waitForTimeout(400);
-  revisar(!(await p.evaluate(() => document.querySelector('[data-id="chat:d-benja"]').hidden)), 'PC: el botón de la barra la restaura');
-  /* menú Inicio y Personalizar */
-  await p.click('#orbe'); await p.waitForTimeout(300);
-  revisar(await p.isVisible('.inicio'), 'PC: el orbe abre el menú Inicio');
-  await p.screenshot({ path: OUT + 'p5-inicio.png' });
-  await p.click('.inicio .prog[data-m="opciones"]'); await p.waitForTimeout(500);
-  await p.click('.tinte[data-tinte="rubi"]'); await p.click('.fondo-m[data-fondo="rubi"]'); await p.waitForTimeout(1200);
-  revisar(await p.evaluate(() => document.documentElement.dataset.tinte === 'rubi' && document.documentElement.dataset.fondo === 'rubi'), 'PC: Personalizar cambia color de ventana y fondo');
-  await p.screenshot({ path: OUT + 'p6-rubi.png' });
-  await p.click('#btnCuentas'); await p.waitForTimeout(500);
-  await p.screenshot({ path: OUT + 'p7-cuentas.png' });
+  await p.click('[data-id="chat:d-benja"] .cb.cerrar'); await p.waitForTimeout(300);
+  /* estados: galería, publicar texto solo en Aló! y WhatsApp, y publicar una foto */
+  await p.click('.a-item[data-ir="estados"]'); await p.waitForTimeout(300);
+  revisar(await p.evaluate(() => document.querySelector('#app').classList.contains('ver-estados') && document.querySelectorAll('.est-mini').length > 2), 'PC: Estados es una galería de cuadros');
+  await p.click('[data-nuevo]'); await p.waitForTimeout(500);
+  await p.fill('#neTexto', 'Probando Aló! 0.3');
+  await p.click('#neRedes [data-todas]');
+  await p.click('#neRedes [data-r="alo"]'); await p.click('#neRedes [data-r="wa"]');
+  await p.click('#nePublicar'); await p.waitForTimeout(500);
+  revisar(await p.evaluate(() => { const h = App._S.misHistorias.slice(-1)[0]; return !!h && h.texto === 'Probando Aló! 0.3' && h.redes.join() === 'alo,wa'; }), 'estado de texto publicado solo en Aló! y WhatsApp');
+  revisar(await p.$$eval('[data-mi] .redes-m .red-ico', l => l.length) === 2, 'tu estado muestra en qué apps se publicó');
+  const png = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 360; c.height = 640; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 640); gr.addColorStop(0, '#ff5a5a'); gr.addColorStop(1, '#1a2a6c'); g.fillStyle = gr; g.fillRect(0, 0, 360, 640); g.fillStyle = '#fff'; g.font = '60px sans-serif'; g.fillText('Aló!', 110, 330); return c.toDataURL('image/png').split(',')[1]; });
+  await p.click('[data-nuevo]'); await p.waitForTimeout(500);
+  await p.click('.pestanas-v [data-t="foto"]');
+  await p.setInputFiles('#neFoto', { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await p.waitForTimeout(500);
+  await p.fill('#neLeyenda', 'Mi foto');
+  await p.screenshot({ path: OUT + 'p5-nuevo-foto.png' });
+  await p.click('#nePublicar'); await p.waitForTimeout(500);
+  revisar(await p.evaluate(() => { const h = App._S.misHistorias.slice(-1)[0]; return !!h && /^data:image\/jpeg/.test(h.foto) && h.redes.length === 4; }), 'estado con foto publicado en todas (la foto se achica a JPEG)');
+  await p.click('[data-mi]'); await p.waitForTimeout(600);
+  revisar(await p.isVisible('.visor .h-card'), 'visor: abre tus estados');
+  await p.click('.visor .h-zona.der'); await p.waitForTimeout(500);
+  revisar(await p.isVisible('.visor img.h-foto'), 'visor: el estado con foto se ve con la foto');
+  await p.screenshot({ path: OUT + 'p6-visor-foto.png' });
+  await p.keyboard.press('Escape');
+  await p.screenshot({ path: OUT + 'p7-estados.png' });
+  /* Opciones: tema claro y panel de navegación */
+  await p.click('#orbe'); await p.click('.inicio [data-m="opciones"]'); await p.waitForTimeout(400);
+  await p.click('.tema-m[data-tema="claro"]'); await p.waitForTimeout(800);
+  revisar(await p.evaluate(() => document.documentElement.dataset.tema === 'claro'), 'Opciones: el tema claro (Aero Frutiger) se aplica');
+  await p.click('#opArbol'); await p.waitForTimeout(200);
+  revisar(!(await p.isVisible('#arbol')), 'Opciones: se puede esconder el panel de navegación');
+  await p.click('#opArbol');
+  await p.keyboard.press('Escape'); await p.click('.a-item[data-f="todo"]'); await p.waitForTimeout(500);
+  await p.screenshot({ path: OUT + 'p8-claro.png' });
   await ctx.close();
 
-  /* PC, Aero claro con lo guardado (las preferencias de la 0.2 se respetan) */
-  ctx = await b.newContext({ viewport: { width: 1366, height: 800 } }); p = await ctx.newPage(); hook(p);
-  await p.addInitScript(() => localStorage.setItem('alo1_prefs', JSON.stringify({ v: 2, tema: 'claro', tinte: 'zafiro' })));
+  /* preferencias de la 0.2 (color de ventana y fondo a elegir): se respeta el tema y se va lo demás */
+  ctx = await b.newContext({ viewport: { width: 1280, height: 760 } }); p = await ctx.newPage(); hook(p);
+  await p.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('alo1_prefs', JSON.stringify({ v: 2, tema: 'claro', tinte: 'rubi', fondo: 'rubi', intensidad: 80 })); } });
   await p.goto(URL); await entrar(p);
-  revisar(await p.evaluate(() => document.documentElement.dataset.tema === 'claro' && document.documentElement.dataset.fondo === 'cielo'), 'PC: tema claro guardado con fondo Cielo');
-  await p.click('[data-chat="d-mama"]'); await p.waitForTimeout(500);
-  await p.screenshot({ path: OUT + 'p8-claro.png' });
+  revisar(await p.evaluate(() => { const q = JSON.parse(localStorage.getItem('alo1_prefs')); return document.documentElement.dataset.tema === 'claro' && q.v === 3 && !('tinte' in q) && !('fondo' in q); }), 'migración 0.2 → 0.3: guarda el tema y suelta los fondos a elegir');
   await ctx.close();
 
   /* preferencias guardadas por la 0.1 (sin "v"): estrenan el Dark Aero */
   ctx = await b.newContext({ viewport: { width: 1280, height: 760 } }); p = await ctx.newPage(); hook(p);
   await p.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('alo1_prefs', JSON.stringify({ tema: 'claro', globos: true })); } });
   await p.goto(URL); await entrar(p);
-  revisar(await p.evaluate(() => document.documentElement.dataset.tema === 'oscuro'), 'migración 0.1 → 0.2: estrena el Dark Aero');
+  revisar(await p.evaluate(() => document.documentElement.dataset.tema === 'oscuro'), 'migración 0.1 → 0.3: estrena el Dark Aero');
   await ctx.close();
 
   revisar(!errores.length, 'sin errores de consola' + (errores.length ? ':\n  ' + errores.join('\n  ') : ''));

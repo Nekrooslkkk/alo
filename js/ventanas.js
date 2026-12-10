@@ -1,11 +1,11 @@
-/* ALÓ! · ventanas.js — ventanas de vidrio de Windows 7.
-   Se arrastran por el título, se minimizan volando hacia su botón de la barra, se maximizan con animación,
-   tiemblan (zumbido) y traen Aero Snap (arrástrala al borde de arriba o de los lados) y Aero Shake
-   (sacúdela y las demás se minimizan). En el celular cada ventana ocupa la pantalla. */
+/* ALÓ! · ventanas.js — ventanas de vidrio de Windows 7 que flotan sobre la app (perfil, cuentas, opciones, ayuda,
+   nuevo estado y chats aparte). Se arrastran por el título, se maximizan con animación, tiemblan (zumbido) y traen
+   Aero Snap (arrástrala al borde de arriba o de los lados). Desde la 0.3 no hay barra de tareas: por eso no se
+   minimizan (no tendrían adónde volver) y no hay Aero Shake. En el celular cada ventana ocupa la pantalla. */
 "use strict";
 const Ventanas = (() => {
   const abiertas = new Map();
-  let z = 10, cascada = 0, alCambiar = () => {}, sacudidas = null;
+  let z = 10, cascada = 0, alCambiar = () => {};
   const SNAP = ["max", "snap-izq", "snap-der"];
   const G_MIN = '<svg viewBox="0 0 14 12" aria-hidden="true"><path d="M3.5 7.4h7v2.6h-7z"/></svg>';
   const G_MAX = '<svg class="g-max" viewBox="0 0 14 12" aria-hidden="true"><path fill-rule="evenodd" d="M2.6 1.6h8.8v8.8H2.6zM4.3 4.4v4.3h5.4V4.4z"/></svg>' +
@@ -18,7 +18,7 @@ const Ventanas = (() => {
     if (abiertas.has(o.id)) { const v = abiertas.get(o.id); if (v.min) restaurar(o.id); enfocar(o.id); return v.el; }
     const el = nodo(`<section class="ventana ${o.clase || ""}" data-id="${esc(o.id)}" aria-label="${esc(o.titulo)}">
       <div class="cap"><span class="cap-ico">${o.icono || ""}</span><span class="cap-titulo">${esc(o.titulo)}</span><span class="cap-extra"></span>
-        <span class="cap-btns">${o.sinMin ? "" : `<button class="cb min" data-acc="min" aria-label="Minimizar" title="Minimizar">${G_MIN}</button>`}${o.sinMax ? "" : `<button class="cb max" data-acc="max" aria-label="Maximizar" title="Maximizar">${G_MAX}</button>`}<button class="cb cerrar" data-acc="cerrar" aria-label="Cerrar" title="Cerrar">${G_X}</button></span></div>
+        <span class="cap-btns">${o.conMin ? `<button class="cb min" data-acc="min" aria-label="Minimizar" title="Minimizar">${G_MIN}</button>` : ""}${o.sinMax ? "" : `<button class="cb max" data-acc="max" aria-label="Maximizar" title="Maximizar">${G_MAX}</button>`}<button class="cb cerrar" data-acc="cerrar" aria-label="Cerrar" title="Cerrar">${G_X}</button></span></div>
       ${o.vidrio ? '<div class="v-vidrio"></div>' : ""}<div class="v-cuerpo"></div></section>`);
     const zona = area();
     const ancho = Math.min(o.ancho || 560, zona.width - 16), alto = Math.min(o.alto || 460, zona.height - 16);
@@ -56,7 +56,6 @@ const Ventanas = (() => {
     cap.addEventListener("pointerdown", e => {
       if (e.button !== 0 || e.target.closest("button,select,input") || esMovil()) return;
       ini = { x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop, suelta: SNAP.some(c => el.classList.contains(c)), movio: false };
-      sacudidas = { ult: e.clientX, dir: 0, cambios: [], hecho: false };
       cap.setPointerCapture(e.pointerId);
     });
     cap.addEventListener("pointermove", e => {
@@ -83,7 +82,6 @@ const Ventanas = (() => {
       const px = e.clientX - zona.left, py = e.clientY - zona.top;
       destino = py <= 2 ? "max" : px <= 3 ? "snap-izq" : px >= zona.width - 4 ? "snap-der" : null;
       vistaSnap(destino, zona);
-      sacudir(v, e.clientX);
     });
     const soltar = () => {
       if (!ini) return;
@@ -99,24 +97,6 @@ const Ventanas = (() => {
       Object.assign(vista.style, { left: (zona.left + (d === "snap-der" ? zona.width / 2 : 0) + 6) + "px", top: (zona.top + 6) + "px", width: (w - 12) + "px", height: (zona.height - 12) + "px" });
     }
   }
-  /* Aero Shake: varios cambios bruscos de dirección en menos de un segundo */
-  function sacudir(v, x) {
-    const s = sacudidas;
-    if (!s || s.hecho) return;
-    const d = Math.sign(x - s.ult);
-    if (Math.abs(x - s.ult) < 14) return;
-    if (d && d !== s.dir) { s.cambios.push(performance.now()); s.dir = d; }
-    s.ult = x;
-    s.cambios = s.cambios.filter(t => performance.now() - t < 900);
-    if (s.cambios.length >= 6) {
-      s.hecho = true;
-      const otras = Array.from(abiertas.values()).filter(w => w.id !== v.id);
-      const todasMin = otras.every(w => w.min);
-      otras.forEach(w => (todasMin ? restaurar(w.id) : minimizar(w.id)));
-      enfocar(v.id);
-    }
-  }
-
   function enfocar(id) {
     const v = abiertas.get(id);
     if (!v) return;

@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="es" data-tema="oscuro" data-tinte="grafito" data-fondo="aurora">
+<html lang="es" data-tema="oscuro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Aló!</title>
-<meta name="claude:search" content="Aló! es un mensajero que junta en una sola bandeja los chats de varias apps, con la estética de Windows 7 en negro (Dark Aero): ventanas de vidrio tintado, barra de tareas con orbe, menú Inicio y un fondo de cintas de luz alrededor de un logo brillante. Se inicia sesión como en Windows 7, se navega como en el Explorador, se chatea, se mandan zumbidos y se ven estados; también tiene un tema claro tipo Frutiger Aero.">
-<meta name="theme-color" content="#0b0d10">
+<meta name="claude:search" content="Aló! es un mensajero que junta en una sola bandeja los chats de varias apps, con la estética de Windows 7 en negro (Dark Aero): la app ocupa toda la pantalla, con una barra de vidrio, el orbe de Aló! que abre su menú, un panel de redes, la lista de chats y el chat; detrás, cubos rojos de vidrio flotando en 3D y cintas de luz. Tiene estados con fotos que se publican en las apps que elijas, zumbidos, y un tema claro tipo Frutiger Aero.">
+<meta name="theme-color" content="#140709">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap">
-<link rel="stylesheet" href="css/alo.css?v=0.2.0">
-<script>try{var p=JSON.parse(localStorage.getItem("alo1_prefs")||"{}"),r=document.documentElement,t=p.v===2&&p.tema?p.tema:"oscuro";r.dataset.tema=t;r.dataset.tinte=p.tinte||"grafito";r.dataset.fondo=p.fondo&&p.fondo!=="auto"?p.fondo:(t==="oscuro"?"aurora":"cielo");if(p.liviano)r.classList.add("liviano");}catch(e){}</script>
+<link rel="stylesheet" href="css/alo.css?v=0.3.0">
+<script>try{var p=JSON.parse(localStorage.getItem("alo1_prefs")||"{}"),r=document.documentElement;r.dataset.tema=(p.v===2||p.v===3)&&p.tema?p.tema:"oscuro";if(p.liviano)r.classList.add("liviano");}catch(e){}</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -99,17 +99,17 @@
 <div id="fondo" aria-hidden="true"></div>
 <main id="login" hidden></main>
 <div id="bienvenida" hidden></div>
-<div id="escritorio" hidden></div>
-<nav id="tareas" hidden aria-label="Barra de tareas"></nav>
+<div id="app" class="app" hidden></div>
+<div id="escritorio"></div>
 <div id="toasts" aria-live="polite"></div>
 
-<script defer src="js/util.js?v=0.2.0"></script>
-<script defer src="js/emoji.js?v=0.2.0"></script>
-<script defer src="js/fondo.js?v=0.2.0"></script>
-<script defer src="js/ventanas.js?v=0.2.0"></script>
-<script defer src="js/redes.js?v=0.2.0"></script>
-<script defer src="js/demo.js?v=0.2.0"></script>
-<script defer src="js/matrix.js?v=0.2.0"></script>
-<script defer src="js/app.js?v=0.2.0"></script>
+<script defer src="js/util.js?v=0.3.0"></script>
+<script defer src="js/emoji.js?v=0.3.0"></script>
+<script defer src="js/fondo.js?v=0.3.0"></script>
+<script defer src="js/ventanas.js?v=0.3.0"></script>
+<script defer src="js/redes.js?v=0.3.0"></script>
+<script defer src="js/demo.js?v=0.3.0"></script>
+<script defer src="js/matrix.js?v=0.3.0"></script>
+<script defer src="js/app.js?v=0.3.0"></script>
 </body>
 </html>

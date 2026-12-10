@@ -17,7 +17,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   p.on('pageerror', e => errores.push('PAGEERROR: ' + e.message));
   await p.goto(URL); await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha');
   await p.waitForTimeout(3000);
-  await p.click('#btnCuentas'); await p.waitForTimeout(400);
+  await p.click('#orbe'); await p.click('.inicio [data-m="cuentas"]'); await p.waitForTimeout(400);
   await p.click('#ctaDemo'); await p.waitForTimeout(200);
   await p.fill('#mxServidor', 'http://localhost:8008');
   await p.fill('#mxUsuario', '@vicente:localhost');
@@ -53,7 +53,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   console.log('ÚLTIMO EN PANTALLA:', await p.evaluate(() => [...document.querySelectorAll('.p-chat .burbuja')].slice(-1)[0].textContent));
   await mx('PUT', `/rooms/${encodeURIComponent(ST.s1)}/send/m.room.message/z${Date.now()}`, ST.tj, { msgtype: 'm.text', body: '🔔 ¡Zumbido!', 'cl.alo.zumbido': true });
   await p.waitForTimeout(600);
-  console.log('TEMBLOR =', await p.evaluate(() => !!document.querySelector('.ventana.temblor')));
+  console.log('TEMBLOR =', await p.evaluate(() => !!document.querySelector('.ventana.temblor, .p-chat.temblor')));
   await p.waitForTimeout(1500);
   await p.screenshot({ path: OUT + '32-mx-chat-vivo.png' });
   // Cami (Matrix puro = red Aló!) escribe con el chat cerrado → toast + no leídos
