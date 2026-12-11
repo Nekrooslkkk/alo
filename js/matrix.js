@@ -15,7 +15,8 @@ const Matrix = (() => {
   const uniendo = new Set();
   const txnPropias = new Set();
   const fotos = new Map();
-  const PROTOCOLOS = { whatsapp: "wa", instagram: "ig", telegram: "tg", email: "mail", imap: "mail", gmail: "mail" };
+  const PROTOCOLOS = { whatsapp: "wa", instagram: "ig", telegram: "tg", facebook: "fb", messenger: "fb", email: "mail", imap: "mail", gmail: "mail" };
+  const medios = new Map(); // mxc → blob url de fotos, audios y archivos ya bajados
   const A_MATRIX = { en_linea: "online", ausente: "unavailable", ocupado: "unavailable", desconectado: "offline" };
 
   /* "192.168.1.5:8008" → http://… (en la casa no hay certificado); "matrix.org" → https://… */
@@ -175,6 +176,10 @@ const Matrix = (() => {
       estado.forEach(e => aplicarEstado(s, e));
       if (r.summary && r.summary["m.heroes"]) s.heroes = r.summary["m.heroes"];
       s.otro = directos[rid] || (s.heroes.length === 1 ? s.heroes[0] : null);
+      /* la sala de control de un puente (solo tú y su bot) no es un chat: no se muestra */
+      const gente = Object.keys(s.miembros).filter(u => u !== ses.usuario && ["join", "invite"].includes(s.miembros[u].membresia));
+      s.oculta = gente.length > 0 && gente.every(u => typeof Puentes !== "undefined" && Puentes.esBot(u));
+      if (s.oculta) { App.quitarChat("mx:" + rid); return; }
       publicarSala(s);
       const nuevos = (r.timeline && r.timeline.events || []).map(e => aMensaje(s, e, inicial)).filter(Boolean);
       nuevos.forEach(m => App.recibir("mx:" + rid, m, { silencioso: inicial }));
@@ -269,27 +274,89 @@ const Matrix = (() => {
     return null;
   }
 
+  /* "> <@ana:alo> hola\n\nrespuesta" → "respuesta" (el texto citado que agregan las apps viejas) */
+  const sinCita = t => String(t || "").replace(/^(> .*\n)+\n?/, "");
+  const textoDe = c => {
+    if (!c) return "";
+    if (c.msgtype === "m.emote") return "* " + (c.body || "");
+    return sinCita(c.body);
+  };
+
   function aMensaje(s, e, inicial) {
+    const chat = "mx:" + s.id, c = e.content || {}, rel = c["m.relates_to"] || {};
     if (e.unsigned && e.unsigned.transaction_id && txnPropias.has(e.unsigned.transaction_id)) {
-      App.confirmarEnvio("mx:" + s.id, e.unsigned.transaction_id, e.event_id);
+      App.confirmarEnvio(chat, e.unsigned.transaction_id, e.event_id);
+      if (e.type === "m.reaction") App.reaccion(chat, rel.event_id, rel.key, "yo", e.event_id);
       return null;
     }
-    const base = { id: e.event_id, t: e.origin_server_ts || Date.now(), de: e.sender === ses.usuario ? "yo" : e.sender, nombre: nombreDe(s)(e.sender) };
+    const de = e.sender === ses.usuario ? "yo" : e.sender;
+    /* lo que no es un mensaje nuevo: borrados, reacciones y ediciones */
+    if (e.type === "m.room.redaction") { App.borrarMensaje(chat, e.redacts || c.redacts); return null; }
+    if (e.type === "m.reaction") {
+      if (rel.rel_type === "m.annotation" && rel.event_id && rel.key) App.reaccion(chat, rel.event_id, rel.key, de, e.event_id, nombreDe(s)(e.sender));
+      return null;
+    }
+    if (e.type === "m.room.message" && rel.rel_type === "m.replace" && rel.event_id) {
+      App.editarMensaje(chat, rel.event_id, textoDe(c["m.new_content"] || c));
+      return null;
+    }
+    const base = { id: e.event_id, t: e.origin_server_ts || Date.now(), de, nombre: nombreDe(s)(e.sender) };
+    if (e.unsigned && e.unsigned.redacted_because && (e.type === "m.room.message" || e.type === "m.sticker")) return Object.assign(base, { borrado: true, texto: "" });
     if (e.type === "m.room.encrypted") return Object.assign(base, { texto: "🔒 Mensaje cifrado: Aló! todavía no descifra salas cifradas." });
-    if (e.type === "m.sticker") return Object.assign(base, { texto: "🏷️ Sticker" });
+    if (e.type === "m.sticker") return Object.assign(base, { texto: "", media: medio(c, "sticker") });
     if (e.type !== "m.room.message") return null;
-    const c = e.content || {};
     if (!c.msgtype) return null;
     if (c["cl.alo.zumbido"]) {
-      if (base.de !== "yo" && !inicial) setTimeout(() => App.zumbidoRecibido("mx:" + s.id, null, base.nombre), 0);
+      if (base.de !== "yo" && !inicial) setTimeout(() => App.zumbidoRecibido(chat, null, base.nombre), 0);
       return Object.assign(base, { tipo: "zumbido", texto: "" });
     }
-    const tipos = { "m.image": "📷 Foto", "m.video": "🎬 Video", "m.audio": "🎤 Audio", "m.file": "📎 " + (c.body || "Archivo"), "m.location": "📍 Ubicación" };
-    const m = Object.assign(base, { texto: tipos[c.msgtype] || (c.msgtype === "m.emote" ? "* " + base.nombre + " " + c.body : c.body || "") });
+    const m = base;
+    const MEDIOS = { "m.image": "imagen", "m.video": "video", "m.audio": "audio", "m.file": "archivo" };
+    if (MEDIOS[c.msgtype] && c.url) {
+      m.media = medio(c, MEDIOS[c.msgtype]);
+      /* el texto que acompaña la foto (si el nombre del archivo va aparte, el body es el texto) */
+      m.texto = c.filename && c.body && c.body !== c.filename ? c.body : "";
+    } else if (c.msgtype === "m.location") {
+      m.texto = "📍 " + (c.body || "Ubicación");
+      const g = /^geo:([-\d.]+),([-\d.]+)/.exec(c.geo_uri || "");
+      if (g) m.enlace = "https://www.openstreetmap.org/?mlat=" + g[1] + "&mlon=" + g[2] + "#map=16/" + g[1] + "/" + g[2];
+    } else m.texto = textoDe(c) || (MEDIOS[c.msgtype] ? "📎 " + (c.body || "Archivo") : "");
+    if (c.msgtype === "m.notice") m.aviso = true;
+    const resp = rel["m.in_reply_to"] && rel["m.in_reply_to"].event_id;
+    if (resp) m.responde = resp;
     const ci = c["cl.alo.cita"];
     if (ci && typeof ci === "object") m.cita = { emoji: String(ci.emoji || ""), texto: String(ci.texto || ""), foto: !!ci.foto, red: REDES[ci.red] ? ci.red : s.red };
     return m;
   }
+
+  /* lo que hace falta para mostrar una foto, video, audio o archivo */
+  function medio(c, tipo) {
+    const i = c.info || {};
+    return { tipo, mxc: c.url || "", nombre: c.filename || c.body || "", mime: i.mimetype || "", tam: i.size || 0, w: i.w || 0, h: i.h || 0, dur: i.duration || 0,
+      mini: (i.thumbnail_url && /^mxc:/.test(i.thumbnail_url)) ? i.thumbnail_url : "" };
+  }
+
+  /* baja un archivo de Matrix (con el token) y devuelve una dirección local (blob) para mostrarlo */
+  async function bajarMedio(mxc) {
+    if (medios.has(mxc)) return medios.get(mxc);
+    const m = /^mxc:\/\/([^/]+)\/([^/?#]+)/.exec(mxc || "");
+    if (!m || !ses) return null;
+    const pedido = (async () => {
+      for (const ruta of ["/_matrix/client/v1/media/download/" + m[1] + "/" + m[2], "/_matrix/media/v3/download/" + m[1] + "/" + m[2]]) {
+        try {
+          const r = await fetch(ses.hs + ruta, { headers: { Authorization: "Bearer " + ses.token } });
+          if (r.ok) return URL.createObjectURL(await r.blob());
+        } catch (e) { /* probamos la otra ruta */ }
+      }
+      medios.delete(mxc);
+      return null;
+    })();
+    medios.set(mxc, pedido);
+    const url = await pedido;
+    if (url) medios.set(mxc, url);
+    return url;
+  }
+  const medioListo = mxc => { const v = medios.get(mxc); return typeof v === "string" ? v : null; };
 
   function enviarContenido(chat, contenido, txn) {
     const rid = chat.id.slice(3);
@@ -299,7 +366,31 @@ const Matrix = (() => {
   function enviar(chat, msg) {
     const c = { msgtype: "m.text", body: msg.texto };
     if (msg.cita) c["cl.alo.cita"] = msg.cita;
+    if (msg.responde) c["m.relates_to"] = { "m.in_reply_to": { event_id: msg.responde } };
     return enviarContenido(chat, c, msg.id);
+  }
+  const salaDe = chat => encodeURIComponent(chat.id.slice(3));
+  function reaccionar(chat, evento, emoji) {
+    const txn = uid();
+    txnPropias.add(txn);
+    return api("PUT", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/send/m.reaction/" + txn, { "m.relates_to": { rel_type: "m.annotation", event_id: evento, key: emoji } });
+  }
+  function borrar(chat, evento) {
+    return api("PUT", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/redact/" + encodeURIComponent(evento) + "/" + uid(), {});
+  }
+  /* sube una foto o archivo y lo manda (como foto, video, audio o archivo según lo que sea) */
+  async function enviarArchivo(chat, archivo, txn, texto) {
+    const r = await fetch(ses.hs + "/_matrix/media/v3/upload?filename=" + encodeURIComponent(archivo.name || "archivo"), {
+      method: "POST", headers: { Authorization: "Bearer " + ses.token, "Content-Type": archivo.type || "application/octet-stream" }, body: archivo
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "No se pudo subir (" + r.status + ")");
+    const tipo = /^image\//.test(archivo.type) ? "m.image" : /^video\//.test(archivo.type) ? "m.video" : /^audio\//.test(archivo.type) ? "m.audio" : "m.file";
+    const info = { mimetype: archivo.type || "application/octet-stream", size: archivo.size };
+    if (tipo === "m.image") await new Promise(ok => { const i = new Image(); i.onload = () => { info.w = i.naturalWidth; info.h = i.naturalHeight; ok(); }; i.onerror = ok; i.src = URL.createObjectURL(archivo); });
+    medios.set(j.content_uri, URL.createObjectURL(archivo));
+    const c = { msgtype: tipo, body: texto || archivo.name || "archivo", filename: archivo.name || "archivo", url: j.content_uri, info };
+    return enviarContenido(chat, c, txn);
   }
   function zumbido(chat) { return enviarContenido(chat, { msgtype: "m.text", body: "🔔 ¡Zumbido!", "cl.alo.zumbido": true }, uid()); }
   function leer(chat) {
@@ -338,5 +429,12 @@ const Matrix = (() => {
 
   function detener() { corriendo = false; if (ctrl) ctrl.abort(); }
 
-  return { id, entrar, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon, sesion: () => ses };
+  /* para lo propio del Servidor de Aló! (/_alo/…): los puentes */
+  function alo(metodo, ruta, cuerpo, opc = {}) {
+    if (!ses) return Promise.reject(new Error("Sin sesión"));
+    return api(metodo, ruta, cuerpo, opc);
+  }
+
+  return { id, entrar, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+    reaccionar, borrar, enviarArchivo, bajarMedio, medioListo, alo, sesion: () => ses };
 })();

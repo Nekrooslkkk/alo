@@ -5,6 +5,7 @@ const REDES = {
   alo: { nombre: "Aló!", corto: "Aló!", ico: "r-alo", rc: "96,224,128" },
   ig: { nombre: "Instagram", corto: "Insta", ico: "r-ig", rc: "236,72,140" },
   wa: { nombre: "WhatsApp", corto: "WhatsApp", ico: "r-wa", rc: "64,204,96" },
+  fb: { nombre: "Messenger", corto: "Messenger", ico: "r-fb", rc: "150,104,255" },
   tg: { nombre: "Telegram", corto: "Telegram", ico: "r-tg", rc: "52,164,236" },
   mail: { nombre: "Correo", corto: "Correo", ico: "r-mail", rc: "240,182,44" },
   otro: { nombre: "Otra app", corto: "Otra", ico: "r-otro", rc: "150,166,180" }

@@ -6,7 +6,7 @@
 "use strict";
 const App = (() => {
   const DIA = 24 * 3600 * 1000;
-  const ORDEN = ["alo", "ig", "wa", "tg", "mail", "otro"];
+  const ORDEN = ["alo", "wa", "ig", "fb", "tg", "mail", "otro"];
   const REDES_ESTADO = ["alo", "wa", "ig", "tg"];
   const PREFS_BASE = { v: 3, tema: "oscuro", transparencia: true, liviano: false, sonido: true, globos: false, atajos: true,
     demo: true, demoVivo: true, panelNav: true, redesDemo: { alo: true, ig: true, wa: true, tg: true, mail: true } };
@@ -22,7 +22,8 @@ const App = (() => {
     cuenta: Almacen.leer("cuenta", null), prefs: cargarPrefs(),
     contactos: {}, chats: {}, misHistorias: [], vistas: {}, silenciados: {},
     actual: null, pestana: "chats", filtro: "todo", carpetaCorreo: "entrada", filtroCorreo: "todos", busqueda: "",
-    escribiendo: {}, vistasChat: new Set(), conectores: {}, ultimoZumbido: {}
+    escribiendo: {}, vistasChat: new Set(), conectores: {}, ultimoZumbido: {},
+    relPend: {}, evReac: {} // reacciones/ediciones/borrados que llegaron antes que su mensaje, y de qué mensaje es cada reacción
   };
   const nav = { hist: [{ pestana: "chats", filtro: "todo" }], pos: 0 };
   const CONECTORES = { demo: Demo, matrix: Matrix };
@@ -71,6 +72,14 @@ const App = (() => {
   const misVivas = () => S.misHistorias.filter(h => Date.now() - h.t < DIA).sort((a, b) => a.t - b.t);
   const todoVisto = c => historiasVivas(c).every(h => S.vistas[h.id]);
   const ultimo = ch => ch.mensajes[ch.mensajes.length - 1];
+  const PREVIA_MEDIO = { imagen: "📷 Foto", video: "🎬 Video", audio: "🎤 Audio", sticker: "🏷️ Sticker" };
+  /* lo que se ve de un mensaje en la lista y en los avisos */
+  function textoCorto(m) {
+    if (!m) return "";
+    if (m.borrado) return "🚫 Mensaje eliminado";
+    if (m.media) return (PREVIA_MEDIO[m.media.tipo] || "📎 " + (m.media.nombre || "Archivo")) + (m.texto ? " " + m.texto : "");
+    return m.texto || "";
+  }
   const chatDe = cid => Object.values(S.chats).find(ch => ch.contacto === cid);
   const red = r => REDES[r] || REDES.otro;
   const chatsVis = () => Object.values(S.chats).filter(visibleChat);
@@ -144,7 +153,8 @@ const App = (() => {
         <div class="lg-fila"><input type="password" id="lgClave" placeholder="Contraseña" aria-label="Contraseña" autocomplete="${crear || !c ? "new-password" : "current-password"}">
           ${crear ? "" : `<button class="flecha" type="submit" aria-label="Entrar" title="Entrar">${glifo("g-flecha", "")}</button>`}</div>
         ${crear ? `<div class="lg-fila"><input type="password" id="lgClave2" placeholder="Repite la contraseña" aria-label="Repite la contraseña" autocomplete="new-password"></div>
-          <div class="lg-fila"${pide ? "" : " hidden"}><input type="text" id="lgInvitacion" placeholder="Código de invitación (ALO-XXXX-XXXX)" aria-label="Código de invitación" autocomplete="off" autocapitalize="characters" maxlength="20"></div>
+          <div class="lg-inv"${pide ? "" : " hidden"}><div class="lg-fila"><input type="text" id="lgInvitacion" placeholder="Código de invitación (ALO-XXXX-XXXX)" aria-label="Código de invitación" autocomplete="off" autocapitalize="characters" maxlength="20"></div>
+            <small class="lg-pista" id="lgPistaInv">El código te lo da quien tiene el servidor. En el PC del servidor está en su ventana negra, o en Inicio ▸ Aló! ▸ Código de invitación.</small></div>
           <button class="btn-aero lg-crear" type="submit">Crear cuenta</button>` : `<button type="button" class="lg-olvide" id="lgOlvide">¿Olvidaste tu contraseña?</button>`}
         <div class="lg-como">Entrar como: <select id="lgEstado" aria-label="Estado al entrar">${estados}</select></div>
         <label class="lg-recordar"><input type="checkbox" id="lgRecordar"${recordar ? " checked" : ""}> Recordarme en este equipo</label>
@@ -197,8 +207,9 @@ const App = (() => {
     if (msj) msj.textContent = r.ok ? "" : r.motivo === "https"
       ? "Esta página es segura (https) y el navegador no la deja hablar con un servidor de la casa (http). Abre Aló! desde " + mostrarServidor(hs) + " o usa la app para Windows o Android."
       : "No responde. ¿Está encendido el servidor de Aló! en tu PC? ¿Estás en la misma red WiFi?";
-    const fila = $("#lgInvitacion") && $("#lgInvitacion").closest(".lg-fila");
+    const fila = $("#lgInvitacion") && $("#lgInvitacion").closest(".lg-inv");
     if (fila) fila.hidden = !!(r.ok && r.alo && !r.alo.pide_invitacion);
+    if (r.ok && fila && !fila.hidden) ponerInvitacionLocal(hs);
     /* en el .exe: si el servidor de este mismo PC está apagado, se enciende con un clic */
     if (!r.ok && msj && CFG.servidorLocal && typeof window.aloEncenderServidor === "function" && /\/\/(localhost|127\.0\.0\.1)(:|$)/.test(hs)) {
       msj.textContent = "El servidor de este PC está apagado. ";
@@ -217,6 +228,21 @@ const App = (() => {
       });
     }
     if (!antes) return;
+  }
+
+  /* en el .exe del PC que también es el servidor, el código se pone solo (lo entrega la propia app, no internet) */
+  async function ponerInvitacionLocal(hs) {
+    if (!CFG.servidorLocal || !/\/\/(localhost|127\.0\.0\.1)(:|$)/.test(hs)) return;
+    try {
+      const r = await fetch("_alo/invitacion-local", { cache: "no-store" });
+      const j = r.ok ? await r.json() : {};
+      const inp = $("#lgInvitacion");
+      if (j.codigo && inp && !inp.value) {
+        inp.value = j.codigo;
+        const p = $("#lgPistaInv");
+        if (p) p.textContent = "Código puesto solo: estás en el PC del servidor. ✓";
+      }
+    } catch (e) { /* sin código: se escribe a mano */ }
   }
 
   async function entrar() {
@@ -331,9 +357,26 @@ const App = (() => {
     if (enServidor()) {
       if (!Matrix.sesion()) return pintarLogin("Tu sesión se cerró: vuelve a entrar.");
       Matrix.presencia(yo());
+      Puentes.cargar().then(r => { refrescarPuentes(); if (r) Puentes.bienvenida(S.cuenta.usuario); });
+      clearInterval(mostrarApp.t);
+      /* cada 5 minutos: ¿alguna app se desconectó? (por ejemplo, cerraron la sesión desde el celular) */
+      mostrarApp.t = setInterval(() => Puentes.cargar().then(revisarPuentesCaidos), 5 * 60000);
     }
     Sonido.tocar("conectar");
   }
+  function refrescarPuentes() { pintarLista(); pintarCuentas(); }
+  const avisadas = new Set();
+  function revisarPuentesCaidos() {
+    refrescarPuentes();
+    ((Puentes.datos() || {}).puentes || []).forEach(p => (p.cuentas || []).forEach(c => {
+      const e = (c.state && c.state.state_event) || c.state_event;
+      if ((e === "BAD_CREDENTIALS" || e === "LOGGED_OUT") && !avisadas.has(p.id + c.id)) {
+        avisadas.add(p.id + c.id);
+        toast({ titulo: "Aló! · " + red(p.red).nombre, texto: red(p.red).nombre + " se desconectó. Toca para volver a conectarlo.", red: p.red, dura: 15000, alClick: () => Puentes.asistente(p.red) });
+      }
+    }));
+  }
+  function irAChats(r) { if (S.pestana !== "chats" || (r && S.filtro !== r)) irA("chats", r && chatsVis().some(ch => ch.red === r) ? r : "todo"); }
   /* el servidor dijo que la sesión ya no vale (se cerró en otro lado o se borró) */
   function sesionExpirada() { if (enServidor()) { Almacen.escribir("sesion", false); Ventanas.cerrarTodas(); cerrarInicio(); pintarLogin("La sesión se cerró en el servidor: vuelve a entrar."); } }
 
@@ -478,6 +521,8 @@ const App = (() => {
     if (e.target.closest("[data-mi]")) return abrirVisor([], 0, true);
     if (e.target.closest("[data-nuevo]")) return abrirNuevoEstado();
     if (e.target.closest("[data-nuevo-chat]")) return abrirNuevoChat();
+    if (e.target.closest("[data-ocultar-conectar]")) { Almacen.escribir("ocultarConectar", true); return pintarLista(); }
+    if (e.target.closest("[data-conectar-apps]")) return Puentes.abrir();
   }
 
   const esVistaCorreo = () => S.pestana === "chats" && S.filtro === "mail";
@@ -565,8 +610,11 @@ const App = (() => {
       /* "Nuevo chat" vive solo aquí, arriba de la lista, cuando hay servidor */
       const nuevo = Matrix.sesion() && (S.filtro === "todo" || S.filtro === "alo") && !S.busqueda.trim()
         ? `<button class="fila nuevo-chat" data-nuevo-chat><span class="nc-mas">+</span><span class="f-nom">Nuevo chat</span><span class="f-msj">Busca a alguien de tu servidor de Aló!</span></button>` : "";
-      caja.innerHTML = nuevo + (lista.length ? agrupar(lista) :
-        `<div class="vacio-lista">${S.busqueda ? "Nada calza con «" + esc(S.busqueda) + "»." : Matrix.sesion() ? "Todavía no hay chats. Empieza uno con «Nuevo chat»." : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`);
+      /* si hay puentes y todavía no conectas ninguna app: la invitación va arriba de la lista */
+      const puentes = Matrix.sesion() && Puentes.hay() && !S.busqueda.trim() && Puentes.conectadas() === 0 && !Almacen.leer("ocultarConectar", false)
+        ? `<div class="fila conectar-apps"><button type="button" class="ca-abrir" data-conectar-apps><span class="ca-icos">${["wa", "ig", "fb", "tg"].map(r => icoRed(r, false)).join("")}</span><span class="f-nom">Conecta tus mensajerías</span><span class="f-msj">WhatsApp, Instagram, Messenger y Telegram, todo aquí</span></button><button type="button" class="ca-x" data-ocultar-conectar aria-label="Ocultar" title="Ocultar (sigue en el menú ▸ Cuentas conectadas)">×</button></div>` : "";
+      caja.innerHTML = puentes + nuevo + (lista.length ? agrupar(lista) :
+        `<div class="vacio-lista">${S.busqueda ? "Nada calza con «" + esc(S.busqueda) + "»." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`);
       if (!S.actual) pintarVacio();
     }
     actualizarTitulo();
@@ -601,7 +649,7 @@ const App = (() => {
     if (S.escribiendo[ch.id]) previa = "<i>escribiendo…</i>";
     else if (u) {
       const quien = u.de === "yo" ? "Tú: " : (c.grupo ? esc(nombreAutor(u, c)) + ": " : "");
-      previa = quien + (u.tipo === "zumbido" ? previaHtml("🔔 Zumbido") : previaHtml(u.texto, S.prefs.atajos));
+      previa = quien + (u.tipo === "zumbido" ? previaHtml("🔔 Zumbido") : previaHtml(textoCorto(u), S.prefs.atajos));
     }
     return `<button class="fila${n ? " no-leidos" : ""}" role="listitem" data-chat="${esc(ch.id)}" aria-current="${S.actual === ch.id}">${avatarHtml(c, 38)}
       <span class="f-nom">${esc(c.nombre)}</span><span class="f-hora">${u ? esc(horaCorta(u.t)) : ""}${icoRed(ch.red)}</span>
@@ -703,9 +751,12 @@ const App = (() => {
         <p>Tu correo ordenado al estilo Hotmail / Windows Live Mail de antes, con la estética de Aló! y sin publicidad. Elige un correo a la izquierda para leerlo o escribe uno nuevo.</p></div>`;
       return;
     }
-    p.innerHTML = `<div class="c-vacio"><img src="img/logo.svg" alt=""><h3>Elige una conversación</h3>
-      <p>Todos tus chats en un solo lugar: Aló!, Instagram, WhatsApp, Telegram y correo. Sin reels, sin feed. Solo tu gente.</p>
+    const conectar = Matrix.sesion() && Puentes.hay() && Puentes.conectadas() === 0;
+    p.innerHTML = `<div class="c-vacio"><img src="img/logo.svg" alt=""><h3>${conectar ? "Trae tus chats a Aló!" : "Elige una conversación"}</h3>
+      <p>Todos tus chats en un solo lugar: Aló!, WhatsApp, Instagram, Messenger, Telegram y correo. Sin reels, sin feed. Solo tu gente.</p>
+      ${conectar ? '<div class="c-vacio-apps" id="vacioApps"></div>' : ""}
       <div class="reels">Reels vistos hoy en Aló!: <b>0</b> ${emoHtml("😎")}</div></div>`;
+    if (conectar) Puentes.tarjetas($("#vacioApps", p), { compacta: true });
   }
 
   function plantillaChat(ch, c, enVentana) {
@@ -719,8 +770,9 @@ const App = (() => {
       </div>
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
       <div class="escribiendo"></div>
-      <div class="c-barra"><button class="cromo chico" data-a="emo" title="Emoticonos" aria-expanded="false">${glifo("g-emo", "")}</button><button class="cromo chico" data-a="zumbido" title="Enviar un zumbido">${glifo("g-zumbido", "")}</button>
+      <div class="c-barra"><button class="cromo chico" data-a="emo" title="Emoticonos" aria-expanded="false">${glifo("g-emo", "")}</button><button class="cromo chico" data-a="zumbido" title="Enviar un zumbido">${glifo("g-zumbido", "")}</button>${ch.con === "matrix" ? `<button class="cromo chico" data-a="adjuntar" title="Mandar una foto o un archivo">${glifo("g-adjunto", "")}</button><input type="file" class="c-archivo" multiple hidden>` : ""}
         <span class="por"><span>Se envía por</span> ${icoRed(ch.red)} <b>${esc(r.nombre)}</b></span></div>
+      <div class="c-responde" hidden></div>
       <form class="c-entrada"><textarea rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje para ${esc(c.nombre)}" maxlength="4000"></textarea><button class="orbe-enviar" type="submit" aria-label="Enviar" title="Enviar">${glifo("g-enviar", "")}</button></form>`;
   }
 
@@ -741,6 +793,12 @@ const App = (() => {
     if (q("[data-a=ventana]")) q("[data-a=ventana]").addEventListener("click", () => abrirChatVentana(chatId));
     if (q("[data-a=atras]")) q("[data-a=atras]").addEventListener("click", () => cerrarChatMovil());
     q("[data-a=emo]").addEventListener("click", e => { e.stopPropagation(); panelEmo(v); });
+    if (q("[data-a=adjuntar]")) {
+      const inp = q(".c-archivo");
+      q("[data-a=adjuntar]").addEventListener("click", () => inp.click());
+      inp.addEventListener("change", () => { Array.from(inp.files || []).forEach(f => enviarArchivo(v, f)); inp.value = ""; });
+    }
+    q(".c-msjs").addEventListener("click", e => clicEnMensajes(v, e));
     const ta = q("textarea");
     ta.addEventListener("input", () => { autoAlto(ta); avisarTeclas(chatId, ta.value.trim().length > 0); });
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !esMovil()) { e.preventDefault(); enviarTexto(v); } });
@@ -914,7 +972,11 @@ const App = (() => {
     const c = S.contactos[ch.contacto] || {}, at = S.prefs.atajos;
     let html = "", g = null, dia = null;
     const cerrar = () => { if (g) { html += g.html + "</div></div>"; g = null; } };
-    ch.mensajes.forEach(m => {
+    /* los chats largos (WhatsApp) se pintan de a 200: el resto aparece con "Ver mensajes anteriores" */
+    const cuantos = v.cuantos || 200, desde = Math.max(0, ch.mensajes.length - cuantos);
+    if (desde > 0) html += `<button type="button" class="c-anteriores" data-anteriores>Ver mensajes anteriores (${desde})</button>`;
+    const real = ch.con === "matrix";
+    ch.mensajes.slice(desde).forEach(m => {
       const d = new Date(m.t).toDateString();
       if (d !== dia) { cerrar(); dia = d; html += `<div class="c-dia">${esc(etiquetaDia(m.t))}</div>`; }
       if (m.tipo === "zumbido" || m.tipo === "sistema") {
@@ -931,14 +993,184 @@ const App = (() => {
       const ci = m.cita;
       const cita = ci ? `<span class="cita-est">${ci.red ? icoRed(ci.red) : ""}<span>${m.de === "yo" ? "Respondiste a su estado" : "Respondió a tu estado"}: ${previaHtml(((ci.foto ? "📷 Foto " : "") + (ci.emoji || "") + " " + (ci.texto || "")).trim(), false)}</span></span>` : "";
       const estado = m.error ? " · ⚠ no se envió" : m.pendiente ? " · enviando…" : "";
-      g.html += `<div class="burbuja${!ci && soloEmoji(m.texto, at) ? " solo-emo" : ""}${m.error ? " error" : ""}"><span class="txt">${cita}${textoAHtml(m.texto, at)}</span><span class="hora">${esc(soloHora(m.t))}${estado}</span></div>`;
+      const cuerpo = m.borrado ? '<span class="borrado">🚫 Se eliminó este mensaje</span>'
+        : medioHtml(m) + (m.texto ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
+      const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Reaccionar o responder" title="Reaccionar o responder">${glifo("g-emo", "")}</button>` : "";
+      const clases = (!ci && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.aviso ? " aviso-puente" : "") + (m.media ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
+      g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}">${acc}<span class="txt">${cita}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}</span><span class="hora">${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
     });
     cerrar();
     if (!ch.mensajes.length) html = `<div class="sistema">Aquí empieza tu conversación con ${esc(c.nombre)}.</div>`;
+    /* si estabas leyendo más arriba, no se te mueve la pantalla cuando llega algo */
+    const abajo = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 80 || !caja.childElementCount;
+    const antes = caja.scrollHeight - caja.scrollTop;
     caja.innerHTML = html;
+    activarMedios(caja);
     caja.style.scrollBehavior = "auto";
-    caja.scrollTop = caja.scrollHeight;
+    caja.scrollTop = abajo || v.alFinal ? caja.scrollHeight : caja.scrollHeight - antes;
+    v.alFinal = false;
     caja.style.scrollBehavior = "";
+  }
+
+  /* ---------- fotos, videos, audios y archivos dentro del chat ---------- */
+  const pesoBonito = n => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : n > 1024 ? Math.round(n / 1024) + " KB" : n ? n + " B" : "";
+  const duracion = ms => { const s = Math.round((ms || 0) / 1000); return s ? " · " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : ""; };
+  function medioHtml(m) {
+    const d = m.media;
+    if (!d) return "";
+    const src = d.local || (d.mxc && Matrix.medioListo(d.mxc)) || "";
+    if (d.tipo === "imagen" || d.tipo === "sticker") {
+      const max = d.tipo === "sticker" ? 140 : 240;
+      let w = d.w || 220, h = d.h || 160;
+      const k = Math.min(1, max / w, (max + 40) / h);
+      w = Math.round(w * k); h = Math.round(h * k);
+      return `<img class="m-img${d.tipo === "sticker" ? " m-sticker" : ""}" ${src ? `src="${esc(src)}"` : `data-mxc="${esc(d.mxc)}"`} data-full="${esc(d.mxc || "")}" alt="${esc(d.nombre || "Foto")}" width="${w}" height="${h}" decoding="async">`;
+    }
+    const nom = esc(d.nombre || "archivo");
+    if (d.tipo === "video") return `<button type="button" class="m-medio m-video" data-ver="${esc(d.mxc)}" data-tipo="video"><span class="m-play">▶</span> Video${esc(duracion(d.dur))}</button>`;
+    if (d.tipo === "audio") return `<button type="button" class="m-medio m-audio" data-ver="${esc(d.mxc)}" data-tipo="audio"><span class="m-play">▶</span> Audio${esc(duracion(d.dur))}</button>`;
+    return `<button type="button" class="m-medio m-archivo" data-bajar="${esc(d.mxc)}" data-nombre="${nom}">${glifo("g-adjunto", "")}<span>${nom}</span><small>${esc(pesoBonito(d.tam))}</small></button>`;
+  }
+  /* las fotos se bajan recién cuando se ven en pantalla (los chats con muchas fotos no se ponen lentos) */
+  let mirador = null;
+  function activarMedios(caja) {
+    const imgs = $$("img[data-mxc]", caja);
+    if (!imgs.length) return;
+    if (!mirador && "IntersectionObserver" in window) mirador = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return;
+      mirador.unobserve(e.target);
+      cargarImg(e.target);
+    }), { rootMargin: "300px" });
+    imgs.forEach(i => (mirador ? mirador.observe(i) : cargarImg(i)));
+  }
+  function cargarImg(img) {
+    const mxc = img.dataset.mxc;
+    if (!mxc) return;
+    Matrix.bajarMedio(mxc).then(url => { if (url) { img.src = url; img.removeAttribute("data-mxc"); } else img.classList.add("m-falla"); });
+  }
+  function citaRespuesta(ch, id, c) {
+    const o = ch.mensajes.find(x => x.id === id);
+    const quien = o ? (o.de === "yo" ? "Tú" : nombreAutor(o, c)) : "Mensaje";
+    return `<span class="m-resp" data-ir-a="${esc(id)}"><b>${esc(quien)}</b><span>${o ? previaHtml(textoCorto(o), false) : "Un mensaje anterior"}</span></span>`;
+  }
+  function reaccionesHtml(m, c) {
+    const r = m.reacciones;
+    if (!r) return "";
+    const ok = Object.entries(r).filter(([, l]) => l.length);
+    if (!ok.length) return "";
+    return `<span class="reacs">${ok.map(([k, l]) => {
+      const quienes = l.map(x => (x.de === "yo" ? "Tú" : nombreAutor({ de: x.de, nombre: x.nombre }, c))).join(", ");
+      return `<button type="button" class="reac${l.some(x => x.de === "yo") ? " mia" : ""}" data-reac="${esc(k)}" data-msg="${esc(m.id)}" title="${esc(quienes)}">${esc(k)}${l.length > 1 ? `<small>${l.length}</small>` : ""}</button>`;
+    }).join("")}</span>`;
+  }
+
+  function clicEnMensajes(v, e) {
+    const ch = S.chats[v.chatId];
+    if (!ch) return;
+    const t = e.target;
+    if (t.closest("[data-anteriores]")) { v.cuantos = (v.cuantos || 200) + 200; const caja = $(".c-msjs", v.cont), alto = caja.scrollHeight; pintarMensajes(v); caja.scrollTop = caja.scrollHeight - alto; return; }
+    const img = t.closest(".m-img");
+    if (img && img.src) return verFoto(img.src, img.alt);
+    const ver = t.closest("[data-ver]");
+    if (ver) {
+      ver.disabled = true;
+      Matrix.bajarMedio(ver.dataset.ver).then(url => {
+        if (!url) { ver.disabled = false; return toast({ titulo: "No se pudo abrir", texto: "El archivo no se pudo bajar del servidor." }); }
+        const el = nodo(ver.dataset.tipo === "video" ? `<video class="m-reproductor" controls autoplay playsinline src="${esc(url)}"></video>` : `<audio class="m-reproductor" controls autoplay src="${esc(url)}"></audio>`);
+        ver.replaceWith(el);
+      });
+      return;
+    }
+    const baj = t.closest("[data-bajar]");
+    if (baj) {
+      Matrix.bajarMedio(baj.dataset.bajar).then(url => {
+        if (!url) return toast({ titulo: "No se pudo bajar", texto: "El archivo no se pudo bajar del servidor." });
+        const a = document.createElement("a");
+        a.href = url; a.download = baj.dataset.nombre || "archivo"; document.body.appendChild(a); a.click(); a.remove();
+      });
+      return;
+    }
+    const reac = t.closest("[data-reac]");
+    if (reac) return alternarReaccion(ch, reac.dataset.msg, reac.dataset.reac);
+    const ir = t.closest("[data-ir-a]");
+    if (ir) { const b = $(`.burbuja[data-id="${CSS.escape(ir.dataset.irA)}"]`, v.cont); if (b) { b.scrollIntoView({ block: "center", behavior: "smooth" }); b.classList.add("resaltada"); setTimeout(() => b.classList.remove("resaltada"), 1400); } return; }
+    const acc = t.closest("[data-acc]");
+    if (acc) { e.stopPropagation(); return menuMensaje(v, acc.dataset.acc, acc); }
+  }
+
+  /* el menú de un mensaje: reaccionar, responder, borrar */
+  const REACCIONES = ["❤️", "😂", "👍", "😮", "😢", "🙏"];
+  function menuMensaje(v, id, boton) {
+    cerrarMenus();
+    const ch = S.chats[v.chatId], m = ch && ch.mensajes.find(x => x.id === id);
+    if (!m) return;
+    const menu = nodo(`<div class="menu menu-msj" role="menu"><div class="mm-reacs">${REACCIONES.map(r => `<button type="button" data-r="${r}" aria-label="Reaccionar con ${r}">${r}</button>`).join("")}</div>
+      <button type="button" role="menuitem" data-m="responder">↩ Responder</button>${m.texto ? '<button type="button" role="menuitem" data-m="copiar">Copiar texto</button>' : ""}${m.de === "yo" ? '<button type="button" role="menuitem" data-m="borrar">🗑 Eliminar para todos</button>' : ""}</div>`);
+    document.body.appendChild(menu);
+    const r = boton.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left - w / 2)) + "px";
+    menu.style.top = (r.top - h - 6 > 6 ? r.top - h - 6 : r.bottom + 6) + "px";
+    menu.addEventListener("click", ev => {
+      const b = ev.target.closest("button");
+      if (!b) return;
+      cerrarMenus();
+      if (b.dataset.r) return alternarReaccion(ch, id, b.dataset.r);
+      if (b.dataset.m === "responder") return responderA(v, m);
+      if (b.dataset.m === "copiar") { try { navigator.clipboard.writeText(m.texto); } catch (e) { /* sin portapapeles */ } return; }
+      if (b.dataset.m === "borrar" && confirm("¿Eliminar este mensaje para todos?")) {
+        Matrix.borrar(ch, id).then(() => borrarMensaje(ch.id, id)).catch(err => toast({ titulo: "No se pudo eliminar", texto: err.message || "Revisa la conexión." }));
+      }
+    });
+  }
+  function alternarReaccion(ch, id, emoji) {
+    const m = ch.mensajes.find(x => x.id === id);
+    if (!m) return;
+    const mia = ((m.reacciones || {})[emoji] || []).find(x => x.de === "yo");
+    if (mia) {
+      m.reacciones[emoji] = m.reacciones[emoji].filter(x => x !== mia);
+      actualizar(ch.id);
+      if (mia.ev && /^\$/.test(mia.ev)) Matrix.borrar(ch, mia.ev).catch(() => {});
+      return;
+    }
+    reaccion(ch.id, id, emoji, "yo", "tmp-" + uid());
+    Matrix.reaccionar(ch, id, emoji).then(r => { const x = ((m.reacciones || {})[emoji] || []).find(y => y.de === "yo"); if (x && r && r.event_id) { x.ev = r.event_id; S.evReac[r.event_id] = { chatId: ch.id, msgId: id, key: emoji }; } })
+      .catch(err => { m.reacciones[emoji] = (m.reacciones[emoji] || []).filter(x => x.de !== "yo"); actualizar(ch.id); toast({ titulo: "No se pudo reaccionar", texto: err.message || "Revisa la conexión." }); });
+  }
+  function responderA(v, m) {
+    const ch = S.chats[v.chatId], c = S.contactos[ch.contacto] || {};
+    v.respondiendo = m.id;
+    const barra = $(".c-responde", v.cont);
+    barra.innerHTML = `<span><b>Respondiendo a ${esc(m.de === "yo" ? "ti" : nombreAutor(m, c))}</b> ${previaHtml(textoCorto(m), false)}</span><button type="button" aria-label="No responder">×</button>`;
+    barra.hidden = false;
+    $("button", barra).onclick = () => { v.respondiendo = null; barra.hidden = true; };
+    const ta = $("textarea", v.cont);
+    if (ta) ta.focus();
+  }
+  function verFoto(url, alt) {
+    $$(".visor-foto").forEach(x => x.remove());
+    const d = nodo(`<div class="visor-foto" role="dialog" aria-label="${esc(alt || "Foto")}"><img src="${esc(url)}" alt="${esc(alt || "")}"><button type="button" aria-label="Cerrar">×</button></div>`);
+    d.addEventListener("click", () => d.remove());
+    document.body.appendChild(d);
+  }
+  async function enviarArchivo(v, archivo) {
+    const ch = S.chats[v.chatId];
+    if (!ch) return;
+    if (archivo.size > 100 * 1048576) return toast({ titulo: "Muy pesado", texto: "El archivo pesa más de 100 MB." });
+    const tipo = /^image\//.test(archivo.type) ? "imagen" : /^video\//.test(archivo.type) ? "video" : /^audio\//.test(archivo.type) ? "audio" : "archivo";
+    const local = tipo === "imagen" ? URL.createObjectURL(archivo) : "";
+    const m = { id: uid(), de: "yo", t: Date.now(), pendiente: true, texto: "", media: { tipo, local, nombre: archivo.name, tam: archivo.size, mxc: "" } };
+    ch.mensajes.push(m);
+    v.alFinal = true;
+    actualizar(v.chatId);
+    try {
+      const r = await Matrix.enviarArchivo(ch, archivo, m.id);
+      m.pendiente = false;
+      if (r && r.event_id) m.id = r.event_id;
+    } catch (e) {
+      m.pendiente = false; m.error = true;
+      toast({ titulo: "No se pudo mandar", texto: (e && e.message) || "Revisa tu conexión.", red: ch.red });
+    }
+    actualizar(v.chatId);
   }
 
   function pintarEscribiendo(v) {
@@ -985,7 +1217,10 @@ const App = (() => {
     const texto = S.prefs.atajos ? aplicarAtajos(crudo) : crudo;
     ta.value = ""; autoAlto(ta);
     cerrarPanelEmo();
-    await enviarMensaje(v.chatId, { texto });
+    const extra = { texto };
+    if (v.respondiendo) { extra.responde = v.respondiendo; v.respondiendo = null; const b = $(".c-responde", v.cont); if (b) b.hidden = true; }
+    v.alFinal = true;
+    await enviarMensaje(v.chatId, extra);
   }
 
   async function enviarMensaje(chatId, extra) {
@@ -1390,18 +1625,32 @@ const App = (() => {
       contenido: cuerpo => { cuerpo.innerHTML = '<div class="v-scroll" id="ctaCuerpo"></div>'; pintarCuentas(); }
     });
   }
+  /* el dueño del servidor ve el código para invitar y la dirección para entrar desde afuera */
+  async function pintarInvitar(cont) {
+    if (!cont) return;
+    let r;
+    try { r = await Matrix.alo("GET", "/_alo/invitacion"); } catch (e) { return; }
+    if (!cont.isConnected) return;
+    const dir = r.direccion_afuera || (r.direcciones || [])[0] || "";
+    const texto = `¡Te invito a Aló! 📞 Baja la app: ${DESCARGAS} · Servidor: ${dir || "(pídeme la dirección)"} · Código para crear tu cuenta: ${r.codigo || "(no hace falta)"}`;
+    cont.innerHTML = `<h2 class="sec">Invita a tus amigos</h2>
+      <div class="cta invitar"><b>Código para crear cuentas</b><span class="inv-codigo">${esc(r.codigo || "Sin código (cualquiera puede crear cuenta)")}</span>
+        <small>${r.direccion_afuera ? "Desde cualquier lado: <b>" + esc(r.direccion_afuera) + "</b>" : "En tu casa (mismo WiFi): <b>" + esc(dir || "la IP de tu PC") + "</b>. Para amigos que están lejos, mira «Abrir Aló! a tus amigos» en la Ayuda."}</small>
+        <div class="acc"><button type="button" class="btn" data-copiar-inv>Copiar invitación</button></div></div>`;
+    $("[data-copiar-inv]", cont).onclick = e => { try { navigator.clipboard.writeText(texto); e.target.textContent = "¡Copiada!"; } catch (err) { prompt("Copia la invitación:", texto); } };
+  }
   function pintarCuentas() {
     const caja = $("#ctaCuerpo");
     if (!caja) return;
     const mx = S.conectores.matrix, ses = Matrix.sesion();
-    caja.innerHTML = `<h2 class="sec">Tus apps</h2>
+    caja.innerHTML = (enServidor() ? `<h2 class="sec">Tus mensajerías</h2><div id="ctaPuentes"><div class="vacio-lista">Revisando tu servidor…</div></div><div id="ctaInvitar"></div>` : `<h2 class="sec">Tus apps</h2>
       ${["alo", "ig", "wa", "tg", "mail"].map(r => `<div class="cta">${icoRed(r)}<b>${esc(red(r).nombre)}</b>
         <small>${esc(COMO[r])}</small>
-        <div class="acc"><label class="estado-con" title="Mostrar los chats de muestra de esta app"><input type="checkbox" data-demo="${r}"${S.prefs.redesDemo[r] !== false ? " checked" : ""}> Muestra</label></div></div>`).join("")}
+        <div class="acc"><label class="estado-con" title="Mostrar los chats de muestra de esta app"><input type="checkbox" data-demo="${r}"${S.prefs.redesDemo[r] !== false ? " checked" : ""}> Muestra</label></div></div>`).join("")}`) + `
       ${enServidor() ? `<h2 class="sec">Tu cuenta de Aló!</h2>
       <div class="cta">${icoRed("alo")}<b>${esc(S.cuenta.usuario || "")}</b><small>Servidor: ${esc(mostrarServidor(S.cuenta.servidor))}. La misma cuenta sirve en el PC, el celu y la web.</small></div>
       <div class="aviso" style="margin:8px 0">${mx ? (mx.ok ? "🟢 " : "🟠 ") + esc(mx.texto) : "Conectando…"}</div>
-      <p class="nota">WhatsApp, Instagram y Telegram llegan por puentes que se instalan en un servidor Matrix grande (Synapse). El servidor de Aló! de tu PC todavía no los corre: está en <b>PLAN.md</b>.</p>` : `
+      <p class="nota">WhatsApp, Instagram, Messenger y Telegram llegan por «puentes» que corren en tu Servidor de Aló! (el PC). Lo que conectas es tuyo: cada persona del servidor conecta sus propias apps.</p>` : `
       <h2 class="sec">Conexión real · puente Matrix</h2>
       <p class="nota">Aló! habla Matrix, un protocolo abierto. En un servidor tuyo se instalan los puentes de WhatsApp, Instagram y Telegram, y cada chat llega aquí con su icono. Sin servidor propio puedes usar cualquier cuenta Matrix para chatear por la red de Aló!.</p>
       <div class="aviso" style="margin:8px 0">${mx ? (mx.ok ? "🟢 " : "🟠 ") + esc(mx.texto) : "Sin conexión real todavía."}</div>
@@ -1416,6 +1665,12 @@ const App = (() => {
       <label class="opcion"><input type="checkbox" id="ctaVivo"${S.prefs.demoVivo ? " checked" : ""}><span>Mensajes de muestra en vivo<small>De vez en cuando te escribe alguien de la muestra.</small></span></label>
       <button class="btn" id="ctaReiniciar" type="button" style="margin-top:8px">Restablecer la muestra</button>`;
     $$("[data-demo]", caja).forEach(i => i.addEventListener("change", () => { S.prefs.redesDemo[i.dataset.demo] = i.checked; guardarPrefs(); pintarLista(); }));
+    if (enServidor()) {
+      const dib = () => { const d = Puentes.datos(); if (!$("#ctaPuentes", caja)) return; if (d && d.puentes) Puentes.tarjetas($("#ctaPuentes", caja)); else $("#ctaPuentes", caja).innerHTML = '<div class="vacio-lista">Tu servidor de Aló! no tiene puentes todavía: instala Aló! 0.6 (o más nuevo) en el PC del servidor.</div>'; };
+      dib();
+      if (!pintarCuentas.pidiendo) { pintarCuentas.pidiendo = true; Puentes.cargar().then(() => { pintarCuentas.pidiendo = false; dib(); }); }
+      pintarInvitar($("#ctaInvitar", caja));
+    }
     $("#ctaDemo", caja).addEventListener("change", e => { S.prefs.demo = e.target.checked; guardarPrefs(); if (S.prefs.demo) Demo.arrancar(S.prefs); else Demo.detener(); pintarLista(); });
     $("#ctaVivo", caja).addEventListener("change", e => { S.prefs.demoVivo = e.target.checked; guardarPrefs(); if (S.prefs.demo) Demo.arrancar(S.prefs); });
     $("#ctaReiniciar", caja).addEventListener("click", () => {
@@ -1540,7 +1795,7 @@ const App = (() => {
     toast({
       titulo: ch.red === "alo" ? "Aló!" : "Aló! · " + red(ch.red).nombre, contacto: c, red: ch.red,
       quien: c.grupo ? nombreAutor(m, c) + " en " + c.nombre : c.nombre,
-      texto: m.tipo === "zumbido" ? "🔔 ¡Te envió un zumbido!" : m.texto,
+      texto: m.tipo === "zumbido" ? "🔔 ¡Te envió un zumbido!" : textoCorto(m),
       alClick: () => { if (S.pestana !== "chats") irA("chats"); abrirChat(ch.id); }
     });
   }
@@ -1579,6 +1834,8 @@ const App = (() => {
     if (!ch || ch.mensajes.some(m => m.id === msg.id)) return;
     const i = ch.mensajes.findIndex(m => m.t > msg.t);
     if (i < 0) ch.mensajes.push(msg); else ch.mensajes.splice(i, 0, msg);
+    const pend = S.relPend[chatId + "|" + msg.id];
+    if (pend) { delete S.relPend[chatId + "|" + msg.id]; pend.forEach(f => f()); }
     if (msg.de !== "yo") delete S.escribiendo[chatId];
     if (msg.de !== "yo" && !opc.silencioso) {
       if (estaViendo(chatId)) marcarLeido(ch);
@@ -1629,6 +1886,47 @@ const App = (() => {
     repintar();
   }
   function conector(id, estado) { S.conectores[id] = estado; pintarCuentas(); pintarCinta(); }
+  /* reacciones, ediciones y borrados (si su mensaje no llegó todavía, quedan esperándolo) */
+  const buscarMsj = (chatId, id) => { const ch = S.chats[chatId]; return ch && ch.mensajes.find(m => m.id === id); };
+  function esperarMsj(chatId, id, f) {
+    const k = chatId + "|" + id;
+    const l = S.relPend[k] || (S.relPend[k] = []);
+    if (l.length < 50) l.push(f);
+  }
+  function reaccion(chatId, msgId, key, de, evId, nombre) {
+    if (!msgId || !key) return;
+    const m = buscarMsj(chatId, msgId);
+    if (!m) return esperarMsj(chatId, msgId, () => reaccion(chatId, msgId, key, de, evId, nombre));
+    if (m.borrado) return;
+    m.reacciones = m.reacciones || {};
+    const l = m.reacciones[key] || (m.reacciones[key] = []);
+    const ya = l.find(x => x.de === de);
+    if (ya) ya.ev = evId || ya.ev; else l.push({ de, ev: evId, nombre });
+    if (evId) S.evReac[evId] = { chatId, msgId, key };
+    actualizar(chatId);
+  }
+  function borrarMensaje(chatId, id) {
+    const r = S.evReac[id];
+    if (r) {
+      const m = buscarMsj(r.chatId, r.msgId);
+      if (m && m.reacciones && m.reacciones[r.key]) m.reacciones[r.key] = m.reacciones[r.key].filter(x => x.ev !== id);
+      delete S.evReac[id];
+      return actualizar(r.chatId);
+    }
+    const m = buscarMsj(chatId, id);
+    if (!m) return esperarMsj(chatId, id, () => borrarMensaje(chatId, id));
+    Object.assign(m, { borrado: true, texto: "", media: null, reacciones: null });
+    actualizar(chatId);
+    repintar();
+  }
+  function editarMensaje(chatId, id, texto) {
+    const m = buscarMsj(chatId, id);
+    if (!m) return esperarMsj(chatId, id, () => editarMensaje(chatId, id, texto));
+    if (m.borrado) return;
+    m.texto = texto; m.editado = true;
+    actualizar(chatId);
+    repintar();
+  }
   function confirmarEnvio(chatId, txn, eventId) {
     const ch = S.chats[chatId], m = ch && ch.mensajes.find(x => x.id === txn);
     if (m) { m.id = eventId; m.pendiente = false; actualizar(chatId); }
@@ -1637,6 +1935,7 @@ const App = (() => {
   /* ================= ARRANQUE ================= */
   /* "atrás": Esc en el PC y el botón atrás del celular. Devuelve true si cerró algo. */
   function atras() {
+    if ($(".visor-foto")) { $$(".visor-foto").forEach(x => x.remove()); return true; }
     if ($(".menu")) { cerrarMenus(); return true; }
     if (visor) { cerrarVisor(); return true; }
     if ($(".emo-panel")) { cerrarPanelEmo(); return true; }
@@ -1691,5 +1990,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, toast, sesionExpirada, _S: S };
+  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, toast, sesionExpirada,
+    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, _S: S };
 })();

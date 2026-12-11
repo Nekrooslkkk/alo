@@ -133,6 +133,21 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 		responder(w, 200, map[string]any{"version": VERSION, "nombre": s.cfg.Nombre, "personas": personas, "salas": len(s.salas),
 			"pide_invitacion": s.cfg.Invitacion != "", "puentes": s.gestor != nil, "app": s.versionWeb()})
 	})
+	/* el dueño del servidor ve el código de invitación y las direcciones (para invitar amigos desde la app) */
+	m.HandleFunc("GET /_alo/invitacion", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		s.mu.Lock()
+		dueno, codigo, afuera, puerto := s.cfg.Dueno, s.cfg.Invitacion, s.cfg.DireccionAfuera, s.cfg.Puerto
+		s.mu.Unlock()
+		if ses.Usuario != dueno || ses.Puente != "" {
+			fallo(w, 403, "M_FORBIDDEN", "Solo el dueño del servidor ve el código de invitación")
+			return
+		}
+		dirs := []string{}
+		for _, d := range direcciones() {
+			dirs = append(dirs, "http://"+d[0]+":"+strconv.Itoa(puerto))
+		}
+		responder(w, 200, map[string]any{"codigo": codigo, "direccion_afuera": afuera, "direcciones": dirs})
+	}))
 	m.HandleFunc("POST /_alo/admin/clave", s.admin(s.adminClave))
 	m.HandleFunc("POST /_alo/admin/invitacion", s.admin(s.adminInvitacion))
 	if s.gestor != nil {

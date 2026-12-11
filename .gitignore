@@ -13,3 +13,4 @@ node_modules/
 /instalador/recursos/*.bmp
 /instalador/recursos/alo.ico
 /instalador/recursos/MicrosoftEdgeWebview2Setup.exe
+/test/puente-prueba/bin/

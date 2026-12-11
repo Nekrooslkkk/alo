@@ -7,8 +7,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"strings"
 	"sync"
 	"time"
@@ -144,6 +148,29 @@ func (c *Cliente) Connect(ctx context.Context) {
 					Sender: bridgev2.EventSender{Sender: "ana"}, Timestamp: time.Now()},
 				TargetMessage: "m3",
 			})
+			/* una foto de Ana (un cuadrito de colores hecho acá mismo) */
+			c.login.Bridge.QueueRemoteEvent(c.login, &simplevent.Message[string]{
+				EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventMessage, PortalKey: c.sala("ana"),
+					Sender: bridgev2.EventSender{Sender: "ana"}, Timestamp: time.Now()},
+				ID: "m5", Data: "foto",
+				ConvertMessageFunc: func(ctx context.Context, p *bridgev2.Portal, in bridgev2.MatrixAPI, d string) (*bridgev2.ConvertedMessage, error) {
+					img := image.NewRGBA(image.Rect(0, 0, 64, 48))
+					for y := 0; y < 48; y++ {
+						for x := 0; x < 64; x++ {
+							img.Set(x, y, color.RGBA{uint8(x * 4), uint8(y * 5), 160, 255})
+						}
+					}
+					var buf bytes.Buffer
+					_ = png.Encode(&buf, img)
+					url, _, err := in.UploadMedia(ctx, p.MXID, buf.Bytes(), "foto-de-ana.png", "image/png")
+					if err != nil {
+						return nil, err
+					}
+					return &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
+						Content: &event.MessageEventContent{MsgType: event.MsgImage, Body: "Mira esta foto", FileName: "foto-de-ana.png", URL: url,
+							Info: &event.FileInfo{MimeType: "image/png", Width: 64, Height: 48, Size: buf.Len()}}}}}, nil
+				},
+			})
 			/* lo que "escribiste desde el celu" aparece como tuyo (doble títere) */
 			c.login.Bridge.QueueRemoteEvent(c.login, &simplevent.Message[string]{
 				EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventMessage, PortalKey: c.sala("ana"),
@@ -160,7 +187,10 @@ func (c *Cliente) IsLoggedIn() bool                                        { ret
 func (c *Cliente) LogoutRemote(ctx context.Context)                        {}
 func (c *Cliente) IsThisUser(ctx context.Context, u networkid.UserID) bool { return u == c.yo() }
 func (c *Cliente) GetCapabilities(ctx context.Context, p *bridgev2.Portal) *event.RoomFeatures {
-	return &event.RoomFeatures{}
+	fotos := &event.FileFeatures{MimeTypes: map[string]event.CapabilitySupportLevel{"image/*": event.CapLevelFullySupported}, Caption: event.CapLevelFullySupported}
+	return &event.RoomFeatures{ID: "cl.alo.prueba", Reply: event.CapLevelFullySupported, Edit: event.CapLevelFullySupported,
+		Delete: event.CapLevelFullySupported, Reaction: event.CapLevelFullySupported,
+		File: event.FileFeatureMap{event.MsgImage: fotos}}
 }
 
 func nombre(n string) *string { return &n }
@@ -186,6 +216,28 @@ func (c *Cliente) GetUserInfo(ctx context.Context, g *bridgev2.Ghost) (*bridgev2
 		n = string(g.ID)
 	}
 	return &bridgev2.UserInfo{Name: &n}, nil
+}
+
+/* tus reacciones desde Aló! llegan al puente (y Ana avisa que las vio) */
+func (c *Cliente) PreHandleMatrixReaction(ctx context.Context, msg *bridgev2.MatrixReaction) (bridgev2.MatrixReactionPreResponse, error) {
+	return bridgev2.MatrixReactionPreResponse{SenderID: c.yo(), EmojiID: networkid.EmojiID(msg.Content.RelatesTo.Key), Emoji: msg.Content.RelatesTo.Key}, nil
+}
+
+func (c *Cliente) HandleMatrixReaction(ctx context.Context, msg *bridgev2.MatrixReaction) (*database.Reaction, error) {
+	sala := string(msg.Portal.ID)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		de := sala
+		if sala == "grupo" {
+			de = "ana"
+		}
+		c.mensaje(sala, de, fmt.Sprintf("r%d", time.Now().UnixNano()), "vi tu reacción "+msg.Content.RelatesTo.Key, time.Now())
+	}()
+	return &database.Reaction{}, nil
+}
+
+func (c *Cliente) HandleMatrixReactionRemove(ctx context.Context, msg *bridgev2.MatrixReactionRemove) error {
+	return nil
 }
 
 /* lo que mandas desde Aló!: llega acá y Ana contesta "eco: …" */
