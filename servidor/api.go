@@ -655,12 +655,37 @@ func (s *Servidor) ponerEstado(w http.ResponseWriter, r *http.Request, ses *Sesi
 	if sala == nil {
 		return
 	}
-	if sala.Miembro[ses.Usuario] != "join" {
+	tipo, clave := r.PathValue("tipo"), r.PathValue("clave")
+	if !s.puedeEstado(sala, ses, tipo, clave, contenido) {
 		fallo(w, 403, "M_FORBIDDEN", "No estás en esa sala")
 		return
 	}
-	e := s.eventoTS(sala.ID, ses.Usuario, r.PathValue("tipo"), ptr(r.PathValue("clave")), contenido, "", "", s.tsPedido(r, ses))
+	e := s.eventoTS(sala.ID, ses.Usuario, tipo, ptr(clave), contenido, "", "", s.tsPedido(r, ses))
 	responder(w, 200, map[string]string{"event_id": e.ID})
+}
+
+/* quién puede poner un estado: los que están en la sala; y cada uno su propia membresía
+   (entrar con su nombre si lo invitaron, o salir), que es como entran los puentes */
+func (s *Servidor) puedeEstado(sala *Sala, ses *Sesion, tipo, clave string, contenido json.RawMessage) bool {
+	actual := sala.Miembro[ses.Usuario]
+	if tipo != "m.room.member" || clave != ses.Usuario {
+		return actual == "join"
+	}
+	var c struct {
+		Membership string `json:"membership"`
+	}
+	_ = json.Unmarshal(contenido, &c)
+	switch c.Membership {
+	case "join":
+		if actual == "join" || actual == "invite" {
+			return true
+		}
+		reglas := sala.contenidoEstado("m.room.join_rules", "")
+		return reglas != nil && reglas["join_rule"] == "public"
+	case "leave":
+		return actual == "join" || actual == "invite"
+	}
+	return false
 }
 
 func (s *Servidor) verEstado(w http.ResponseWriter, r *http.Request, ses *Sesion) {

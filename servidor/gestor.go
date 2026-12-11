@@ -95,7 +95,14 @@ type Gestor struct {
 	doble   *Appservice
 }
 
+/* el puente de prueba (test/puente-prueba): solo existe si se pide con ALO_PUENTE_PRUEBA=1 */
+var defPrueba = &DefPuente{ID: "prueba", Red: "prueba", Nombre: "Red de prueba", Programa: "puente-prueba", Puerto: 29399,
+	Prefijo: "prueba_", Bot: "pruebabot", Comando: "!prueba", Red_: map[string]any{}}
+
 func nuevoGestor(s *Servidor, carpeta, bins string) *Gestor {
+	if os.Getenv("ALO_PUENTE_PRUEBA") == "1" && defPuente("prueba") == nil {
+		defPuentes = append(defPuentes, defPrueba)
+	}
 	g := &Gestor{s: s, carpeta: carpeta, bins: bins, vivos: map[string]*PuenteVivo{}}
 	_ = os.MkdirAll(filepath.Join(carpeta, "bin"), 0o755)
 	/* el doble títere: un registro sin dirección con el que los puentes actúan como las personas de verdad */
@@ -431,7 +438,7 @@ func (g *Gestor) correr(p *PuenteVivo, prog string) error {
 				return
 			case <-time.After(time.Second):
 			}
-			if _, cod, err := g.pedir(p, "GET", "v3/capabilities", "", nil); err == nil && cod < 500 {
+			if listoPuente(p.def.Puerto) {
 				g.mu.Lock()
 				p.caidas = 0
 				g.mu.Unlock()
@@ -694,6 +701,16 @@ func colaDeArchivo(ruta string, n int) string {
 		t = t[i+1:]
 	}
 	return "Lo último que dijo: " + t
+}
+
+/* el puente avisa que está listo en /_matrix/mau/ready */
+func listoPuente(puerto int) bool {
+	resp, err := (&http.Client{Timeout: 2 * time.Second}).Get("http://127.0.0.1:" + strconv.Itoa(puerto) + "/_matrix/mau/ready")
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == 200
 }
 
 /* ¿hay algo escuchando en ese puerto? (para avisar si otro programa ocupa el del puente) */
