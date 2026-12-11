@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -40,6 +41,14 @@ type Config struct {
 	Puerto     int    `json:"puerto"`
 	Invitacion string `json:"invitacion"`
 	Admin      string `json:"admin,omitempty"` // clave para administrar el servidor encendido desde este mismo PC
+	Dueno      string `json:"dueno,omitempty"` // la primera cuenta creada: puede configurar los puentes
+	Telegram   struct {
+		APIID   int    `json:"api_id,omitempty"`
+		APIHash string `json:"api_hash,omitempty"`
+	} `json:"telegram"`
+	Puentes         map[string]bool `json:"puentes,omitempty"`          // los puentes encendidos (whatsapp, instagram…)
+	SinActualizar   bool            `json:"sin_actualizar,omitempty"`   // true: no buscar versiones nuevas
+	DireccionAfuera string          `json:"direccion_afuera,omitempty"` // la dirección para entrar desde internet (Tailscale Funnel)
 }
 
 func carpetaDatos() string {
@@ -90,6 +99,9 @@ func main() {
 	cambiar := flag.String("cambiar-clave", "", "usuario:claveNueva — le pone una contraseña nueva a una cuenta")
 	verCodigo := flag.Bool("ver-codigo", false, "muestra el código de invitación y sale")
 	lista := flag.Bool("usuarios", false, "muestra las cuentas y sale")
+	dirPuentes := flag.String("puentes", os.Getenv("ALO_PUENTES"), "carpeta con los programas de los puentes (si no, se bajan solos)")
+	sinActualizar := flag.Bool("sin-actualizar", false, "no buscar versiones nuevas")
+	esperarPuerto := flag.Bool("esperar-puerto", false, "si el puerto está ocupado, esperar hasta 60 s a que se libere")
 	flag.BoolVar(&sinPausa, "sin-pausa", false, "no esperar Enter al terminar (para los atajos del menú Inicio)")
 	flag.Parse()
 
@@ -181,20 +193,83 @@ func main() {
 		return
 	}
 
-	ln, err := net.Listen("tcp", ":"+strconv.Itoa(cfg.Puerto))
+	/* si se bajó un servidor más nuevo, parte ese (y este espera a que termine) */
+	if !*sinActualizar && lanzarMasNuevo(*datos) {
+		return
+	}
+	ln, err := escuchar(cfg.Puerto, *esperarPuerto)
 	if err != nil {
 		fmt.Printf("No se pudo usar el puerto %d: ¿ya hay un servidor de Aló! abierto?\n(%v)\n", cfg.Puerto, err)
 		esperarEnter()
-		os.Exit(1)
+		os.Exit(3)
 	}
 	go s.barrer()
-	cartel(cfg, *datos)
 	s.carpetaCfg = *datos
-	srv := &http.Server{Handler: s.rutas(manejadorWeb()), ReadHeaderTimeout: 15 * time.Second}
-	if err := srv.Serve(ln); err != nil {
-		log.Println("el servidor se detuvo:", err)
-		esperarEnter()
+	s.cfg.SinActualizar = s.cfg.SinActualizar || *sinActualizar
+	if s.cfg.Dueno == "" {
+		s.cfg.Dueno = s.primeraPersona()
 	}
+	s.prepararWeb()
+	s.gestor = nuevoGestor(s, filepath.Join(*datos, "puentes"), *dirPuentes)
+	cartel(s.cfg, *datos)
+	srv := &http.Server{Handler: s.rutas(s.manejadorWeb()), ReadHeaderTimeout: 15 * time.Second}
+	reiniciar := func(ruta string) {
+		/* el nuevo parte esperando el puerto; recién entonces este se apaga y le cede todo */
+		cmd := exec.Command(ruta, append(os.Args[1:], "-esperar-puerto")...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		cmd.Env = append(os.Environ(), "ALO_SERVIDOR_LANZADO=1")
+		if err := cmd.Start(); err != nil {
+			log.Printf("no se pudo partir el servidor nuevo (%v): se sigue con este", err)
+			return
+		}
+		s.gestor.apagarTodo()
+		_ = srv.Close()
+		err := cmd.Wait()
+		if e, ok := err.(*exec.ExitError); ok {
+			os.Exit(e.ExitCode())
+		}
+		os.Exit(0)
+	}
+	go s.gestor.arrancar()
+	go s.actualizarSolo(reiniciar)
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Println("el servidor se detuvo:", err)
+		s.gestor.apagarTodo()
+		esperarEnter()
+		return
+	}
+	select {} // se está reiniciando con la versión nueva
+}
+
+/* escucha en el puerto; con esperar, reintenta hasta 60 s (cuando el servidor viejo todavía lo está soltando) */
+func escuchar(puerto int, esperar bool) (net.Listener, error) {
+	fin := time.Now().Add(60 * time.Second)
+	for {
+		ln, err := net.Listen("tcp", ":"+strconv.Itoa(puerto))
+		if err == nil || !esperar || time.Now().After(fin) {
+			return ln, err
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+/* la cuenta de persona más antigua (para los servidores que ya tenían gente antes de que existiera "dueño") */
+func (s *Servidor) primeraPersona() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	mejor, cuando := "", int64(0)
+	for id, u := range s.usuarios {
+		if s.esFantasma(id) || u.Clave == "" {
+			continue
+		}
+		if mejor == "" || u.Creado < cuando {
+			mejor, cuando = id, u.Creado
+		}
+	}
+	if mejor != "" {
+		guardarConfig(s.carpetaCfg, func() Config { c := s.cfg; c.Dueno = mejor; return c }())
+	}
+	return mejor
 }
 
 /* el cartel de bienvenida, con las direcciones para el celu */

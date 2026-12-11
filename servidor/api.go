@@ -4,6 +4,7 @@ package main
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -94,17 +95,49 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	m.HandleFunc("GET /_matrix/client/v1/media/config", func(w http.ResponseWriter, r *http.Request) {
 		responder(w, 200, map[string]int64{"m.upload.size": maxMedio})
 	})
+	m.HandleFunc("GET /_matrix/media/v3/config", func(w http.ResponseWriter, r *http.Request) {
+		responder(w, 200, map[string]int64{"m.upload.size": maxMedio})
+	})
+	/* lo que piden los puentes (puentes.go) */
+	m.HandleFunc("POST /_matrix/client/v1/appservice/{id}/ping", s.auth(s.pingPuente))
+	m.HandleFunc("PUT "+cv3+"/rooms/{sala}/redact/{evento}/{txn}", s.auth(s.borrar))
+	m.HandleFunc("POST "+cv3+"/rooms/{sala}/redact/{evento}", s.auth(s.borrar))
+	m.HandleFunc("GET "+cv3+"/rooms/{sala}/event/{evento}", s.auth(s.verEvento))
+	m.HandleFunc("GET "+cv3+"/rooms/{sala}/state/{tipo}/{clave...}", s.auth(s.verUnEstado))
+	m.HandleFunc("GET "+cv3+"/rooms/{sala}/members", s.auth(s.verMiembros))
+	m.HandleFunc("POST "+cv3+"/rooms/{sala}/kick", s.auth(s.echar("leave")))
+	m.HandleFunc("POST "+cv3+"/rooms/{sala}/ban", s.auth(s.echar("ban")))
+	m.HandleFunc("POST "+cv3+"/rooms/{sala}/unban", s.auth(s.echar("leave")))
+	m.HandleFunc("GET "+cv3+"/user/{usuario}/rooms/{sala}/account_data/{tipo}", s.auth(s.datoDeSala))
+	m.HandleFunc("PUT "+cv3+"/user/{usuario}/rooms/{sala}/account_data/{tipo}", s.auth(s.datoDeSala))
+	m.HandleFunc("GET "+cv3+"/user/{usuario}/rooms/{sala}/tags", s.auth(s.etiquetas))
+	m.HandleFunc("PUT "+cv3+"/user/{usuario}/rooms/{sala}/tags/{tag}", s.auth(s.etiquetas))
+	m.HandleFunc("DELETE "+cv3+"/user/{usuario}/rooms/{sala}/tags/{tag}", s.auth(s.etiquetas))
+	m.HandleFunc("PUT "+cv3+"/pushrules/global/{tipo}/{regla}", s.auth(s.etiquetas))
+	m.HandleFunc("DELETE "+cv3+"/pushrules/global/{tipo}/{regla}", s.auth(s.etiquetas))
+	m.HandleFunc("GET "+cv3+"/pushrules/global/{tipo}/{regla}", func(w http.ResponseWriter, r *http.Request) {
+		fallo(w, 404, "M_NOT_FOUND", "No hay esa regla")
+	})
 	m.HandleFunc("/_matrix/", func(w http.ResponseWriter, r *http.Request) {
 		fallo(w, 404, "M_UNRECOGNIZED", "Esta parte de Matrix todavía no está en el servidor de Aló!")
 	})
 	m.HandleFunc("GET /_alo/estado", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		responder(w, 200, map[string]any{"version": VERSION, "nombre": s.cfg.Nombre, "personas": len(s.usuarios), "salas": len(s.salas),
-			"pide_invitacion": s.cfg.Invitacion != ""})
+		personas := 0
+		for id := range s.usuarios {
+			if !s.esFantasma(id) {
+				personas++
+			}
+		}
+		responder(w, 200, map[string]any{"version": VERSION, "nombre": s.cfg.Nombre, "personas": personas, "salas": len(s.salas),
+			"pide_invitacion": s.cfg.Invitacion != "", "puentes": s.gestor != nil, "app": s.versionWeb()})
 	})
 	m.HandleFunc("POST /_alo/admin/clave", s.admin(s.adminClave))
 	m.HandleFunc("POST /_alo/admin/invitacion", s.admin(s.adminInvitacion))
+	if s.gestor != nil {
+		s.gestor.rutas(m)
+	}
 	m.Handle("/", web)
 	return conCors(m)
 }
@@ -199,6 +232,16 @@ func (s *Servidor) auth(h manejador) http.HandlerFunc {
 		}
 		s.mu.Lock()
 		ses := s.sesiones[tok]
+		if ses == nil {
+			if a := s.porToken[tok]; a != nil {
+				var cod, msj string
+				if ses, cod, msj = s.sesionPuente(a, r); ses == nil {
+					s.mu.Unlock()
+					fallo(w, 403, cod, msj)
+					return
+				}
+			}
+		}
 		s.mu.Unlock()
 		if ses == nil {
 			responder(w, 401, map[string]any{"errcode": "M_UNKNOWN_TOKEN", "error": "La sesión no existe o se cerró", "soft_logout": false})
@@ -212,11 +255,22 @@ func (s *Servidor) auth(h manejador) http.HandlerFunc {
 
 var reLocal = regexp.MustCompile(`^[a-z0-9._=\-]{2,32}$`)
 
+/* "alo 7f3k 92qx", "ALO7F3K92QX" y "ALO-7F3K-92QX" valen igual: se comparan solo letras y números */
+func normalizarCodigo(t string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(t) {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func (s *Servidor) invitacionValida(t string) bool {
 	if s.cfg.Invitacion == "" {
 		return true
 	}
-	return subtle.ConstantTimeCompare([]byte(strings.ToUpper(strings.TrimSpace(t))), []byte(s.cfg.Invitacion)) == 1
+	return subtle.ConstantTimeCompare([]byte(normalizarCodigo(t)), []byte(normalizarCodigo(s.cfg.Invitacion))) == 1
 }
 
 func (s *Servidor) disponible(w http.ResponseWriter, r *http.Request) {
@@ -237,6 +291,7 @@ func (s *Servidor) disponible(w http.ResponseWriter, r *http.Request) {
 
 func (s *Servidor) registrar(w http.ResponseWriter, r *http.Request) {
 	var c struct {
+		Tipo     string `json:"type"`
 		Usuario  string `json:"username"`
 		Clave    string `json:"password"`
 		Nombre   string `json:"initial_device_display_name"`
@@ -253,6 +308,10 @@ func (s *Servidor) registrar(w http.ResponseWriter, r *http.Request) {
 	}
 	if leerJSON(r, &c) != nil {
 		fallo(w, 400, "M_NOT_JSON", "El cuerpo no es JSON")
+		return
+	}
+	if c.Tipo == "m.login.application_service" {
+		s.registrarFantasma(w, r, c.Usuario)
 		return
 	}
 	etapa := "m.login.dummy"
@@ -291,6 +350,12 @@ func (s *Servidor) registrar(w http.ResponseWriter, r *http.Request) {
 	s.guardar(&Registro{K: "usuario", U: &Usuario{ID: id, Local: local, Clave: string(hash), Nombre: local, Creado: ahoraMs()}})
 	s.guardar(&Registro{K: "presencia", Usr: id, Pres: &Presencia{Elegida: "online", Alo: "en_linea"}})
 	log.Printf("cuenta nueva: %s", id)
+	if s.cfg.Dueno == "" {
+		s.cfg.Dueno = id
+		if s.carpetaCfg != "" {
+			guardarConfig(s.carpetaCfg, s.cfg)
+		}
+	}
 	if c.SinLogin {
 		responder(w, 200, map[string]any{"user_id": id, "home_server": s.cfg.Nombre})
 		return
@@ -406,6 +471,9 @@ func (s *Servidor) crearSala(w http.ResponseWriter, r *http.Request, ses *Sesion
 			Clave     string          `json:"state_key"`
 			Contenido json.RawMessage `json:"content"`
 		} `json:"initial_state"`
+		Creacion map[string]any `json:"creation_content"`
+		PL       map[string]any `json:"power_level_content_override"`
+		Version  string         `json:"room_version"`
 	}
 	if leerJSON(r, &c) != nil {
 		fallo(w, 400, "M_NOT_JSON", "El cuerpo no es JSON")
@@ -415,22 +483,44 @@ func (s *Servidor) crearSala(w http.ResponseWriter, r *http.Request, ses *Sesion
 	defer s.mu.Unlock()
 	for _, v := range c.Invitar {
 		if s.usuarioPorNombre(v) == nil {
+			if a := s.appservices[ses.Puente]; a != nil && a.esSuyo(s, v) {
+				s.crearFantasma(v)
+				continue
+			}
 			fallo(w, 404, "M_NOT_FOUND", "No existe la cuenta "+v+" en este servidor")
 			return
 		}
 	}
 	u := s.usuarios[ses.Usuario]
 	id := "!" + aleatorio(18) + ":" + s.cfg.Nombre
-	s.evento(id, u.ID, "m.room.create", ptr(""), map[string]any{"creator": u.ID, "room_version": "10"}, "", "")
-	s.evento(id, u.ID, "m.room.member", ptr(u.ID), map[string]any{"membership": "join", "displayname": u.Nombre}, "", "")
-	usuariosPL := map[string]int{u.ID: 100}
+	creacion := map[string]any{}
+	for k, v := range c.Creacion {
+		creacion[k] = v
+	}
+	creacion["creator"], creacion["room_version"] = u.ID, "10"
+	ts := s.tsPedido(r, ses)
+	s.eventoTS(id, u.ID, "m.room.create", ptr(""), creacion, "", "", ts)
+	s.eventoTS(id, u.ID, "m.room.member", ptr(u.ID), map[string]any{"membership": "join", "displayname": u.Nombre}, "", "", ts)
+	usuariosPL := map[string]any{u.ID: 100}
 	if c.Preset == "trusted_private_chat" {
 		for _, v := range c.Invitar {
 			usuariosPL[s.usuarioPorNombre(v).ID] = 100
 		}
 	}
-	s.evento(id, u.ID, "m.room.power_levels", ptr(""), map[string]any{"users": usuariosPL, "users_default": 0, "events_default": 0,
-		"state_default": 50, "ban": 50, "kick": 50, "redact": 50, "invite": 0}, "", "")
+	pl := map[string]any{"users": usuariosPL, "users_default": 0, "events_default": 0,
+		"state_default": 50, "ban": 50, "kick": 50, "redact": 50, "invite": 0}
+	for k, v := range c.PL {
+		if k == "users" {
+			if m, ok := v.(map[string]any); ok {
+				for x, n := range m {
+					usuariosPL[x] = n
+				}
+			}
+			continue
+		}
+		pl[k] = v
+	}
+	s.eventoTS(id, u.ID, "m.room.power_levels", ptr(""), pl, "", "", ts)
 	regla := "invite"
 	if c.Preset == "public_chat" {
 		regla = "public"
@@ -448,7 +538,7 @@ func (s *Servidor) crearSala(w http.ResponseWriter, r *http.Request, ses *Sesion
 	}
 	for _, v := range c.Invitar {
 		x := s.usuarioPorNombre(v)
-		s.evento(id, u.ID, "m.room.member", ptr(x.ID), map[string]any{"membership": "invite", "is_direct": c.Directo, "displayname": x.Nombre}, "", "")
+		s.eventoTS(id, u.ID, "m.room.member", ptr(x.ID), map[string]any{"membership": "invite", "is_direct": c.Directo, "displayname": x.Nombre}, "", "", ts)
 	}
 	responder(w, 200, map[string]string{"room_id": id})
 }
@@ -499,6 +589,9 @@ func (s *Servidor) invitar(w http.ResponseWriter, r *http.Request, ses *Sesion) 
 		return
 	}
 	x := s.usuarioPorNombre(c.Usuario)
+	if a := s.appservices[ses.Puente]; x == nil && a != nil && a.esSuyo(s, c.Usuario) {
+		x = s.crearFantasma(c.Usuario)
+	}
 	if x == nil {
 		fallo(w, 404, "M_NOT_FOUND", "No existe esa cuenta en este servidor")
 		return
@@ -543,7 +636,7 @@ func (s *Servidor) enviar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		responder(w, 200, map[string]string{"event_id": id}) // el mismo envío repetido: no se duplica
 		return
 	}
-	e := s.evento(sala.ID, ses.Usuario, r.PathValue("tipo"), nil, contenido, txn, ses.Dispositivo)
+	e := s.eventoTS(sala.ID, ses.Usuario, r.PathValue("tipo"), nil, contenido, txn, ses.Dispositivo, s.tsPedido(r, ses))
 	/* escribir en un chat es haberlo leído */
 	s.guardar(&Registro{K: "recibo", Sala: sala.ID, Usr: ses.Usuario, R: &Recibo{Ev: e.ID, TS: e.TS, EvPos: e.Pos}})
 	s.pararTeclas(sala.ID, ses.Usuario)
@@ -566,7 +659,7 @@ func (s *Servidor) ponerEstado(w http.ResponseWriter, r *http.Request, ses *Sesi
 		fallo(w, 403, "M_FORBIDDEN", "No estás en esa sala")
 		return
 	}
-	e := s.evento(sala.ID, ses.Usuario, r.PathValue("tipo"), ptr(r.PathValue("clave")), contenido, "", "")
+	e := s.eventoTS(sala.ID, ses.Usuario, r.PathValue("tipo"), ptr(r.PathValue("clave")), contenido, "", "", s.tsPedido(r, ses))
 	responder(w, 200, map[string]string{"event_id": e.ID})
 }
 
@@ -726,18 +819,20 @@ func (s *Servidor) barrer() {
 }
 
 func (s *Servidor) recibo(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+	var extra map[string]any
+	_ = leerJSON(r, &extra)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sala := s.salaDe(w, r)
 	if sala == nil {
 		return
 	}
-	s.marcarLeido(sala, ses.Usuario, r.PathValue("evento"))
+	s.marcarLeido(sala, ses.Usuario, r.PathValue("evento"), extraPuente(extra))
 	responder(w, 200, map[string]any{})
 }
 
 func (s *Servidor) marcas(w http.ResponseWriter, r *http.Request, ses *Sesion) {
-	var c map[string]string
+	var c map[string]any
 	_ = leerJSON(r, &c)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -745,13 +840,29 @@ func (s *Servidor) marcas(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	if sala == nil {
 		return
 	}
-	if ev := c["m.read"]; ev != "" {
-		s.marcarLeido(sala, ses.Usuario, ev)
+	if ev, _ := c["m.read"].(string); ev != "" {
+		extra, _ := c["com.beeper.read.extra"].(map[string]any)
+		s.marcarLeido(sala, ses.Usuario, ev, extraPuente(extra))
 	}
 	responder(w, 200, map[string]any{})
 }
 
-func (s *Servidor) marcarLeido(sala *Sala, u, ev string) {
+/* de lo que adjunta un puente a una lectura, se guarda solo su marca de origen (y la hora si la trae) */
+func extraPuente(m map[string]any) json.RawMessage {
+	out := map[string]any{}
+	for k, v := range m {
+		if k == "fi.mau.double_puppet_source" || k == "ts" {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(out)
+	return b
+}
+
+func (s *Servidor) marcarLeido(sala *Sala, u, ev string, extra json.RawMessage) {
 	var evento *Evento
 	for i := len(sala.Eventos) - 1; i >= 0; i-- {
 		if sala.Eventos[i].ID == ev {
@@ -765,7 +876,14 @@ func (s *Servidor) marcarLeido(sala *Sala, u, ev string) {
 	if r := s.recibos[sala.ID][u]; r != nil && r.EvPos >= evento.Pos {
 		return
 	}
-	s.guardar(&Registro{K: "recibo", Sala: sala.ID, Usr: u, R: &Recibo{Ev: evento.ID, TS: ahoraMs(), EvPos: evento.Pos}})
+	ts := ahoraMs()
+	var conHora struct {
+		TS int64 `json:"ts"`
+	}
+	if json.Unmarshal(extra, &conHora) == nil && conHora.TS > 0 {
+		ts = conHora.TS
+	}
+	s.guardar(&Registro{K: "recibo", Sala: sala.ID, Usr: u, R: &Recibo{Ev: evento.ID, TS: ts, EvPos: evento.Pos, Extra: extra}})
 }
 
 /* ---------------- datos de la cuenta, perfil, presencia, búsqueda ---------------- */
@@ -907,7 +1025,7 @@ func (s *Servidor) buscar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	defer s.mu.Unlock()
 	res := []any{}
 	for _, u := range s.usuarios {
-		if u.ID == ses.Usuario || (t != "" && !strings.Contains(sinTildes(u.Local), t) && !strings.Contains(sinTildes(u.Nombre), t)) {
+		if u.ID == ses.Usuario || s.esFantasma(u.ID) || (t != "" && !strings.Contains(sinTildes(u.Local), t) && !strings.Contains(sinTildes(u.Nombre), t)) {
 			continue
 		}
 		x := map[string]any{"user_id": u.ID, "display_name": u.Nombre}
@@ -925,25 +1043,35 @@ func (s *Servidor) buscar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 
 /* ---------------- fotos y archivos ---------------- */
 
-const maxMedio = 20 << 20
+const maxMedio = 100 << 20
 
 var reMedio = regexp.MustCompile(`^[A-Za-z0-9]{8,64}$`)
 
 func (s *Servidor) subir(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxMedio)
-	datos, err := io.ReadAll(r.Body)
-	if err != nil {
-		fallo(w, 413, "M_TOO_LARGE", "El archivo pesa más de 20 MB")
-		return
-	}
 	id := aleatorio(24)
 	tipo := r.Header.Get("Content-Type")
 	if tipo == "" {
 		tipo = "application/octet-stream"
 	}
 	base := filepath.Join(s.carpeta, "medios", id)
-	if os.WriteFile(base, datos, 0o600) != nil {
+	f, err := os.OpenFile(base, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
 		fallo(w, 500, "M_UNKNOWN", "No se pudo guardar el archivo")
+		return
+	}
+	_, err = io.Copy(f, r.Body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(base)
+		var grande *http.MaxBytesError
+		if errors.As(err, &grande) {
+			fallo(w, 413, "M_TOO_LARGE", "El archivo pesa más de 100 MB")
+		} else {
+			fallo(w, 500, "M_UNKNOWN", "No se pudo guardar el archivo")
+		}
 		return
 	}
 	meta, _ := json.Marshal(map[string]any{"tipo": tipo, "nombre": r.URL.Query().Get("filename"), "de": ses.Usuario})

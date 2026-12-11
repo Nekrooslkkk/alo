@@ -124,6 +124,28 @@ func encenderServidor() bool {
 	return cmd.Start() == nil
 }
 
+/* el código de invitación del servidor de ESTE PC (lo guarda en %APPDATA%\Alo\servidor\config.json) */
+func invitacionLocal() string {
+	if rutaServidor() == "" {
+		return ""
+	}
+	d, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(d, "Alo", "servidor", "config.json"))
+	if err != nil {
+		return ""
+	}
+	var c struct {
+		Invitacion string `json:"invitacion"`
+	}
+	if json.Unmarshal(b, &c) != nil {
+		return ""
+	}
+	return c.Invitacion
+}
+
 func configJS() string {
 	cfg := map[string]any{"nativo": "windows", "version": VERSION}
 	if rutaServidor() != "" {
@@ -172,6 +194,23 @@ func main() {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		fmt.Fprint(w, configJS())
+	})
+	/* el login de esta ventana pone solo el código de invitación cuando creas tu cuenta en este mismo PC.
+	   Va como JSON sin CORS (otras páginas no lo pueden leer) y solo si el pedido es para 127.0.0.1 o localhost. */
+	mux.HandleFunc("/_alo/invitacion-local", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		host := r.Host
+		if h, _, err := net.SplitHostPort(r.Host); err == nil {
+			host = h
+		}
+		if (host != "127.0.0.1" && host != "localhost") || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, "{}")
+			return
+		}
+		b, _ := json.Marshal(map[string]string{"codigo": invitacionLocal()})
+		w.Write(b)
 	})
 	mux.HandleFunc("/_alo/traer", func(w http.ResponseWriter, r *http.Request) {
 		traerAlFrente()

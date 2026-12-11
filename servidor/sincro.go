@@ -291,6 +291,17 @@ func (s *Servidor) paraCliente(e *Evento, ses *Sesion) map[string]any {
 	if e.Txn != "" && ses != nil && e.TxnDisp == ses.Dispositivo {
 		sin["transaction_id"] = e.Txn
 	}
+	if e.Tipo == "m.room.redaction" {
+		var c struct {
+			Redacts string `json:"redacts"`
+		}
+		if json.Unmarshal(e.Contenido, &c) == nil && c.Redacts != "" {
+			m["redacts"] = c.Redacts
+		}
+	}
+	if e.Redactado != "" {
+		sin["redacted_because"] = map[string]any{"event_id": e.Redactado, "type": "m.room.redaction"}
+	}
 	m["unsigned"] = sin
 	return m
 }

@@ -33,6 +33,7 @@ type Sesion struct {
 	Dispositivo string `json:"dispositivo"`
 	Nombre      string `json:"nombre,omitempty"`
 	Creado      int64  `json:"creado"`
+	Puente      string `json:"-"` // si la sesión es de un puente (WhatsApp, Instagram…): cuál
 }
 
 type Evento struct {
@@ -46,6 +47,7 @@ type Evento struct {
 	Pos       int64           `json:"pos"`
 	Txn       string          `json:"txn,omitempty"`
 	TxnDisp   string          `json:"txn_disp,omitempty"`
+	Redactado string          `json:"-"` // el borrado que lo vació (se recalcula al leer el registro)
 }
 
 type Sala struct {
@@ -57,10 +59,11 @@ type Sala struct {
 }
 
 type Recibo struct {
-	Ev    string `json:"ev"`
-	TS    int64  `json:"ts"`
-	Pos   int64  `json:"pos"`
-	EvPos int64  `json:"ev_pos"`
+	Ev    string          `json:"ev"`
+	TS    int64           `json:"ts"`
+	Pos   int64           `json:"pos"`
+	EvPos int64           `json:"ev_pos"`
+	Extra json.RawMessage `json:"extra,omitempty"` // lo que los puentes adjuntan (para no rebotarse sus propias lecturas)
 }
 
 type Dato struct {
@@ -116,6 +119,13 @@ type Servidor struct {
 	aviso      chan struct{}
 	archivo    *os.File
 	esc        *bufio.Writer
+
+	eventos     map[string]*Evento                    // todos los eventos por id
+	appservices map[string]*Appservice                // los puentes (puentes.go)
+	porToken    map[string]*Appservice                // puente por su as_token
+	datosSala   map[string]map[string]json.RawMessage // datos por sala (solo en memoria)
+	gestor      *Gestor                               // enciende y apaga los puentes (gestor.go)
+	web         *WebActual                            // la app web que se sirve (actualizar.go)
 }
 
 func nuevoServidor(cfg Config, carpeta string) (*Servidor, error) {
@@ -123,7 +133,9 @@ func nuevoServidor(cfg Config, carpeta string) (*Servidor, error) {
 		usuarios: map[string]*Usuario{}, sesiones: map[string]*Sesion{}, salas: map[string]*Sala{},
 		recibos: map[string]map[string]*Recibo{}, datos: map[string]map[string]*Dato{}, presencia: map[string]*Presencia{},
 		visto: map[string]int64{}, teclas: map[string]map[string]int64{}, posTeclas: map[string]int64{},
-		txns: map[string]string{}, fallas: map[string][]int64{}, aviso: make(chan struct{})}
+		txns: map[string]string{}, fallas: map[string][]int64{}, aviso: make(chan struct{}),
+		eventos: map[string]*Evento{}, appservices: map[string]*Appservice{}, porToken: map[string]*Appservice{},
+		datosSala: map[string]map[string]json.RawMessage{}}
 	if err := os.MkdirAll(filepath.Join(carpeta, "medios"), 0o755); err != nil {
 		return nil, err
 	}
@@ -216,6 +228,18 @@ func (s *Servidor) ponerEvento(e *Evento) {
 		s.salas[e.Sala] = sala
 	}
 	sala.Eventos = append(sala.Eventos, e)
+	s.eventos[e.ID] = e
+	if e.Tipo == "m.room.redaction" && e.Clave == nil {
+		var c struct {
+			Redacts string `json:"redacts"`
+		}
+		_ = json.Unmarshal(e.Contenido, &c)
+		/* un mensaje borrado queda vacío (como en Matrix); los estados de la sala no se tocan */
+		if obj := s.eventos[c.Redacts]; obj != nil && obj.Sala == e.Sala && obj.Clave == nil && obj.Tipo != "m.room.redaction" {
+			obj.Contenido = json.RawMessage("{}")
+			obj.Redactado = e.ID
+		}
+	}
 	if e.Clave != nil {
 		sala.Estado[e.Tipo+"\x1f"+*e.Clave] = e
 		if e.Tipo == "m.room.member" {
@@ -266,8 +290,16 @@ func (s *Servidor) avisar() {
 
 /* crea un evento de sala y lo guarda */
 func (s *Servidor) evento(sala, de, tipo string, clave *string, contenido any, txn, disp string) *Evento {
+	return s.eventoTS(sala, de, tipo, clave, contenido, txn, disp, 0)
+}
+
+/* igual, con la hora que diga un puente (0 = ahora) */
+func (s *Servidor) eventoTS(sala, de, tipo string, clave *string, contenido any, txn, disp string, ts int64) *Evento {
 	b, _ := json.Marshal(contenido)
-	e := &Evento{ID: "$" + aleatorio(32), Tipo: tipo, Sala: sala, De: de, TS: ahoraMs(), Contenido: b, Clave: clave, Txn: txn, TxnDisp: disp}
+	if ts <= 0 {
+		ts = ahoraMs()
+	}
+	e := &Evento{ID: "$" + aleatorio(32), Tipo: tipo, Sala: sala, De: de, TS: ts, Contenido: b, Clave: clave, Txn: txn, TxnDisp: disp}
 	s.guardar(&Registro{K: "evento", E: e})
 	return e
 }
