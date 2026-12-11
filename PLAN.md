@@ -8,7 +8,7 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 
 ---
 
-## 1. Dónde estamos (v0.5.0)
+## 1. Dónde estamos (v0.6.0)
 
 | Pieza | Estado |
 |---|---|
@@ -22,8 +22,13 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 | Emojis que no salen como cuadrito vacío (fuente Noto Color Emoji + autoprueba que cae al emoji del sistema si la fuente no pinta) | ✅ hecho y probado (iPhone y Android emulados) |
 | Chats de muestra para probar sin cuentas | ✅ hecho |
 | **Conector Matrix real** (entrar, sincronizar, recibir, enviar, “escribiendo…”, recibos de lectura, zumbido, ícono por red según el puente) | ✅ **probado contra un servidor Synapse de verdad** (ver `test/prueba_matrix.js`) |
-| Mensajes cifrados de extremo a extremo (E2EE) | ⏳ hoy se muestran como “mensaje cifrado”, sin descifrar |
-| Fotos, audios y archivos dentro del chat | ⏳ hoy llegan como aviso (“📷 Foto”), sin mostrar el archivo |
+| **WhatsApp, Instagram, Messenger y Telegram de verdad** (puentes mautrix corriendo en el Servidor de Aló!, asistente «Conecta tus mensajerías» con QR propio, código, usuario/clave y número) | ✅ 0.6: `servidor/puentes.go` + `gestor.go`, `js/puentes.js`; probado con un puente bridgev2 de prueba (`test/prueba_puentes.js`) y con el QR real de WhatsApp (también con el .exe de Windows en Wine) |
+| Fotos, videos, audios y archivos; reacciones, respuestas, ediciones y borrados | ✅ 0.6, de ida y vuelta |
+| Se actualiza sola (servidor, puentes, app web, .exe y APK) leyendo `descargas/version.json` | ✅ 0.6: `comun/`, `servidor/actualizar.go`, `Actualizador.java`; `test/prueba_actualizar.js` |
+| Amigos desde cualquier lado (Tailscale Funnel detectado solo) | ✅ 0.6: `servidor/afuera.go` + «Abrir Aló! a tus amigos» |
+| Sin lag en PCs modestos (fondo quieto en la app, modo liviano automático) | ✅ 0.6: medido con la CPU 4× más lenta, de 13 a 60 cuadros/s |
+| SMS de Android (Google Messages) | ⏳ su puente pide entrar con la cuenta de Google desde un navegador: falta una ventana de inicio de sesión dentro de la APK |
+| Mensajes cifrados de extremo a extremo (E2EE) | ⏳ hoy se muestran como “mensaje cifrado”, sin descifrar (los puentes van sin cifrado: el servidor es tu PC) |
 | Estados reales de WhatsApp / historias de Instagram | ⏳ solo en los chats de muestra |
 | Correo | ⏳ pendiente |
 

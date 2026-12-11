@@ -1,14 +1,73 @@
 {
-  "version": "0.5.0",
-  "fecha": "2026-12-10",
+  "version": "0.6.0",
+  "fecha": "2026-12-11",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 8131637,
-    "sha256": "446feb515076f2622c8000013e22e39a8fdd37f1e2ca32dea7aa330f11203c57"
+    "bytes": 7870892,
+    "sha256": "c03f35838ba674d716a8b5936e6c1f64c1f9037432fc2ddad017acc491c904c3"
   },
   "android": {
     "archivo": "Alo.apk",
-    "bytes": 846942,
-    "sha256": "f5de2194327d4f0424686c8227911a794299f7185c48187ae33b1bf5577f4585"
+    "bytes": 597142,
+    "sha256": "a1ce27063ffbc02f275d399f8f5f84bdacb243383506484a24e86376cc62ee11"
+  },
+  "app": {
+    "version": "0.6.0",
+    "nativo_minimo": "0.6.0",
+    "archivo": "app.zip",
+    "bytes": 456231,
+    "sha256": "8dcbb8ef894d0e86cbcfbef832d4143e3901683634995619eec8d67133a1f719"
+  },
+  "servidor": {
+    "version": "0.6.0",
+    "archivos": {
+      "windows-amd64": {
+        "archivo": "servidor/AloServidor-windows-amd64.exe",
+        "bytes": 8706048,
+        "sha256": "2900b64daaa38806800ade5b01be52abd0d55b7f94b3e6f5dff4edb1828c58cd"
+      }
+    }
+  },
+  "puentes": {
+    "mautrix-whatsapp": {
+      "version": "26.11",
+      "archivos": {
+        "windows-amd64": {
+          "archivo": "puentes/mautrix-whatsapp-windows-amd64.zip",
+          "bytes": 11849691,
+          "sha256": "f2fc3a75c9c9880799db2a146d7d8d289a2d6bd83f5a4655eb39f677addf8f89"
+        }
+      }
+    },
+    "mautrix-instagram": {
+      "version": "26.11",
+      "archivos": {
+        "windows-amd64": {
+          "archivo": "puentes/mautrix-instagram-windows-amd64.zip",
+          "bytes": 13294025,
+          "sha256": "cbc7037ded8f0325af489af0e50c095587755da50072707a0f237a48a8497f19"
+        }
+      }
+    },
+    "mautrix-meta": {
+      "version": "26.11",
+      "archivos": {
+        "windows-amd64": {
+          "archivo": "puentes/mautrix-meta-windows-amd64.zip",
+          "bytes": 14621608,
+          "sha256": "7e8969151c351c4e51e7a1df6c5670982af05cb5d86793d82a75a4287ab839ab"
+        }
+      }
+    },
+    "mautrix-telegram": {
+      "version": "26.11",
+      "archivos": {
+        "windows-amd64": {
+          "archivo": "puentes/mautrix-telegram-windows-amd64.zip",
+          "bytes": 17893129,
+          "sha256": "74417d37ef891a2548114e922a9f4d408104153fd61f9c89e2eef0f97475c28c"
+        }
+      }
+    }
   }
 }

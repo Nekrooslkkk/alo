@@ -1765,7 +1765,7 @@ const App = (() => {
       contenido: cuerpo => {
         cuerpo.innerHTML = `<div class="v-scroll">
           <h2 class="sec">¿Qué es Aló!?</h2>
-          <p class="nota">Un solo lugar para los mensajes que te manda la gente por Instagram, WhatsApp, Telegram, correo y la red propia de Aló!. Sin reels, sin feed, sin publicidad. Cada chat lleva el icono de la app por la que llegó, y al responder se envía por esa misma app.</p>
+          <p class="nota">Un solo lugar para los mensajes que te manda la gente por WhatsApp, Instagram, Messenger, Telegram, correo y la red propia de Aló!. Sin reels, sin feed, sin publicidad. Cada chat lleva el icono de la app por la que llegó, y al responder se envía por esa misma app.</p>
           <h2 class="sec">Dónde está cada cosa</h2>
           <p class="nota">• El <b>orbe de Aló!</b> (arriba a la izquierda) abre el menú: Mi perfil, Reproductor de Aló!, Cuentas conectadas, Opciones, Ayuda, tu estado (Disponible, Ocupado…) y Cerrar sesión.<br>
           • A la izquierda, el <b>panel de navegación</b>: todos tus chats, cada red, Correo estilo Hotmail clásico y los estados de hoy. Las flechas azules van atrás y adelante, como en el Explorador.<br>
@@ -1775,6 +1775,15 @@ const App = (() => {
           • Toca la foto de alguien para ver sus estados (el marco brillante significa que hay nuevos).<br>
           • El botón ${glifo("g-zumbido")} manda un <b>zumbido</b>: la ventana del otro tiembla.<br>
           • Las ventanas aparte se arrastran por el título: al <b>borde de arriba</b> se maximizan y a un <b>lado</b> ocupan media pantalla (Aero Snap).</p>
+          <h2 class="sec">WhatsApp, Instagram, Messenger y Telegram</h2>
+          <p class="nota">• Menú del orbe ▸ <b>Cuentas conectadas</b> ▸ <b>Conectar</b> en la app que quieras. La primera vez el Servidor de Aló! (tu PC) baja el «puente» de esa app.<br>
+          • <b>WhatsApp:</b> escaneas un QR con tu celular (WhatsApp ▸ Dispositivos vinculados), o usas el código de 8 letras si Aló! está en el mismo celular.<br>
+          • <b>Instagram y Messenger:</b> usuario y contraseña. <b>Telegram:</b> tu número y el código que te llega (el dueño del servidor lo activa una vez).<br>
+          • En un mensaje, el botón ${glifo("g-emo")} sirve para <b>reaccionar</b>, <b>responder</b> o <b>eliminar</b> (si es tuyo). El ${glifo("g-adjunto")} manda fotos y archivos.</p>
+          <h2 class="sec">Abrir Aló! a tus amigos</h2>
+          <p class="nota">• En la casa, tus amigos y tu familia entran con la dirección del PC (la ventana del servidor la muestra).<br>
+          • Para amigos que están lejos: en el PC del servidor, Inicio ▸ Aló! ▸ <b>Abrir Aló! a tus amigos</b> (usa Tailscale Funnel, gratis). Tu dirección y el código para invitar aparecen en Cuentas conectadas ▸ <b>Invita a tus amigos</b>, con un botón para copiar la invitación.<br>
+          • Aló! se <b>actualiza sola</b>: cuando sale una versión nueva, el servidor, la app de Windows y la de Android la bajan y te avisan.</p>
           <h2 class="sec">Estados</h2>
           <p class="nota">• En Estados, el cuadro <b>+ Nuevo estado</b> publica una foto o un texto, y eliges en qué apps (Aló!, WhatsApp, Instagram, Telegram o todas).<br>
           • Al ver el estado de alguien puedes responderle abajo: la respuesta se va por la app de donde vino el estado.</p>
@@ -1952,6 +1961,39 @@ const App = (() => {
     if (m) { m.id = eventId; m.pendiente = false; actualizar(chatId); }
   }
 
+  /* ================= VERSIONES NUEVAS ================= */
+  const esMasNueva = (a, b) => {
+    const pa = String(a || "").split(".").map(n => parseInt(n, 10) || 0), pb = String(b || "").split(".").map(n => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
+    return false;
+  };
+  let versionLista = null;
+  function hayVersionNueva(v) {
+    if (!v || !esMasNueva(v, VERSION) || versionLista === v) return;
+    versionLista = v;
+    toast({ titulo: "Aló! " + v, texto: "Hay una versión nueva lista. Toca aquí para usarla (se recarga en un segundo).", dura: 25000, alClick: () => location.reload() });
+  }
+  /* si la app quedó abierta y vuelves después de un rato con una versión nueva lista, se recarga sola (si no estabas escribiendo) */
+  function recargarSiConviene() {
+    if (!versionLista || CFG.nativo === "windows" || CFG.nativo === "android") return;
+    if ($$("textarea").some(t => t.value.trim())) return;
+    if (Date.now() - (recargarSiConviene.oculta || 0) > 30 * 60000) location.reload();
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") recargarSiConviene.oculta = Date.now(); });
+  async function revisarVersion() {
+    try {
+      if (CFG.nativo) return; // el .exe y la APK revisan solos y avisan con AloActualizada
+      if (CFG.servidorFijo) {
+        const r = await fetch("/_alo/estado", { cache: "no-store" }).then(x => x.json());
+        return hayVersionNueva(r.app);
+      }
+      if (/github\.io$/.test(location.hostname)) {
+        const r = await fetch("descargas/version.json?t=" + Date.now(), { cache: "no-store" }).then(x => x.json());
+        return hayVersionNueva(r.app && r.app.version);
+      }
+    } catch (e) { /* sin conexión: se revisa después */ }
+  }
+
   /* ================= ARRANQUE ================= */
   /* "atrás": Esc en el PC y el botón atrás del celular. Devuelve true si cerró algo. */
   function atras() {
@@ -2004,6 +2046,12 @@ const App = (() => {
     if (S.cuenta && Almacen.leer("sesion", false)) mostrarApp();
     else pintarLogin();
     window.AloAtras = atras;
+    /* versiones nuevas: las avisa el .exe/la APK (bajaron la app nueva) o el propio servidor de Aló! */
+    window.AloActualizada = v => hayVersionNueva(v);
+    window.AloHayInstalador = (url, v) => toast({ titulo: "Aló! " + v + " para tu equipo", texto: "Hay un instalador nuevo de Aló!. Toca para bajarlo e instalarlo encima: no se pierde nada.", dura: 30000, alClick: () => abrirFuera(url) });
+    setInterval(revisarVersion, 15 * 60000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { revisarVersion(); recargarSiConviene(); } });
+    setTimeout(revisarVersion, 20000);
     /* en el .exe y la APK los enlaces de afuera se abren en el navegador del equipo */
     if (CFG.nativo) document.addEventListener("click", e => {
       const a = e.target.closest("a[href]");

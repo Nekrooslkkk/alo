@@ -6,7 +6,8 @@ package cl.nekrodeinas.alo;
    - El servidor de Aló! del PC de la casa habla http: se permite (red.xml y contenido mixto).
    - Elegir fotos, música y videos (estados y Reproductor) abre el selector de archivos del celu.
    - El botón atrás cierra lo que esté abierto en la app (menú, chat, ventana); si no hay nada, manda Aló! al fondo.
-   - Los enlaces de afuera se abren en el navegador. */
+   - Los enlaces de afuera se abren en el navegador.
+   - Se actualiza sola (Actualizador.java): si se bajó una app más nueva, se sirve esa en vez de la de la APK. */
 
 import android.app.Activity;
 import android.content.ClipData;
@@ -23,6 +24,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -39,10 +42,14 @@ public class MainActivity extends Activity {
 
     WebView web;
     ValueCallback<Uri[]> alElegir;
+    Actualizador actualizador;
+    volatile File carpetaApp; // la app bajada (más nueva que la de la APK), o null
 
     @Override
     protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
+        actualizador = new Actualizador(this);
+        carpetaApp = actualizador.carpetaActual(VERSION);
         web = new WebView(this);
         web.setBackgroundColor(0xFF000000);
         setContentView(web);
@@ -59,6 +66,45 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new Cromo());
         web.addJavascriptInterface(new Puente(), "AloAndroid");
         if (guardado == null || web.restoreState(guardado) == null) web.loadUrl(BASE + "index.html");
+        web.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                revisarVersion();
+            }
+        }, 12000);
+    }
+
+    String versionWeb() {
+        File d = carpetaApp;
+        return d == null ? VERSION : d.getName();
+    }
+
+    void revisarVersion() {
+        actualizador.revisar(VERSION, versionWeb(), new Actualizador.Aviso() {
+            @Override
+            public void actualizada(final String v) {
+                carpetaApp = actualizador.carpetaActual(VERSION);
+                avisar("window.AloActualizada&&window.AloActualizada(" + JSONString(v) + ")");
+            }
+
+            @Override
+            public void instalador(String url, String v) {
+                avisar("window.AloHayInstalador&&window.AloHayInstalador(" + JSONString(url) + "," + JSONString(v) + ")");
+            }
+        });
+    }
+
+    static String JSONString(String t) {
+        return org.json.JSONObject.quote(t);
+    }
+
+    void avisar(final String js) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                web.evaluateJavascript(js, null);
+            }
+        });
     }
 
     @Override
@@ -67,10 +113,17 @@ public class MainActivity extends Activity {
         web.saveState(out);
     }
 
+    long ultimaRevision = System.currentTimeMillis();
+
     @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
+        /* al volver a la app después de un rato, se revisa si hay versión nueva */
+        if (System.currentTimeMillis() - ultimaRevision > 6 * 3600 * 1000L) {
+            ultimaRevision = System.currentTimeMillis();
+            revisarVersion();
+        }
     }
 
     @Override
@@ -129,10 +182,20 @@ public class MainActivity extends Activity {
             String ruta = u.getPath();
             if (ruta == null || ruta.equals("/") || ruta.isEmpty()) ruta = "/index.html";
             if (ruta.equals("/alo-config.js")) {
-                String js = "\"use strict\";window.ALO_CONFIG=Object.assign(window.ALO_CONFIG||{},{nativo:\"android\",version:\"" + VERSION + "\"});";
+                String js = "\"use strict\";window.ALO_CONFIG=Object.assign(window.ALO_CONFIG||{},{nativo:\"android\",version:\"" + VERSION + "\",versionApp:\"" + versionWeb() + "\"});";
                 return respuesta("text/javascript", new ByteArrayInputStream(js.getBytes(StandardCharsets.UTF_8)), 200, "OK");
             }
             if (ruta.contains("..")) return respuesta("text/plain", new ByteArrayInputStream(new byte[0]), 404, "No");
+            File d = carpetaApp;
+            if (d != null) {
+                File f = new File(d, ruta);
+                try {
+                    if (f.isFile() && f.getCanonicalPath().startsWith(d.getCanonicalPath() + File.separator))
+                        return respuesta(tipo(ruta), new FileInputStream(f), 200, "OK");
+                } catch (IOException e) {
+                    /* se sirve la de la APK */
+                }
+            }
             try {
                 return respuesta(tipo(ruta), getAssets().open("app" + ruta), 200, "OK");
             } catch (IOException e) {

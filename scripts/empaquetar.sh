@@ -4,12 +4,17 @@
 #   bash scripts/empaquetar.sh escritorio   → dist/Alo.exe (la app para Windows, con WebView2)
 #   bash scripts/empaquetar.sh instalador   → descargas/Alo-Instalador.exe (NSIS: app + servidor + avisos)
 #   bash scripts/empaquetar.sh apk          → descargas/Alo.apk (Android, firmada)
+#   bash scripts/empaquetar.sh puentes      → descargas/puentes/*.zip (WhatsApp, Instagram, Messenger, Telegram para Windows)
+#   bash scripts/empaquetar.sh appzip       → descargas/app.zip (la app web, para que todo se actualice solo)
+#   bash scripts/empaquetar.sh ficha        → descargas/version.json (versión y huella sha256 de cada pieza)
 #   bash scripts/empaquetar.sh todo         → todo lo anterior
 # Requisitos: Go, NSIS (makensis), Java 17+, Python 3 con Pillow; el SDK de Android se baja solo la primera vez.
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$RAIZ"
 VERSION="$(sed -n 's/^const VERSION = "\(.*\)";/\1/p' js/util.js)"
+# la cáscara (.exe y APK) más vieja que puede usar la app web de esta versión (si cambia la cáscara, se sube)
+NATIVO_MINIMO="0.6.0"
 export GOTOOLCHAIN=local
 mkdir -p dist descargas
 
@@ -29,17 +34,40 @@ servidor() {
   echo "servidor $VERSION listo: servidor/AloServidor (Linux) y dist/AloServidor.exe"
 }
 
-# descargas/version.json: qué versión hay para bajar y la huella (sha256) de cada archivo
+# la app web comprimida: el servidor, el .exe y la APK la bajan para ponerse al día sin reinstalar
+appzip() {
+  local tmp; tmp="$(mktemp -d)"
+  copiar_app "$tmp/app"
+  rm -f descargas/app.zip
+  (cd "$tmp/app" && zip -q -9 -r "$RAIZ/descargas/app.zip" .)
+  rm -rf "$tmp"
+  ls -la descargas/app.zip
+}
+
+# descargas/version.json (la "ficha"): qué versión hay de cada pieza, dónde está y su huella (sha256).
+# Los servidores, el .exe y la APK la leen cada tanto y se actualizan solos con lo que calce.
 ficha() {
-  python3 - "$VERSION" <<'PY'
+  # el .exe del servidor (con su ícono) va a descargas/servidor: de ahí se actualizan solos los ya instalados
+  if [ -f dist/AloServidor.exe ]; then mkdir -p descargas/servidor && cp dist/AloServidor.exe descargas/servidor/AloServidor-windows-amd64.exe; fi
+  python3 - "$VERSION" "$NATIVO_MINIMO" <<'PY'
 import hashlib, json, os, sys, datetime
-v = sys.argv[1]
+v, minimo = sys.argv[1], sys.argv[2]
 def f(n):
     p = os.path.join("descargas", n)
     return {"archivo": n, "bytes": os.path.getsize(p), "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()}
-json.dump({"version": v, "fecha": datetime.date.today().isoformat(), "windows": f("Alo-Instalador.exe"), "android": f("Alo.apk")},
-          open("descargas/version.json", "w"), indent=2)
-print("descargas/version.json listo")
+ficha = {"version": v, "fecha": datetime.date.today().isoformat(), "windows": f("Alo-Instalador.exe"), "android": f("Alo.apk"),
+         "app": dict(version=v, nativo_minimo=minimo, **f("app.zip"))}
+if os.path.exists("descargas/servidor/AloServidor-windows-amd64.exe"):
+    ficha["servidor"] = {"version": v, "archivos": {"windows-amd64": f("servidor/AloServidor-windows-amd64.exe")}}
+puentes = {}
+for prog in ("mautrix-whatsapp", "mautrix-instagram", "mautrix-meta", "mautrix-telegram"):
+    z = f"puentes/{prog}-windows-amd64.zip"
+    if os.path.exists("descargas/" + z):
+        puentes[prog] = {"version": open(f"descargas/puentes/{prog}.version").read().strip(), "archivos": {"windows-amd64": f(z)}}
+if puentes:
+    ficha["puentes"] = puentes
+json.dump(ficha, open("descargas/version.json", "w"), indent=2)
+print("descargas/version.json listo:", ", ".join(k for k in ficha if k not in ("version", "fecha")))
 PY
 }
 
@@ -49,13 +77,17 @@ case "${1:-todo}" in
   escritorio) bash scripts/escritorio.sh "$VERSION" ;;
   instalador) bash scripts/instalador.sh "$VERSION" ;;
   apk) bash scripts/apk.sh "$VERSION" ;;
+  puentes) bash scripts/puentes.sh ;;
+  appzip) appzip ;;
   ficha) ficha ;;
   todo)
     servidor
     bash scripts/escritorio.sh "$VERSION"
     bash scripts/instalador.sh "$VERSION"
     bash scripts/apk.sh "$VERSION"
+    bash scripts/puentes.sh
+    appzip
     ficha
     ;;
-  *) echo "uso: bash scripts/empaquetar.sh [servidor|escritorio|instalador|apk|todo]"; exit 1 ;;
+  *) echo "uso: bash scripts/empaquetar.sh [servidor|escritorio|instalador|apk|puentes|appzip|ficha|todo]"; exit 1 ;;
 esac

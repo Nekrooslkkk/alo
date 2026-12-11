@@ -1,4 +1,4 @@
-// Servidor de Aló! · actualizar.go — el servidor se pone al día solo (lee descargas/version.json cada 6 horas):
+// Servidor de Aló! · actualizar.go — el servidor se pone al día solo (lee descargas/version.json cada hora):
 //   - la app web: baja la nueva, la sirve al tiro y los equipos conectados ven "Aló! se actualizó";
 //   - los puentes: baja el programa nuevo y reinicia ese puente (unos segundos);
 //   - el propio servidor: baja el nuevo a <datos>/bin y se reinicia con él (la próxima vez parte directo con ese).
@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -65,10 +66,18 @@ func (s *Servidor) prepararWeb() {
 }
 
 func (s *Servidor) actualizarSolo(reiniciar func(string)) {
-	time.Sleep(20 * time.Second) // que primero encienda todo tranquilo
+	espera := 20 * time.Second // que primero encienda todo tranquilo
+	if v, err := strconv.Atoi(os.Getenv("ALO_ACTUALIZAR_ESPERA")); err == nil && v >= 0 {
+		espera = time.Duration(v) * time.Second // para las pruebas
+	}
+	time.Sleep(espera)
+	cada := time.Hour
+	if v, err := strconv.Atoi(os.Getenv("ALO_ACTUALIZAR_CADA")); err == nil && v > 0 {
+		cada = time.Duration(v) * time.Second // para las pruebas
+	}
 	for {
 		s.revisarVersiones(reiniciar)
-		time.Sleep(6 * time.Hour)
+		time.Sleep(cada)
 	}
 }
 

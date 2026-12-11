@@ -136,7 +136,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	/* el dueño del servidor ve el código de invitación y las direcciones (para invitar amigos desde la app) */
 	m.HandleFunc("GET /_alo/invitacion", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		s.mu.Lock()
-		dueno, codigo, afuera, puerto := s.cfg.Dueno, s.cfg.Invitacion, s.cfg.DireccionAfuera, s.cfg.Puerto
+		dueno, codigo, afuera, puerto := s.cfg.Dueno, s.cfg.Invitacion, s.direccionAfuera(), s.cfg.Puerto
 		s.mu.Unlock()
 		if ses.Usuario != dueno || ses.Puente != "" {
 			fallo(w, 403, "M_FORBIDDEN", "Solo el dueño del servidor ve el código de invitación")
@@ -679,8 +679,11 @@ func (s *Servidor) ponerEstado(w http.ResponseWriter, r *http.Request, ses *Sesi
 	responder(w, 200, map[string]string{"event_id": e.ID})
 }
 
-/* quién puede poner un estado: los que están en la sala; y cada uno su propia membresía
-   (entrar con su nombre si lo invitaron, o salir), que es como entran los puentes */
+/*
+quién puede poner un estado: los que están en la sala; y cada uno su propia membresía
+
+	(entrar con su nombre si lo invitaron, o salir), que es como entran los puentes
+*/
 func (s *Servidor) puedeEstado(sala *Sala, ses *Sesion, tipo, clave string, contenido json.RawMessage) bool {
 	actual := sala.Miembro[ses.Usuario]
 	if tipo != "m.room.member" || clave != ses.Usuario {

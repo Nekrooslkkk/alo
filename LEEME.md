@@ -33,14 +33,15 @@ python3 -m http.server 8731
 Sin servidor, pon cualquier nombre y una contraseña: la cuenta es **local** (vive en este navegador). Entras con
 **chats de muestra** inventados para probar todo. Los apagas en *Cuentas* ▸ *Muestra*.
 
-## Descargas (0.5)
+## Descargas (0.6)
 
 | | Qué es | Dónde |
 |---|---|---|
 | **Windows** | Instalador de la época: **Aló!** (ventana propia con WebView2) y, si lo eliges, el **Servidor de Aló!** | https://nekrooslkkk.github.io/alo/descargas/Alo-Instalador.exe |
 | **Android** | **Aló!** para el celu (APK; Android 7 o más nuevo) | https://nekrooslkkk.github.io/alo/descargas/Alo.apk |
 
-La versión y la huella (sha256) de cada archivo están en `descargas/version.json`.
+La versión y la huella (sha256) de cada archivo están en `descargas/version.json` (la «ficha»).
+**Desde la 0.6 todo se actualiza solo** (ver abajo): esta es la última vez que hay que instalar a mano.
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
@@ -60,6 +61,38 @@ Con el servidor, **la misma cuenta sirve en el PC, el celu y la web**, y la gent
 > abierto), así que la app también entra a cualquier servidor Matrix (Synapse, etc.).
 
 > Si cambias un `.js` y el navegador muestra lo viejo, usa otro puerto: el navegador y el service worker cachean por origen.
+
+## WhatsApp, Instagram, Messenger y Telegram (0.6)
+
+El Servidor de Aló! corre los **puentes de mautrix** (los mismos que usó Beeper): `mautrix-whatsapp`,
+`mautrix-instagram`, `mautrix-meta` (Messenger) y `mautrix-telegram`. Cada persona conecta sus apps desde
+*Cuentas conectadas* (o la bienvenida «Conecta tus mensajerías»): la primera vez el servidor baja el puente
+(12 a 18 MB, desde `descargas/puentes/`), lo configura y lo enciende solo; si se cae, lo vuelve a encender.
+- **WhatsApp:** QR dibujado por Aló! (`js/qr.js`, sin librerías) o código de 8 letras para el mismo celular.
+- **Instagram / Messenger:** usuario y contraseña (+ código si lo piden). **Telegram:** número y código; el dueño del
+  servidor pega una vez su `api_id`/`api_hash` de my.telegram.org (Aló! lo guía).
+- En el chat: fotos, videos, audios y archivos; reacciones, respuestas, ediciones y borrados, de ida y vuelta.
+  Lo que escribes desde el celular aparece como tuyo (doble títere). Los bots de los puentes no salen como chats.
+- Cómo funciona por dentro: `servidor/puentes.go` (API de appservices de Matrix) y `servidor/gestor.go` (baja,
+  configura y cuida los puentes; `/_alo/puentes` le pasa el inicio de sesión al puente a nombre de quien pide).
+- Ojo: WhatsApp, Instagram y Messenger no tienen una puerta oficial para esto (es como WhatsApp Web no oficial).
+  Funciona bien, pero esas empresas podrían pedir verificar la cuenta. Los mensajes pasan por tu PC.
+
+## Tus amigos desde cualquier lado (0.6)
+
+*Inicio ▸ Aló! ▸ Abrir Aló! a tus amigos* activa **Tailscale Funnel** (gratis): tu PC queda con una dirección
+fija https (`https://tu-pc.tailXXXX.ts.net`) sin tocar el router, y los amigos solo necesitan Aló!. El servidor la
+detecta solo (`servidor/afuera.go`) y la muestra con el código en *Cuentas conectadas ▸ Invita a tus amigos*
+(botón «Copiar invitación»). También funciona desde la página de GitHub Pages porque es https.
+
+## Se actualiza sola, como una empresa (0.6)
+
+Se publica una versión (`bash scripts/empaquetar.sh todo` + push) y en menos de una hora todos se ponen al día:
+- **El servidor** lee la ficha cada hora: baja la app web nueva y la sirve al tiro, actualiza los puentes y se baja
+  a sí mismo a `%APPDATA%\Alo\servidor\bin` y se reinicia con esa versión. Si una huella no calza, se bota.
+- **Aló! para Windows** y **la APK** bajan la app web nueva (con su huella) y avisan «toca para recargar». Si cambia
+  la cáscara misma (la ventana o la APK), avisan que hay un instalador nuevo.
+- La web (GitHub Pages o la que sirve el servidor) avisa sola cuando hay versión nueva.
 
 ## Qué trae
 
@@ -147,7 +180,13 @@ node test/prueba_ui.js                           # la interfaz en iPhone, Androi
 node test/prueba_musica.js                       # el cerebro del Reproductor (sin navegador)
 bash scripts/empaquetar.sh servidor              # compila el servidor (Linux y Windows)
 node test/prueba_servidor.js                     # 3 personas (PC, celu y APK simulada) chateando por el servidor de Aló!
+bash scripts/puente-prueba.sh                    # arma el puente de PRUEBA (bridgev2 de verdad, red de mentira)
+node test/prueba_puentes.js                      # «Conecta tus mensajerías» de punta a punta (+ el QR real de WhatsApp si está el puente)
+node test/prueba_actualizar.js                   # el servidor se actualiza solo: app, puentes y él mismo (y bota huellas falsas)
+bash test/prueba_actualizador_apk.sh             # el actualizador de la APK, en el PC (Java + org.json)
+(cd comun && go test ./...) ; (cd servidor && go test ./...)
 ```
+Los puentes de verdad para Windows se arman con `bash scripts/puentes.sh` (Go 1.26 y MinGW: `apt install gcc-mingw-w64-x86-64`).
 
 ### Probar con un servidor Matrix de verdad
 ```bash

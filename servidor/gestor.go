@@ -575,7 +575,7 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 		}
 		g.s.mu.Lock()
 		dueno := g.s.cfg.Dueno == ses.Usuario
-		afuera := g.s.cfg.DireccionAfuera
+		afuera := g.s.direccionAfuera()
 		g.s.mu.Unlock()
 		responder(w, 200, map[string]any{"puentes": out, "dueno": dueno, "direccion_afuera": afuera})
 	}))

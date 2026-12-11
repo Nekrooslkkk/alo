@@ -123,14 +123,19 @@ SectionGroup /e "Servidor de Aló! (este PC como servidor)" GrpServidor
     File "recursos\conectar-celu.html"
     File "recursos\CambiarClave.cmd"
     File "recursos\Codigo.cmd"
+    File "recursos\AbrirAAmigos.cmd"
     CreateShortCut "$SMPROGRAMS\Aló!\Servidor de Aló!.lnk" "$INSTDIR\AloServidor.exe" "" "$INSTDIR\AloServidor.exe" 0
     CreateShortCut "$SMPROGRAMS\Aló!\Cómo conectar el celu.lnk" "$INSTDIR\conectar-celu.html"
     CreateShortCut "$SMPROGRAMS\Aló!\Cambiar una contraseña.lnk" "$INSTDIR\CambiarClave.cmd" "" "$INSTDIR\alo.ico"
     CreateShortCut "$SMPROGRAMS\Aló!\Código de invitación.lnk" "$INSTDIR\Codigo.cmd" "" "$INSTDIR\alo.ico"
+    CreateShortCut "$SMPROGRAMS\Aló!\Abrir Aló! a tus amigos.lnk" "$INSTDIR\AbrirAAmigos.cmd" "" "$INSTDIR\alo.ico"
     ; el Firewall deja que el celu se conecte (solo en redes privadas: la casa, no el café)
     DetailPrint "Permitiendo el servidor en el Firewall de Windows (redes privadas)…"
     nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${REGLA_FIREWALL}"'
     nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${REGLA_FIREWALL}" dir=in action=allow program="$INSTDIR\AloServidor.exe" enable=yes profile=private,domain'
+    ; por puerto también: el servidor se actualiza solo y la versión nueva corre desde otra carpeta
+    nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${REGLA_FIREWALL} (puerto 8008)"'
+    nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${REGLA_FIREWALL} (puerto 8008)" dir=in action=allow protocol=TCP localport=8008 enable=yes profile=private,domain'
   SectionEnd
   Section "Encender el servidor al iniciar Windows" SecInicio
     SectionIn 1
@@ -230,7 +235,12 @@ Section "Uninstall"
   SetRegView 64
   nsExec::ExecToLog 'taskkill /f /im Alo.exe'
   nsExec::ExecToLog 'taskkill /f /im AloServidor.exe'
+  nsExec::ExecToLog 'taskkill /f /im mautrix-whatsapp.exe'
+  nsExec::ExecToLog 'taskkill /f /im mautrix-instagram.exe'
+  nsExec::ExecToLog 'taskkill /f /im mautrix-meta.exe'
+  nsExec::ExecToLog 'taskkill /f /im mautrix-telegram.exe'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${REGLA_FIREWALL}"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${REGLA_FIREWALL} (puerto 8008)"'
   SetShellVarContext current
   Delete "$SMSTARTUP\Servidor de Aló!.lnk"
   SetShellVarContext all
@@ -242,6 +252,7 @@ Section "Uninstall"
   Delete "$INSTDIR\conectar-celu.html"
   Delete "$INSTDIR\CambiarClave.cmd"
   Delete "$INSTDIR\Codigo.cmd"
+  Delete "$INSTDIR\AbrirAAmigos.cmd"
   Delete "$INSTDIR\Desinstalar.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${DESINSTALAR}"

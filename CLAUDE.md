@@ -40,11 +40,22 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 ## Reglas técnicas
 - Vanilla JS (ES6), **sin build, sin npm, sin frameworks**. Se abre con `python3 -m http.server`.
 - Identificadores y comentarios en español, `"use strict"`, funciones cortas, `const` de primer nivel.
-- Orden de carga fijo en `index.html`: `alo-config → util → emoji → fondo → ventanas → redes → demo → matrix → musica → reproductor → app`.
+- Orden de carga fijo en `index.html`: `alo-config → util → qr → emoji → fondo → ventanas → redes → demo → matrix → puentes → musica → reproductor → app`.
 - **Lo nativo (0.5):** `servidor/` (Go, el Servidor de Aló!), `escritorio/` (Go + WebView2, `Alo.exe`), `android/`
   (WebView, APK sin Gradle), `instalador/` (NSIS). Todo se arma con `bash scripts/empaquetar.sh todo`; los binarios van a
   `dist/` (no se suben) y lo descargable a `descargas/` (sí se sube: lo sirve Pages). Sin cgo: así se compila para
-  Windows desde Linux. Go fijo en 1.24 (`GOTOOLCHAIN=local`), `x/crypto` v0.39.
+  Windows desde Linux. Go fijo en 1.24 (`GOTOOLCHAIN=local`), `x/crypto` v0.39. `comun/` (módulo `alo/comun`, con
+  `replace` en servidor y escritorio) tiene el actualizador compartido.
+- **Puentes (0.6):** los de mautrix (whatsapp, instagram, meta=Messenger, telegram) usan cgo (sqlite): se arman aparte
+  con `bash scripts/puentes.sh` (Go 1.26 que se baja solo + MinGW `gcc-mingw-w64-x86-64`) y quedan en
+  `descargas/puentes/*.zip`; el servidor los baja cuando alguien conecta esa app. `test/puente-prueba` es un puente
+  bridgev2 de mentira para probar (`ALO_PUENTE_PRUEBA=1` lo agrega; `-puentes carpeta` o `ALO_PUENTES` dicen dónde
+  buscar los programas sin bajarlos).
+- **Actualización sola (0.6):** `descargas/version.json` («ficha») trae `app` (+`nativo_minimo`), `servidor`, `puentes`,
+  `windows` y `android` con su sha256. Para probar: `ALO_DESCARGAS` (otra página de descargas),
+  `ALO_ACTUALIZAR_ESPERA` y `ALO_ACTUALIZAR_CADA` (segundos). Si cambia la cáscara (.exe/APK) sube `NATIVO_MINIMO` en
+  `scripts/empaquetar.sh`.
+- GitHub Releases no se pueden crear desde la sesión en la nube: lo grande va en `descargas/` (Pages, < 100 MB por archivo).
 - El servidor, el .exe y la APK entregan su propio `alo-config.js` (`servidor`, `servidorFijo`, `servidorLocal`, `nativo`).
   En la APK la app se sirve por **http** a propósito (para hablar con el servidor http de la casa sin contenido mixto).
 - Las preferencias van en `alo1_prefs` con `v: 3`; `cargarPrefs()` migra las de la 0.1 y la 0.2 (prueba incluida).
@@ -64,6 +75,9 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
    (3 personas: PC, celu y APK simulada). La prueba Matrix de siempre también corre contra el servidor de Aló!:
    servidor con `config.json` `{"nombre_servidor":"localhost","puerto":8008,"invitacion":""}` + `python3 test/sembrar_matrix.py`
    + `node test/prueba_matrix.js`.
+4a. Si tocas puentes o actualización: `bash scripts/puente-prueba.sh`, `node test/prueba_puentes.js` (copia
+   `mautrix-whatsapp` a `test/puente-prueba/bin` para probar también el QR real), `node test/prueba_actualizar.js`,
+   `bash test/prueba_actualizador_apk.sh`, `go test` en `comun/` y `servidor/`.
 4b. Wine en esta nube funciona solo con el entorno limpio: `env -i PATH=/usr/lib/wine:/usr/bin:/bin HOME=… DISPLAY=:99
    WINEPREFIX=… /usr/lib/wine/wine64 programa.exe` (con el entorno normal se cae con «free(): invalid pointer»).
 5. Mira las capturas (`SALIDA=/carpeta`) en PC y en celular: lo visual se revisa con los ojos, no solo con tests.

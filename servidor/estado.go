@@ -126,6 +126,7 @@ type Servidor struct {
 	datosSala   map[string]map[string]json.RawMessage // datos por sala (solo en memoria)
 	gestor      *Gestor                               // enciende y apaga los puentes (gestor.go)
 	web         *WebActual                            // la app web que se sirve (actualizar.go)
+	afuera      string                                // la dirección de Tailscale Funnel, si está encendido (afuera.go)
 }
 
 func nuevoServidor(cfg Config, carpeta string) (*Servidor, error) {

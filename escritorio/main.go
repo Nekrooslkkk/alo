@@ -8,9 +8,12 @@
 //   - Si abres Aló! dos veces, la segunda vez trae al frente la ventana que ya estaba abierta.
 //   - Si AloServidor.exe está al lado (el instalador lo pone si eliges "Servidor de Aló!"), la app parte apuntando a
 //     http://localhost:8008 y el login ofrece encenderlo con un clic.
+//   - Se actualiza sola: cada tanto lee descargas/version.json y, si hay una app más nueva, la baja (revisando su
+//     huella) a %LOCALAPPDATA%\Alo\app y avisa "toca para recargar". Si cambió la ventana misma, ofrece el instalador.
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -23,8 +26,12 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
+
+	"alo/comun"
 
 	webview2 "github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
@@ -33,7 +40,7 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.5.0"
+var VERSION = "0.6.0"
 
 const puertoFijo = "47120"
 
@@ -146,8 +153,51 @@ func invitacionLocal() string {
 	return c.Invitacion
 }
 
+/* la app web que se muestra: la de adentro del .exe, o una más nueva que se bajó */
+type webActual struct {
+	version string
+	h       http.Handler
+}
+
+var web atomic.Value
+
+func carpetaApp() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo", "app") }
+
+func versionWeb() string { return web.Load().(webActual).version }
+
+/* cada 6 horas: ¿hay una app más nueva? se baja y se avisa; si la ventana misma quedó vieja, se ofrece el instalador */
+func actualizarSolo() {
+	time.Sleep(15 * time.Second)
+	for {
+		ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Minute)
+		if f, err := comun.LeerFicha(ctx); err == nil {
+			if f.App != nil && comun.Mayor(f.App.Version, versionWeb()) {
+				if f.App.NativoMinimo == "" || !comun.Mayor(f.App.NativoMinimo, VERSION) {
+					if dir, err := comun.InstalarApp(ctx, carpetaApp(), f.App); err == nil {
+						web.Store(webActual{f.App.Version, http.FileServer(http.Dir(dir))})
+						evaluar(fmt.Sprintf("window.AloActualizada&&window.AloActualizada(%q)", f.App.Version))
+					}
+				} else if f.Windows != nil {
+					evaluar(fmt.Sprintf("window.AloHayInstalador&&window.AloHayInstalador(%q,%q)", f.Windows.Direccion(), f.Version))
+				}
+			}
+		}
+		cancelar()
+		time.Sleep(6 * time.Hour)
+	}
+}
+
+func evaluar(js string) {
+	ventanaMu.Lock()
+	w := ventana
+	ventanaMu.Unlock()
+	if w != nil {
+		w.Dispatch(func() { w.Eval(js) })
+	}
+}
+
 func configJS() string {
-	cfg := map[string]any{"nativo": "windows", "version": VERSION}
+	cfg := map[string]any{"nativo": "windows", "version": VERSION, "versionApp": versionWeb()}
 	if rutaServidor() != "" {
 		cfg["servidor"] = "http://localhost:8008"
 		cfg["servidorLocal"] = true
@@ -188,7 +238,10 @@ func main() {
 	}
 
 	sub, _ := fs.Sub(webFS, "web")
-	archivos := http.FileServer(http.FS(sub))
+	web.Store(webActual{VERSION, http.FileServer(http.FS(sub))})
+	if v, dir := comun.AppInstalada(carpetaApp()); v != "" && comun.Mayor(v, VERSION) {
+		web.Store(webActual{v, http.FileServer(http.Dir(dir))})
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/alo-config.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
@@ -218,7 +271,7 @@ func main() {
 	})
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
-		archivos.ServeHTTP(w, r)
+		web.Load().(webActual).h.ServeHTTP(w, r)
 	}))
 	go http.Serve(ln, mux)
 
@@ -242,5 +295,6 @@ func main() {
 	_ = w.Bind("aloParpadear", func() { parpadear() })
 	_ = w.Bind("aloEncenderServidor", func() bool { return encenderServidor() })
 	w.Navigate("http://" + ln.Addr().String() + "/index.html")
+	go actualizarSolo()
 	w.Run()
 }

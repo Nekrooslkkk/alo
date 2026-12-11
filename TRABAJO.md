@@ -13,12 +13,36 @@ Al empezar: `git pull`, lee esto y anótate en **En curso**. Al terminar: bórra
 1. **Cuidandroga dentro de Aló!, con una sola cuenta:** analizado y con plan en `PLAN.md ▸ 8` (mediano: el servidor de
    Aló! valida contra la función `login-username` de Supabase del foro; el foro entra como sección).
 2. **Avisos con la app cerrada** (notificaciones en Android y Windows) y **fotos de perfil reales** (hoy: emoji y fondo).
-3. **Puentes de WhatsApp, Instagram y Telegram:** necesitan Synapse (u otro servidor Matrix grande) en Linux/WSL; el
-   servidor de Aló! no los corre. `PLAN.md ▸ 2–3`.
+3. **SMS de Android (Google Messages)** con `mautrix-gmessages`: su inicio de sesión pide entrar con la cuenta de Google
+   en un navegador; la APK tendría que abrir esa ventana y pasarle las cookies al puente (paso `cookies` de bridgev2).
 4. **Firma propia** del instalador y de la APK (hoy: llave de prueba en `android/alo-pruebas.jks`).
 5. **Tu año en Aló!** (en standby por decisión del autor): `Musica.resumenAnual()` y el Reproductor ya guardan lo necesario.
 
 ## Bitácora
+### 11 dic 2026 · Claude · v0.6.0: WhatsApp, Instagram, Messenger y Telegram de verdad, todo se actualiza solo, sin lag
+Pedido de Vicente: «deja todo súper listo para WhatsApp, Telegram e Instagram… fácil, rápido e intuitivo; que al abrir
+te pida conectar tus otras mensajerías; actualizar rápido como una empresa; lo quiero probar con amigos; sin lag».
+- **Puentes:** el Servidor de Aló! habla la API de appservices de Matrix (`servidor/puentes.go`: registros, as_token +
+  user_id, fantasmas, transacciones con reintentos y efímeros, ping, ts del puente, borrar, evento, estado, miembros,
+  kick/ban, doble títere) y maneja los puentes (`servidor/gestor.go`: los baja de `descargas/puentes/` con huella, arma
+  su config, los enciende escondidos y amarrados al servidor, los reenciende si se caen; `/_alo/puentes` pasa el
+  inicio de sesión al puente a nombre de quien pide). Puentes: mautrix-whatsapp, -instagram, -meta (Messenger) y
+  -telegram v26.11, armados para Windows con MinGW (`scripts/puentes.sh`).
+- **App:** `js/puentes.js` (bienvenida «Conecta tus mensajerías», tarjetas, asistente: QR propio `js/qr.js`, código de
+  8 letras, usuario/clave, número + código + 2FA, clave de Telegram del dueño), Messenger con ícono propio, chats con
+  fotos/videos/audios/archivos, reacciones, respuestas, ediciones y borrados; menú del mensaje; los bots no salen.
+- **Se actualiza sola:** `comun/` (ficha, bajada con sha256, zip seguro), servidor cada hora (app, puentes y él
+  mismo a `<datos>/bin` + reinicio), `.exe` y APK bajan la app web y avisan; la web avisa sola.
+- **Amigos:** `servidor/afuera.go` detecta Tailscale Funnel; «Abrir Aló! a tus amigos» en el instalador;
+  `/_alo/invitacion` (solo el dueño) con código + dirección y «Copiar invitación». Firewall por puerto 8008 también.
+- **Sin lag:** fondo quieto dentro de la app, modo liviano automático si el equipo va lento, cintas a menos
+  resolución, sin repintar lo que no cambió, solo lo nuevo entra con animación. CPU 4× más lenta: 13 → 60 cuadros/s.
+- **Pruebas:** `test/prueba_puentes.js` (puente bridgev2 de prueba + QR real de WhatsApp), `test/prueba_actualizar.js`,
+  `test/prueba_actualizador_apk.sh`, `go test` en comun y servidor; las de siempre en verde. Probado también el
+  servidor .exe en Wine bajando el puente .exe de WhatsApp y entregando el QR real.
+- **Sin probar en aparatos reales:** escanear el QR con un celular, la ventana WebView2 en Windows y la APK en Android.
+- Releases de GitHub no se pueden crear desde esta sesión: los binarios grandes van en `descargas/` (Pages).
+
 
 ### 10 dic 2026 · Claude · v0.5.0: .exe, APK, instalador de época y el Servidor de Aló! (el PC de Vicente)
 - **Servidor de Aló!** (`servidor/`, Go, sin cgo): lo básico de Matrix (registro con código de invitación, login,

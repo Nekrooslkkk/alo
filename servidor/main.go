@@ -34,7 +34,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-var VERSION = "0.5.0"
+var VERSION = "0.6.0"
 
 type Config struct {
 	Nombre     string `json:"nombre_servidor"`
@@ -102,6 +102,7 @@ func main() {
 	dirPuentes := flag.String("puentes", os.Getenv("ALO_PUENTES"), "carpeta con los programas de los puentes (si no, se bajan solos)")
 	sinActualizar := flag.Bool("sin-actualizar", false, "no buscar versiones nuevas")
 	esperarPuerto := flag.Bool("esperar-puerto", false, "si el puerto está ocupado, esperar hasta 60 s a que se libere")
+	afuera := flag.String("direccion-afuera", "", "la dirección para entrar desde internet (https://…); \"no\" la borra")
 	flag.BoolVar(&sinPausa, "sin-pausa", false, "no esperar Enter al terminar (para los atajos del menú Inicio)")
 	flag.Parse()
 
@@ -137,6 +138,19 @@ func main() {
 		}
 		esperarEnter()
 		return
+	}
+	if *afuera != "" {
+		if *afuera == "no" {
+			cfg.DireccionAfuera = ""
+		} else {
+			cfg.DireccionAfuera = strings.TrimRight(*afuera, "/")
+		}
+		guardarConfig(*datos, cfg)
+		fmt.Println("Dirección de afuera:", map[bool]string{true: "(ninguna)", false: cfg.DireccionAfuera}[cfg.DireccionAfuera == ""])
+		if flag.NArg() == 0 && len(os.Args) == 2 {
+			esperarEnter()
+			return
+		}
 	}
 	if *abierto {
 		cfg.Invitacion = ""
@@ -232,6 +246,7 @@ func main() {
 	}
 	go s.gestor.arrancar()
 	go s.actualizarSolo(reiniciar)
+	go s.vigilarAfuera()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Println("el servidor se detuvo:", err)
 		s.gestor.apagarTodo()
@@ -286,11 +301,16 @@ func cartel(cfg Config, datos string) {
 		fmt.Printf(" %-28s http://%s:%s\n", d[1]+":", d[0], p)
 	}
 	fmt.Println()
+	if cfg.DireccionAfuera != "" {
+		fmt.Printf(" %-28s %s\n", "Desde cualquier lado:", cfg.DireccionAfuera)
+	}
 	if cfg.Invitacion != "" {
 		fmt.Println(" Código para crear cuentas:   " + cfg.Invitacion)
 	} else {
 		fmt.Println(" Crear cuentas: abierto, sin código (modo de prueba)")
 	}
+	fmt.Println(" WhatsApp, Instagram, Messenger y Telegram: en Aló! ▸ Cuentas")
+	fmt.Println(" conectadas ▸ Conectar (cada persona conecta las suyas).")
 	fmt.Println(" Datos guardados en:          " + datos)
 	fmt.Println("==============================================================")
 	if runtime.GOOS == "windows" {

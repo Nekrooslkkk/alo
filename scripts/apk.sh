@@ -40,6 +40,6 @@ javac -nowarn -Xlint:-options -parameters -source 8 -target 8 -bootclasspath "$J
 mkdir -p descargas
 "$BT/apksigner" sign --v4-signing-enabled false --ks android/alo-pruebas.jks --ks-pass pass:alo-pruebas --key-pass pass:alo-pruebas --ks-key-alias alo \
   --out descargas/Alo.apk "$OUT/alineada.apk"
-"$BT/apksigner" verify --print-certs descargas/Alo.apk | head -3
-"$BT/aapt2" dump badging descargas/Alo.apk | head -4
+"$BT/apksigner" verify --print-certs descargas/Alo.apk > "$OUT/firma.txt"; head -3 "$OUT/firma.txt"
+"$BT/aapt2" dump badging descargas/Alo.apk > "$OUT/badging.txt"; head -4 "$OUT/badging.txt"
 ls -la descargas/Alo.apk
