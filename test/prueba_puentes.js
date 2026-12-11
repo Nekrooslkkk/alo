@@ -129,7 +129,16 @@ const hasta = async (p, fn, arg, ms = 10000) => { try { await p.waitForFunction(
     await a.click(`#pChat .burbuja[data-id="${mio}"] .b-acc`);
     await a.click('.menu-msj [data-m="borrar"]');
     revisar(await hasta(a, (x) => App._S.chats[x[0]].mensajes.some(m => m.id === x[1] && m.borrado), [chatAna, mio], 10000), 'borras tu mensaje para todos');
+    await a.waitForTimeout(400);
+    revisar(await a.evaluate(() => [...document.querySelectorAll('#pChat .grupo')].every(g => getComputedStyle(g).opacity === '1')), 'al actualizarse el chat, los mensajes no vuelven a aparecer con animación (sin parpadeo)');
     await a.screenshot({ path: OUT + 'p5-chat-acciones.png' });
+    if (process.env.DEPURAR) console.log('DEPURAR', await a.evaluate(() => {
+      const caja = document.querySelector('#pChat .c-msjs'), r = caja.getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const cadena = []; let x = el;
+      while (x && x !== document.body) { const cs = getComputedStyle(x); cadena.push((x.id ? '#' + x.id : '') + '.' + [...x.classList].join('.') + ' op=' + cs.opacity + ' fil=' + cs.filter + ' bg=' + cs.backgroundColor); x = x.parentElement; }
+      return JSON.stringify({ menus: document.querySelectorAll('.menu').length, visor: document.querySelectorAll('.visor-foto,.visor').length, cadena }, null, 1);
+    }));
 
     /* después de recargar: todo sigue igual (lo trae el servidor) */
     await a.reload(); await a.waitForTimeout(1500);

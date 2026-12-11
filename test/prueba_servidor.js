@@ -24,6 +24,12 @@ async function encender() {
 }
 async function apagar() { if (proceso) { proceso.kill(); await new Promise(r => proceso.once('exit', r)); proceso = null; } }
 const hasta = async (p, fn, arg, ms = 8000) => { try { await p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch (e) { return false; } };
+/* desde la 0.6, la primera vez sale "Conecta tus mensajerías": se cierra con «Después», como lo haría una persona */
+async function cerrarBienvenida(p, quien) {
+  const salio = await hasta(p, () => !!document.querySelector('#ptDespues'), null, 6000);
+  revisar(salio, quien + ': aparece la bienvenida «Conecta tus mensajerías»');
+  if (salio) { await p.click('#ptDespues'); await p.waitForTimeout(300); }
+}
 
 (async () => {
   await encender();
@@ -47,6 +53,7 @@ const hasta = async (p, fn, arg, ms = 8000) => { try { await p.waitForFunction(f
   await a.fill('#lgInvitacion', CODIGO.toLowerCase()); await a.click('.lg-crear');
   revisar(await hasta(a, () => !document.querySelector('#app').hidden && document.querySelector('[data-nuevo-chat]'), null, 10000), 'PC: crea la cuenta, entra y aparece «Nuevo chat»');
   revisar(await a.evaluate(() => App._S.cuenta.modo === 'servidor' && App._S.cuenta.usuario === '@vicente:alo' && !App._S.prefs.demo), 'PC: cuenta del servidor (@vicente:alo), sin chats de muestra');
+  await cerrarBienvenida(a, 'PC');
   await a.screenshot({ path: OUT + 's1-pc-entro.png' });
 
   /* Cami, en el celu: abre la app que sirve el servidor (ya viene conectada) y crea su cuenta */
@@ -58,6 +65,7 @@ const hasta = async (p, fn, arg, ms = 8000) => { try { await p.waitForFunction(f
   await c.fill('#lgNombre', 'cami'); await c.fill('#lgClave', 'clave-cami'); await c.fill('#lgClave2', 'clave-cami'); await c.fill('#lgInvitacion', CODIGO);
   await c.click('.lg-crear');
   revisar(await hasta(c, () => !document.querySelector('#app').hidden, null, 10000), 'celu: Cami crea su cuenta y entra');
+  await cerrarBienvenida(c, 'celu');
   await c.click('#orbe'); await c.click('.inicio [data-est="ocupado"]'); await c.waitForTimeout(300);
 
   /* Vicente busca a Cami y le escribe */
@@ -126,6 +134,7 @@ const hasta = async (p, fn, arg, ms = 8000) => { try { await p.waitForFunction(f
     await x.fill('#lgNombre', 'juana'); await x.fill('#lgClave', 'clave-juana'); await x.fill('#lgClave2', 'clave-juana'); await x.fill('#lgInvitacion', CODIGO);
     await x.click('.lg-crear');
     revisar(await hasta(x, () => !document.querySelector('#app').hidden && document.querySelector('[data-nuevo-chat]'), null, 10000), 'APK: crea su cuenta y entra');
+    await cerrarBienvenida(x, 'APK');
     await x.click('[data-nuevo-chat]'); await x.fill('#ncBuscar', 'vicente');
     await x.waitForSelector('.nc-persona'); await x.click('.nc-persona');
     await hasta(x, () => document.querySelector('.p-chat textarea'));

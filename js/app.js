@@ -8,7 +8,7 @@ const App = (() => {
   const DIA = 24 * 3600 * 1000;
   const ORDEN = ["alo", "wa", "ig", "fb", "tg", "mail", "otro"];
   const REDES_ESTADO = ["alo", "wa", "ig", "tg"];
-  const PREFS_BASE = { v: 3, tema: "oscuro", transparencia: true, liviano: false, sonido: true, globos: false, atajos: true,
+  const PREFS_BASE = { v: 3, tema: "oscuro", transparencia: true, liviano: false, fondoVivo: false, sonido: true, globos: false, atajos: true,
     demo: true, demoVivo: true, panelNav: true, redesDemo: { alo: true, ig: true, wa: true, tg: true, mail: true } };
   function cargarPrefs() {
     const p = Almacen.leer("prefs", {}) || {};
@@ -345,13 +345,15 @@ const App = (() => {
   }
 
   /* ================= LA APP (pantalla completa) ================= */
+  /* dentro de la app el fondo queda quieto (la misma imagen, sin gastar): así no hay lag en PCs modestos */
+  const fondoQuieto = () => esMovil() || !S.prefs.fondoVivo;
   function mostrarApp() {
     document.documentElement.classList.remove("en-login");
     $("#login").hidden = true;
     montarApp();
     app().hidden = false;
     /* en el celular la app tapa el fondo: se congela para no gastar batería */
-    Fondo.congelar(esMovil());
+    Fondo.congelar(fondoQuieto());
     if (S.prefs.demo) Demo.arrancar(S.prefs);
     Matrix.reanudar();
     if (enServidor()) {
@@ -596,10 +598,11 @@ const App = (() => {
       A.classList.toggle("ver-correo", esVistaCorreo());
     }
     pintarArbol(); pintarChips(); pintarBarraCorreo(); pintarDireccion(); pintarCinta(); pintarPestanas();
-    if (S.pestana === "estados") pintarEstados(caja);
+    if (S.pestana === "estados") { caja._html = null; pintarEstados(caja); }
     else if (esVistaCorreo()) {
       const lista = chatsVisibles();
       const nomCarp = { entrada: "Bandeja de entrada", destacados: "Destacados", enviados: "Enviados", borradores: "Borradores", spam: "Correo no deseado", papelera: "Papelera" }[S.carpetaCorreo] || "Correo";
+      caja._html = null;
       caja.innerHTML = `<div class="hm-cols"><span>De / Asunto</span><span>Fecha</span></div>` +
         (lista.length
           ? `<div class="g-cab">${esc(nomCarp)} <small>(${lista.length})</small></div>` + lista.map(itemCorreo).join("")
@@ -613,11 +616,18 @@ const App = (() => {
       /* si hay puentes y todavía no conectas ninguna app: la invitación va arriba de la lista */
       const puentes = Matrix.sesion() && Puentes.hay() && !S.busqueda.trim() && Puentes.conectadas() === 0 && !Almacen.leer("ocultarConectar", false)
         ? `<div class="fila conectar-apps"><button type="button" class="ca-abrir" data-conectar-apps><span class="ca-icos">${["wa", "ig", "fb", "tg"].map(r => icoRed(r, false)).join("")}</span><span class="f-nom">Conecta tus mensajerías</span><span class="f-msj">WhatsApp, Instagram, Messenger y Telegram, todo aquí</span></button><button type="button" class="ca-x" data-ocultar-conectar aria-label="Ocultar" title="Ocultar (sigue en el menú ▸ Cuentas conectadas)">×</button></div>` : "";
-      caja.innerHTML = puentes + nuevo + (lista.length ? agrupar(lista) :
-        `<div class="vacio-lista">${S.busqueda ? "Nada calza con «" + esc(S.busqueda) + "»." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`);
+      ponerHtml(caja, puentes + nuevo + (lista.length ? agrupar(lista) :
+        `<div class="vacio-lista">${S.busqueda ? "Nada calza con «" + esc(S.busqueda) + "»." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`));
       if (!S.actual) pintarVacio();
     }
     actualizarTitulo();
+  }
+  /* solo se toca la página si el contenido cambió (las listas largas no parpadean ni gastan) */
+  function ponerHtml(caja, html) {
+    if (caja._html === html) return false;
+    caja.innerHTML = html;
+    caja._html = html;
+    return true;
   }
   function itemCorreo(ch) {
     const c = S.contactos[ch.contacto] || { nombre: "?" }, u = ultimo(ch), n = S.silenciados[ch.id] ? 0 : (ch.noLeidos || 0);
@@ -1002,9 +1012,15 @@ const App = (() => {
     cerrar();
     if (!ch.mensajes.length) html = `<div class="sistema">Aquí empieza tu conversación con ${esc(c.nombre)}.</div>`;
     /* si estabas leyendo más arriba, no se te mueve la pantalla cuando llega algo */
+    if (caja._html === html && caja.childElementCount) return;
     const abajo = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 80 || !caja.childElementCount;
     const antes = caja.scrollHeight - caja.scrollTop;
     caja.innerHTML = html;
+    caja._html = html;
+    /* solo lo recién llegado entra con animación (antes todo el chat parpadeaba con cada mensaje) */
+    const n = ch.mensajes.length;
+    if (v.n != null && n > v.n) { const ult = caja.querySelector(".grupo:last-of-type") || [...caja.querySelectorAll(".grupo")].pop(); if (ult) ult.classList.add("entra"); }
+    v.n = n;
     activarMedios(caja);
     caja.style.scrollBehavior = "auto";
     caja.scrollTop = abajo || v.alFinal ? caja.scrollHeight : caja.scrollHeight - antes;
@@ -1158,7 +1174,9 @@ const App = (() => {
     if (archivo.size > 100 * 1048576) return toast({ titulo: "Muy pesado", texto: "El archivo pesa más de 100 MB." });
     const tipo = /^image\//.test(archivo.type) ? "imagen" : /^video\//.test(archivo.type) ? "video" : /^audio\//.test(archivo.type) ? "audio" : "archivo";
     const local = tipo === "imagen" ? URL.createObjectURL(archivo) : "";
-    const m = { id: uid(), de: "yo", t: Date.now(), pendiente: true, texto: "", media: { tipo, local, nombre: archivo.name, tam: archivo.size, mxc: "" } };
+    /* se mide la foto antes de mostrarla (así no aparece un cuadro vacío del tamaño equivocado) */
+    const [w, h] = local ? await new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok([0, 0]); i.src = local; }) : [0, 0];
+    const m = { id: uid(), de: "yo", t: Date.now(), pendiente: true, texto: "", media: { tipo, local, nombre: archivo.name, tam: archivo.size, mxc: "", w, h } };
     ch.mensajes.push(m);
     v.alFinal = true;
     actualizar(v.chatId);
@@ -1713,7 +1731,8 @@ const App = (() => {
         <button type="button" class="tema-m" data-tema="claro" aria-pressed="${p.tema === "claro"}"><i class="m-claro"></i><b>Frutiger Aero</b><small>Vidrio celeste, cielo luminoso y burbujas.</small></button></div>
       <h2 class="sec">Vidrio y rendimiento</h2>
       ${op("opVidrio", p.transparencia, "Vidrio esmerilado", "Las barras dejan ver el fondo, desenfocado. Apagado: vidrio sólido (más rápido).")}
-      ${op("opLiviano", p.liviano, "Modo liviano", "Fondo quieto y sin desenfoque. Para computadores lentos.")}
+      ${op("opLiviano", p.liviano, "Modo liviano", p.autoLiviano ? "Se prendió solo porque este equipo iba lento. Fondo quieto y sin desenfoque." : "Fondo quieto y sin desenfoque. Para computadores lentos.")}
+      ${op("opFondoVivo", p.fondoVivo, "Fondo animado también dentro de la app", "Se ve más vivo pero gasta más: en PCs lentos hace que todo vaya con lag. En el inicio de sesión siempre se mueve.")}
       ${op("opArbol", p.panelNav, "Panel de navegación", "La columna de la izquierda con tus redes y los estados (en PC).")}
       <h2 class="sec">Mensajes</h2>
       ${op("opGlobos", p.globos, "Mensajes en globos", "Apagado: transcripción ordenada, con el nombre, una línea de color y la hora a la derecha.")}
@@ -1726,7 +1745,8 @@ const App = (() => {
     $$("[data-tema]", cuerpo).forEach(b => b.addEventListener("click", () => ponerTema(b.dataset.tema)));
     const enlazar = (id, clave, despues) => $("#" + id, cuerpo).addEventListener("change", e => { S.prefs[clave] = e.target.checked; guardarPrefs(); if (despues) despues(); });
     enlazar("opVidrio", "transparencia", aplicarTema);
-    enlazar("opLiviano", "liviano", aplicarTema);
+    enlazar("opLiviano", "liviano", () => { S.prefs.autoLiviano = false; aplicarTema(); });
+    enlazar("opFondoVivo", "fondoVivo", () => { const A = app(); if (A && !A.hidden) Fondo.congelar(fondoQuieto()); });
     $("#opArbol", cuerpo).addEventListener("change", alternarPanel);
     enlazar("opGlobos", "globos", () => ponerGlobos(S.prefs.globos));
     enlazar("opAtajos", "atajos", () => { S.vistasChat.forEach(pintarMensajes); pintarLista(); });
@@ -1973,7 +1993,13 @@ const App = (() => {
     });
     document.addEventListener("pointerdown", () => Sonido.despertar(), { passive: true });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.actual && S.chats[S.actual] && estaViendo(S.actual)) { marcarLeido(S.chats[S.actual]); pintarLista(); } });
-    window.addEventListener("resize", () => { const A = app(); if (A && !A.hidden) Fondo.congelar(esMovil()); }, { passive: true });
+    window.addEventListener("resize", () => { const A = app(); if (A && !A.hidden) Fondo.congelar(fondoQuieto()); }, { passive: true });
+    /* la primera vez en este equipo: si la animación del fondo va a tirones, se pasa solo a modo liviano */
+    if (!S.prefs.liviano && !S.prefs.fluidezProbada) setTimeout(() => Fondo.medirFluidez(fps => {
+      S.prefs.fluidezProbada = true;
+      if (fps < 30) { S.prefs.liviano = true; S.prefs.autoLiviano = true; aplicarTema(); }
+      guardarPrefs();
+    }), 1200);
     setInterval(() => { if (S.pestana === "estados") pintarLista(); }, 60000);
     if (S.cuenta && Almacen.leer("sesion", false)) mostrarApp();
     else pintarLogin();

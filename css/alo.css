@@ -373,7 +373,8 @@ kbd{display:inline-block;padding:1px 5px;border-radius:var(--r);border:1px solid
 .c-dia{display:flex;align-items:center;gap:10px;margin:12px 0 6px;font-size:11px;color:var(--ink3)}
 .c-dia::before,.c-dia::after{content:"";flex:1;height:1px;background:var(--linea)}
 /* transcripción ordenada (por defecto): nombre, una línea de color, el texto y la hora a la derecha */
-.grupo{position:relative;margin:10px 0 2px;padding:1px 0 1px 11px;border-left:2px solid rgba(var(--rc),.75);animation:entrar .25s ease-out}
+.grupo{position:relative;margin:10px 0 2px;padding:1px 0 1px 11px;border-left:2px solid rgba(var(--rc),.75)}
+.grupo.entra{animation:entrar .25s ease-out}
 .grupo.yo{border-left-color:rgba(var(--ac),.9)}
 @keyframes entrar{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .g-quien{font-size:11.5px;color:var(--ink3);margin:0 0 2px}
@@ -1040,3 +1041,8 @@ audio.m-reproductor{width:260px;height:36px}
 .visor-foto{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.86);cursor:zoom-out}
 .visor-foto img{max-width:94vw;max-height:92vh;box-shadow:0 0 30px rgba(0,0,0,.8)}
 .visor-foto button{position:absolute;top:10px;right:14px;border:0;background:none;color:#fff;font-size:34px;line-height:1}
+
+/* 0.6: dentro de la app el fondo y lo decorativo quedan quietos (sin lag en PCs modestos) */
+:root.fondo-quieto .banda-lineas,:root.liviano .banda-lineas{animation:none}
+:root.fondo-quieto .c-vacio img,:root.liviano .c-vacio img{animation:none}
+:root.liviano .toast,:root.liviano .menu,:root.liviano .visor{backdrop-filter:none;-webkit-backdrop-filter:none}

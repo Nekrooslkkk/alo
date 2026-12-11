@@ -49,7 +49,8 @@ const Fondo = (() => {
   }
 
   function medir() {
-    dpr = Math.min(window.devicePixelRatio || 1, movil() ? 1 : 1.25);
+    /* las cintas son luz difusa: se dibujan a menos resolución y nadie lo nota (y el PC respira) */
+    dpr = Math.min(window.devicePixelRatio || 1, movil() ? 1 : 1.25) * (poco() ? .6 : .8);
     W = window.innerWidth; H = window.innerHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     cv.style.width = W + "px"; cv.style.height = H + "px";
@@ -248,5 +249,13 @@ const Fondo = (() => {
     raiz.classList.toggle("fondo-quieto", quieto);
     if (quieto) detener(); else iniciar();
   }
-  return { montar, congelar, dibujar: () => dibujar(performance.now()), _CINTAS: CINTAS, _MALLAS: MALLAS };
+  /* ¿el equipo aguanta la animación? cuenta los cuadros por segundo un par de segundos */
+  function medirFluidez(cb, ms = 2400) {
+    if (document.hidden || liviano() || quieto) return cb(60);
+    let n = 0;
+    const ini = performance.now();
+    const paso = t => { n++; if (t - ini < ms) requestAnimationFrame(paso); else cb(n / ((t - ini) / 1000)); };
+    requestAnimationFrame(paso);
+  }
+  return { montar, congelar, medirFluidez, dibujar: () => dibujar(performance.now()), _CINTAS: CINTAS, _MALLAS: MALLAS };
 })();
