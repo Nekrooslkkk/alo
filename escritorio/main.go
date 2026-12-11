@@ -40,7 +40,7 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.6.0"
+var VERSION = "0.6.1"
 
 const puertoFijo = "47120"
 

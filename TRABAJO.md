@@ -19,6 +19,14 @@ Al empezar: `git pull`, lee esto y anótate en **En curso**. Al terminar: bórra
 5. **Tu año en Aló!** (en standby por decisión del autor): `Musica.resumenAnual()` y el Reproductor ya guardan lo necesario.
 
 ## Bitácora
+### 11 dic 2026 · Claude · v0.6.1: el fondo se mueve también dentro de la app, sin lag
+Vicente: «el diseño debe verse genial y sin lag, nada de bajarle lo lindo». La 0.6.0 congelaba el fondo dentro de la
+app; la 0.6.1 lo deja vivo: las cintas, mallas y chispas viajeras se dibujan en un **hilo aparte**
+(`js/fondo-hilo.js`, Web Worker + OffscreenCanvas, con calidad que se acomoda sola sin congelar), las animaciones CSS
+son solo de tarjeta de video (transform/opacity: cabeceras y logo ya no se repintan), y las preferencias v4 deshacen el
+modo liviano que se prendía solo. CPU 4× más lenta y sin tarjeta de video: inicio 60 cuadros/s, app con fondo animado
+51 cuadros/s, 42 letras en 0,42 s. `test/prueba_ui.js` revisa la migración y que el fondo vaya en hilo aparte.
+
 ### 11 dic 2026 · Claude · v0.6.0: WhatsApp, Instagram, Messenger y Telegram de verdad, todo se actualiza solo, sin lag
 Pedido de Vicente: «deja todo súper listo para WhatsApp, Telegram e Instagram… fácil, rápido e intuitivo; que al abrir
 te pida conectar tus otras mensajerías; actualizar rápido como una empresa; lo quiero probar con amigos; sin lag».

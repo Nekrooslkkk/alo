@@ -17,7 +17,7 @@
       "0409": {
         "identity": {
           "name": "cl.nekrodeinas.alo.aloservidor",
-          "version": "0.6.0.0"
+          "version": "0.6.1.0"
         },
         "description": "Servidor de Aló!",
         "minimum-os": "win10",
@@ -41,20 +41,20 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "0.6.0.0",
-          "product_version": "0.6.0.0"
+          "file_version": "0.6.1.0",
+          "product_version": "0.6.1.0"
         },
         "info": {
           "0409": {
             "Comments": "Mensajero con alma de Windows 7 y Messenger",
             "CompanyName": "Nekrodeinas",
             "FileDescription": "Servidor de Aló!",
-            "FileVersion": "0.6.0",
+            "FileVersion": "0.6.1",
             "InternalName": "AloServidor.exe",
             "LegalCopyright": "Aló! · Nekrodeinas · 2026",
             "OriginalFilename": "AloServidor.exe",
             "ProductName": "Aló!",
-            "ProductVersion": "0.6.0"
+            "ProductVersion": "0.6.1"
           }
         }
       }

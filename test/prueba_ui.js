@@ -174,7 +174,15 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   ctx = await b.newContext({ viewport: { width: 1280, height: 760 } }); p = await ctx.newPage(); hook(p);
   await p.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('alo1_prefs', JSON.stringify({ v: 2, tema: 'claro', tinte: 'rubi', fondo: 'rubi', intensidad: 80 })); } });
   await p.goto(URL); await entrar(p);
-  revisar(await p.evaluate(() => { const q = JSON.parse(localStorage.getItem('alo1_prefs')); return document.documentElement.dataset.tema === 'claro' && q.v === 3 && !('tinte' in q) && !('fondo' in q); }), 'migración 0.2 → 0.3: guarda el tema y suelta los fondos a elegir');
+  revisar(await p.evaluate(() => { const q = JSON.parse(localStorage.getItem('alo1_prefs')); return document.documentElement.dataset.tema === 'claro' && q.v === 4 && !('tinte' in q) && !('fondo' in q); }), 'migración 0.2 → actual: guarda el tema y suelta los fondos a elegir');
+  await ctx.close();
+
+  /* preferencias de la 0.6.0 (fondo quieto y modo liviano prendido solo): en la 0.6.1 el fondo vuelve a moverse */
+  ctx = await b.newContext({ viewport: { width: 1280, height: 760 } }); p = await ctx.newPage(); hook(p);
+  await p.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('alo1_prefs', JSON.stringify({ v: 3, tema: 'oscuro', fondoVivo: false, liviano: true, autoLiviano: true, fluidezProbada: true })); } });
+  await p.goto(URL); await entrar(p);
+  revisar(await p.evaluate(() => { const q = JSON.parse(localStorage.getItem('alo1_prefs')); return q.v === 4 && q.fondoVivo === true && !q.liviano && !document.documentElement.classList.contains('liviano') && !document.documentElement.classList.contains('fondo-quieto'); }), 'migración 0.6.0 → 0.6.1: el fondo vuelve a moverse (sin el modo liviano que se prendía solo)');
+  revisar(await p.evaluate(() => Fondo.enHilo()), 'el fondo se dibuja en un hilo aparte (OffscreenCanvas): no le quita fluidez a la app');
   await ctx.close();
 
   /* preferencias guardadas por la 0.1 (sin "v"): estrenan el Dark Aero */

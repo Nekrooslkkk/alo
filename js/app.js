@@ -8,14 +8,16 @@ const App = (() => {
   const DIA = 24 * 3600 * 1000;
   const ORDEN = ["alo", "wa", "ig", "fb", "tg", "mail", "otro"];
   const REDES_ESTADO = ["alo", "wa", "ig", "tg"];
-  const PREFS_BASE = { v: 3, tema: "oscuro", transparencia: true, liviano: false, fondoVivo: false, sonido: true, globos: false, atajos: true,
+  const PREFS_BASE = { v: 4, tema: "oscuro", transparencia: true, liviano: false, fondoVivo: true, sonido: true, globos: false, atajos: true,
     demo: true, demoVivo: true, panelNav: true, redesDemo: { alo: true, ig: true, wa: true, tg: true, mail: true } };
   function cargarPrefs() {
     const p = Almacen.leer("prefs", {}) || {};
     /* 0.1 → oscuro y transcripción; 0.2 → se van el color de ventana y los fondos a elegir (ahora hay un solo diseño) */
-    if (p.v !== 2 && p.v !== 3) Object.assign(p, { tema: "oscuro", globos: false });
+    if (p.v !== 2 && p.v !== 3 && p.v !== 4) Object.assign(p, { tema: "oscuro", globos: false });
+    /* 0.6.1: el fondo ya no da lag (hilo aparte): vuelve a moverse, y se deshace el modo liviano que se prendía solo */
+    if (p.v !== 4) { p.fondoVivo = true; if (p.autoLiviano) { p.liviano = false; p.autoLiviano = false; } p.fluidezProbada = false; }
     ["tinte", "intensidad", "fondo", "panelDet"].forEach(k => delete p[k]);
-    p.v = 3;
+    p.v = 4;
     return Object.assign({}, PREFS_BASE, p, { redesDemo: Object.assign({}, PREFS_BASE.redesDemo, p.redesDemo || {}) });
   }
   const S = {
@@ -345,7 +347,8 @@ const App = (() => {
   }
 
   /* ================= LA APP (pantalla completa) ================= */
-  /* dentro de la app el fondo queda quieto (la misma imagen, sin gastar): así no hay lag en PCs modestos */
+  /* el fondo se mueve también dentro de la app: lo dibuja un hilo aparte, así que no da lag.
+     En el celular queda quieto (la app lo tapa entero: animarlo solo gastaría batería). */
   const fondoQuieto = () => esMovil() || !S.prefs.fondoVivo;
   function mostrarApp() {
     document.documentElement.classList.remove("en-login");
@@ -1732,7 +1735,7 @@ const App = (() => {
       <h2 class="sec">Vidrio y rendimiento</h2>
       ${op("opVidrio", p.transparencia, "Vidrio esmerilado", "Las barras dejan ver el fondo, desenfocado. Apagado: vidrio sólido (más rápido).")}
       ${op("opLiviano", p.liviano, "Modo liviano", p.autoLiviano ? "Se prendió solo porque este equipo iba lento. Fondo quieto y sin desenfoque." : "Fondo quieto y sin desenfoque. Para computadores lentos.")}
-      ${op("opFondoVivo", p.fondoVivo, "Fondo animado también dentro de la app", "Se ve más vivo pero gasta más: en PCs lentos hace que todo vaya con lag. En el inicio de sesión siempre se mueve.")}
+      ${op("opFondoVivo", p.fondoVivo, "Fondo animado también dentro de la app", "Se dibuja en un hilo aparte: se mueve sin quitarle fluidez a la app. Apágalo si quieres ahorrar batería en un notebook.")}
       ${op("opArbol", p.panelNav, "Panel de navegación", "La columna de la izquierda con tus redes y los estados (en PC).")}
       <h2 class="sec">Mensajes</h2>
       ${op("opGlobos", p.globos, "Mensajes en globos", "Apagado: transcripción ordenada, con el nombre, una línea de color y la hora a la derecha.")}
@@ -2036,8 +2039,8 @@ const App = (() => {
     document.addEventListener("pointerdown", () => Sonido.despertar(), { passive: true });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.actual && S.chats[S.actual] && estaViendo(S.actual)) { marcarLeido(S.chats[S.actual]); pintarLista(); } });
     window.addEventListener("resize", () => { const A = app(); if (A && !A.hidden) Fondo.congelar(fondoQuieto()); }, { passive: true });
-    /* la primera vez en este equipo: si la animación del fondo va a tirones, se pasa solo a modo liviano */
-    if (!S.prefs.liviano && !S.prefs.fluidezProbada) setTimeout(() => Fondo.medirFluidez(fps => {
+    /* solo en navegadores viejos sin hilo aparte para el fondo: si la animación va a tirones, se pasa a modo liviano */
+    if (!Fondo.enHilo() && !S.prefs.liviano && !S.prefs.fluidezProbada) setTimeout(() => Fondo.medirFluidez(fps => {
       S.prefs.fluidezProbada = true;
       if (fps < 30) { S.prefs.liviano = true; S.prefs.autoLiviano = true; aplicarTema(); }
       guardarPrefs();
