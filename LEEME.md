@@ -19,6 +19,8 @@ WhatsApp, Instagram y Telegram. Lees tus mensajes sin caer en el feed.
 
 El plan completo, con fuentes y riesgos de cada red, está en [`PLAN.md`](PLAN.md).
 
+> **¿Qué falta para que Aló! sea seguro, se instale sin miedo y la gente lo use?** Está en [`ANALISIS.md`](ANALISIS.md).
+
 ## Abrirla
 
 **En internet:** https://nekrooslkkk.github.io/alo/ (GitHub Pages, sale de la rama `main` tal cual).

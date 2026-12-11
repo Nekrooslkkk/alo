@@ -10,6 +10,8 @@ Al empezar: `git pull`, lee esto y anótate en **En curso**. Al terminar: bórra
 | — | (nadie trabajando ahora) | — | — |
 
 ## Próximo (todavía sin dueño: lo toma a quien Vicente se lo pida)
+**La escalera completa, con prioridades y fuentes, está en `ANALISIS.md` (11 dic 2026).** Lo primero: firmar la ficha de
+actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Actions.
 1. **Cuidandroga dentro de Aló!, con una sola cuenta:** analizado y con plan en `PLAN.md ▸ 8` (mediano: el servidor de
    Aló! valida contra la función `login-username` de Supabase del foro; el foro entra como sección).
 2. **Avisos con la app cerrada** (notificaciones en Android y Windows) y **fotos de perfil reales** (hoy: emoji y fondo).
