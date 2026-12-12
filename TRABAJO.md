@@ -21,6 +21,50 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
 5. **Tu año en Aló!** (en standby por decisión del autor): `Musica.resumenAnual()` y el Reproductor ya guardan lo necesario.
 
 ## Bitácora
+### 12 dic 2026 · Claude · v0.7.0: tus chats ordenados como WhatsApp, estados, audios, stickers, visor, ventana Vista y logo nuevo
+Pedido de Vicente después de conectar su WhatsApp real: los avisos de los chats archivados salieron todos «volando»,
+no se separaban archivados, no se veían los estados, y quería la ventana con sus botones estilo Vista, avisos afuera de
+la app, visor de fotos y de video de verdad, audios y stickers, y un logo «potente».
+- **Servidor:** `m.tag` (archivados/fijados), datos por sala y reglas de avisos guardados en el registro y entregados en
+  `/sync` (antes se aceptaban y se botaban: por eso se perdió lo archivado). Silenciar con `com.beeper.mute` (se anuncia
+  `com.beeper.account_data_mute`). `POST /_alo/actualizar` (dueño) = «Buscar actualizaciones ahora»; `/_alo/estado`
+  trae `revision` (cuándo revisó y qué pasó).
+- **Puentes:** `tag_only_on_create`/`mute_only_on_create` en false (lo que archivas, fijas o silencias en el celu llega
+  siempre), `archive_tag: m.lowpriority`, estados de WhatsApp encendidos (`status@broadcast` → pestaña Estados), «~»
+  para quien no está en tus contactos (como WhatsApp) y 200 chats al conectar. La app le pide una vez al puente
+  `!wa sync appstate regular_low regular_high` (en una sala solo con su bot) para recuperar lo archivado de antes.
+- **App:** filas «Archivados» y «Solicitudes de mensajes» arriba; filtros Todos · No leídos · Contactos · Grupos ·
+  Comunidades (las de WhatsApp, con sus grupos adentro); «📌 Fijados»; menú del chat (clic derecho, mantener apretado o
+  ⋯): fijar, archivar, silenciar 8 h/1 semana/siempre, leído/no leído, info, bloquear y eliminar (estos dos llegan a la
+  app de verdad); ventana **Info del grupo** (foto grande, descripción, comunidad, participantes, fotos y videos).
+  **Avisos sin avalancha:** solo lo de los últimos 3 minutos, nada del historial que trae el puente, ni de archivados,
+  silenciados o solicitudes; más de 3 de golpe = un solo globito; leído en el celu = leído en Aló!. «Trayendo tus
+  chats…» con la barra de Vista. Solicitudes: lo que Instagram/Messenger marcan como solicitud + chats NUEVOS de
+  WhatsApp de gente que no está en tus contactos donde no has escrito (nunca grupos ni el historial del principio).
+- **Estados de WhatsApp** en Estados (foto o video, y el «visto» le llega a tu contacto); **zumbido desde otras apps**
+  (el texto «🔔 ¡Zumbido!» suena aunque llegue por WhatsApp; máximo uno cada 15 s por chat y 4 por minuto);
+  **editar** (m.replace), **eliminar para mí**, guardar medios.
+- **`js/medios.js`:** notas de voz en OGG/Opus como las pide WhatsApp (el WebM que graba Chrome se cambia de caja sin
+  volver a comprimir: páginas y CRC de Ogg hechos a mano), WAV, Opus con WebCodecs. Notas de voz con su onda, 1×/1,5×/2×,
+  y siguen solas como en WhatsApp. **Stickers:** los que pasan por tus chats quedan a mano y se crean con cualquier foto
+  (WebP 512×512).
+- **`js/visor.js`:** Visualizador de fotos estilo Vista (zoom 2 %–6400 % con rueda o pellizco, hasta ver píxeles;
+  girar, presentación, copiar, guardar en PNG/JPG/WebP) y Reproductor de video estilo WMP11 (botón redondo, ±10 s,
+  velocidad, zoom adentro del video, repetir, imagen en imagen, foto del cuadro y guardar en original/WebM/WAV/OGG/PNG/JPG).
+- **Aló! para Windows (`escritorio/marco.go`):** sin la barra de Windows 11 (los botones de Aló! estilo Vista,
+  dibujados por la app), arrastrar y cambiar el tamaño, Aero Snap intacto, maximizar justo al área útil, esquinas
+  cuadradas; **globito de avisos estilo MSN** abajo a la derecha afuera de la app (`aviso.html`, otra ventanita
+  WebView2 escondida); **bandeja** (cerrar = sigue avisando; clic derecho ▸ Salir) y abrir con Windows; el zumbido
+  sacude la ventana. Se prueba en Wine sin WebView2: `escritorio/marco_test.go` (go test para Windows).
+- **Logo nuevo** (`scripts/logo.py`): disco de cromo con bisel y sus números como en un teléfono de verdad, cara de
+  esfera esmeralda, celular-ojo, auricular rubí como sonrisa con cordón enrulado; `logo-chico.svg` para 16–32 px;
+  «ALÓ!» gordo, en 3D y de colores (`img/alo-letras.svg`, letras de Baloo 2 ExtraBold, licencia OFL) en el inicio.
+- **Pruebas:** `test/prueba_puentes.js` ampliada (archivado, silenciado, solicitud, comunidad, estado, sticker, nota de
+  voz, zumbido, editar, visor, reproductor, info del grupo, eliminar, buscar actualizaciones): TODO BIEN; UI, servidor,
+  música verdes; Wine: `marco_test` PASA.
+- **Pendiente honesto:** archivar/fijar/silenciar desde Aló! todavía no viaja al celular (el puente de mautrix no recibe
+  esos datos por la vía de los appservices: hay que parcharlo al armarlo, 0.7.1). Bloquear, eliminar y aceptar sí viajan.
+
 ### 11 dic 2026 · Claude · v0.6.1: el fondo se mueve también dentro de la app, sin lag
 Vicente: «el diseño debe verse genial y sin lag, nada de bajarle lo lindo». La 0.6.0 congelaba el fondo dentro de la
 app; la 0.6.1 lo deja vivo: las cintas, mallas y chispas viajeras se dibujan en un **hilo aparte**

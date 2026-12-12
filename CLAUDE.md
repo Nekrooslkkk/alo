@@ -40,7 +40,12 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 ## Reglas técnicas
 - Vanilla JS (ES6), **sin build, sin npm, sin frameworks**. Se abre con `python3 -m http.server`.
 - Identificadores y comentarios en español, `"use strict"`, funciones cortas, `const` de primer nivel.
-- Orden de carga fijo en `index.html`: `alo-config → util → qr → emoji → fondo → ventanas → redes → demo → matrix → puentes → musica → reproductor → app`.
+- Orden de carga fijo en `index.html`: `alo-config → util → qr → emoji → fondo-hilo → fondo → ventanas → redes → demo → matrix → puentes → musica → reproductor → medios → visor → app`.
+- **0.7:** `js/medios.js` (Ogg/Opus, WAV, notas de voz), `js/visor.js` (fotos estilo Vista, video estilo WMP11),
+  `aviso.html` (el globito de Windows; `scripts/empaquetar.sh` lo copia), `escritorio/marco.go` (ventana sin barra de
+  Windows, globito y bandeja; se prueba en Wine con `GOOS=windows go test -c` y `marco.test.exe -test.v`),
+  `scripts/logo.py` (logo e íconos: `img/logo.svg`, `img/logo-chico.svg`, `img/alo-letras.svg`; los PNG de
+  `img/iconos/` se sacan del SVG con Chromium). En el servidor, los datos por sala (`dato_sala`) van al registro.
 - **Lo nativo (0.5):** `servidor/` (Go, el Servidor de Aló!), `escritorio/` (Go + WebView2, `Alo.exe`), `android/`
   (WebView, APK sin Gradle), `instalador/` (NSIS). Todo se arma con `bash scripts/empaquetar.sh todo`; los binarios van a
   `dist/` (no se suben) y lo descargable a `descargas/` (sí se sube: lo sirve Pages). Sin cgo: así se compila para

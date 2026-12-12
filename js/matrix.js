@@ -600,6 +600,23 @@ const Matrix = (() => {
     if (!fotos.has(mxc)) bajarFoto(mxc).then(u => { if (u && listo) listo(u); });
     return null;
   }
+  /* habla con el bot de un puente (en una sala solo con él, que se crea si no existe): órdenes como
+     «!wa sync appstate». Esa sala no se muestra como chat. */
+  async function ordenPuente(bot, texto) {
+    const gente = x => Object.keys(x.miembros).filter(u => ["join", "invite"].includes(x.miembros[u].membresia));
+    const s = Object.values(salas).find(x => { const g = gente(x); return g.length === 2 && g.includes(bot); });
+    let rid = s && s.id;
+    if (!rid) {
+      rid = (await api("POST", "/_matrix/client/v3/createRoom", { preset: "private_chat", is_direct: true, invite: [bot] })).room_id;
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 250));
+        const x = salas[rid];
+        if (x && x.miembros[bot] && x.miembros[bot].membresia === "join") break;
+      }
+    }
+    return enviarContenido({ id: "mx:" + rid }, { msgtype: "m.text", body: texto }, uid());
+  }
+
   /* marcar un estado de WhatsApp como visto (tu contacto ve que lo viste, como en el celu) */
   function leerEvento(sala, evento) {
     if (!ses || !sala || !evento) return;
@@ -650,5 +667,5 @@ const Matrix = (() => {
 
   return { id, entrar, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
-    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento };
+    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente };
 })();

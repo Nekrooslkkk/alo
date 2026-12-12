@@ -35,7 +35,7 @@ python3 -m http.server 8731
 Sin servidor, pon cualquier nombre y una contraseña: la cuenta es **local** (vive en este navegador). Entras con
 **chats de muestra** inventados para probar todo. Los apagas en *Cuentas* ▸ *Muestra*.
 
-## Descargas (0.6)
+## Descargas (0.7)
 
 | | Qué es | Dónde |
 |---|---|---|
@@ -46,6 +46,18 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 **Desde la 0.6 todo se actualiza solo** (ver abajo): esta es la última vez que hay que instalar a mano.
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
+
+## Lo nuevo de la 0.7
+- **Tus chats ordenados como en WhatsApp:** Archivados y Solicitudes arriba, filtros Contactos · Grupos · Comunidades,
+  fijados, y clic derecho (o mantener apretado en el celu) para fijar, archivar, silenciar, bloquear o eliminar.
+  Lo que tienes archivado, fijado o silenciado en el celu llega igual a Aló!.
+- **Sin lluvia de avisos** al conectar WhatsApp: solo avisa lo nuevo de verdad, y si llegan muchos juntos, un solo globito.
+- **Estados de WhatsApp** en Estados, **notas de voz** (llegan como nota de voz de verdad), **stickers**, **editar**,
+  **zumbido** aunque te lo manden por WhatsApp, **info del grupo**.
+- **Visor de fotos** con zoom sin límite y **reproductor de video** estilo Windows Media Player que guarda en varios formatos.
+- **Aló! para Windows** con la barra de botones de Aló! (estilo Vista, no la de Windows 11), **globitos de aviso afuera
+  de la app** (como MSN) y el ícono en la **bandeja** para que siga avisando aunque cierres la ventana.
+- **Logo nuevo** y «Buscar actualizaciones ahora» en Opciones.
 
 ## Cuentas de verdad: el Servidor de Aló! (tu PC)
 
@@ -155,9 +167,12 @@ js/
 ├── matrix.js         conector Matrix real: entrar, crear cuenta (con invitación), sync, invitaciones, escribiendo…, presencia, buscar gente, puentes
 ├── musica.js         cerebro del reproductor: lectura de nombres, ID3v2/ID3v1, correcciones y resumen anual
 ├── reproductor.js    interfaz del Reproductor de Aló! (WMP11 + WM6.5, IndexedDB, playlists y editor)
+├── medios.js         notas de voz en OGG/Opus (como las pide WhatsApp), WAV y Opus hechos a mano
+├── visor.js          Visualizador de fotos (estilo Vista) y Reproductor de video (estilo WMP11)
 └── app.js            la app: login, barra con orbe y menú, chat, correo Hotmail, estados con fotos, perfiles, cuentas, opciones
 alo-config.js         configuración de esta copia (vacía en Pages; el servidor, el .exe y la APK entregan la suya)
-img/logo.svg          logo generado por scripts/logo.js; img/iconos/ lo trae en PNG (scripts/iconos.js)
+img/logo.svg          logo (0.7) generado por scripts/logo.py, con logo-chico.svg y alo-letras.svg; img/iconos/ en PNG
+aviso.html            el globito de avisos de Aló! para Windows (abajo a la derecha, como el de MSN)
 servidor/             Servidor de Aló! en Go: cuentas, chats y sync (lo básico de Matrix), sirve la app; un solo .exe
 escritorio/           Aló! para Windows en Go + WebView2 (ventana propia, ícono, una sola instancia)
 android/              Aló! para Android (WebView con la app adentro), sin Gradle: scripts/apk.sh
@@ -170,7 +185,7 @@ sw.js                 caché para abrir sin internet
 test/                 pruebas con Playwright + servidor Matrix local
 ```
 
-Orden de carga: `util → emoji → fondo → ventanas → redes → demo → matrix → musica → reproductor → app` (todo con `defer`).
+Orden de carga: `alo-config → util → qr → emoji → fondo-hilo → fondo → ventanas → redes → demo → matrix → puentes → musica → reproductor → medios → visor → app` (todo con `defer`).
 Estilo: identificadores en español, `"use strict"`, funciones cortas.
 
 ## Probar

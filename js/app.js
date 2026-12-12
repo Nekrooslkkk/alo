@@ -33,7 +33,7 @@ const App = (() => {
   const CONECTORES = { demo: Demo, matrix: Matrix };
   const norm = s => String(s || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
   const yo = () => Object.assign({ estado: "en_linea", emoji: "😎", fondo: "f1", mensaje: "" }, S.cuenta || {});
-  const LOGO = '<img src="img/logo.svg" alt="">';
+  const LOGO = '<img src="img/logo-chico.svg" alt="">'; // el logo simplificado: se lee bien en 16–40 px
   const G_X = '<svg viewBox="0 0 15 13" aria-hidden="true"><path d="M3.3 1.6 7.5 5l4.2-3.4 1.6 1.6L9.4 6.5l3.9 3.3-1.6 1.6-4.2-3.4-4.2 3.4-1.6-1.6 3.9-3.3L1.7 3.2Z"/></svg>';
   const nombreEstado = k => (k === "desconectado" ? "Aparecer sin conexión" : ESTADOS[k] || "");
   /* ---------- servidor de Aló! (o cualquier servidor Matrix) ---------- */
@@ -156,7 +156,7 @@ const App = (() => {
       (c && c.modo !== "servidor" ? "" : "Primera vez: elige un nombre y una contraseña y tu cuenta se crea en este equipo.");
     L.innerHTML = `<div class="lg-caja">
       <div class="lg-tile"><div class="lg-logo"><img src="img/logo.svg" alt="Logo de Aló!: un celular antiguo de ojo, un auricular de sonrisa y el disco de un teléfono de rueda"></div></div>
-      <h1 class="marca">ALÓ!</h1>
+      <h1 class="marca letras"><img src="img/alo-letras.svg" alt="Aló!"></h1>
       <form class="lg-form" novalidate>
         <div class="lg-fila"><input type="text" id="lgNombre" placeholder="${hs ? "Usuario" : "Nombre"}" aria-label="${hs ? "Usuario" : "Nombre"}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" value="${esc(usuario || "")}"></div>
         <div class="lg-fila"><input type="password" id="lgClave" placeholder="Contraseña" aria-label="Contraseña" autocomplete="${crear || !c ? "new-password" : "current-password"}">
@@ -369,15 +369,41 @@ const App = (() => {
     if (enServidor()) {
       if (!Matrix.sesion()) return pintarLogin("Tu sesión se cerró: vuelve a entrar.");
       Matrix.presencia(yo());
-      Puentes.cargar().then(r => { refrescarPuentes(); if (r) Puentes.bienvenida(S.cuenta.usuario); });
+      Puentes.cargar().then(r => { refrescarPuentes(); if (r) Puentes.bienvenida(S.cuenta.usuario); setTimeout(resincronizarWhatsApp, 12000); });
       clearInterval(mostrarApp.t);
       /* cada 5 minutos: ¿alguna app se desconectó? (por ejemplo, cerraron la sesión desde el celular) */
-      mostrarApp.t = setInterval(() => Puentes.cargar().then(revisarPuentesCaidos), 5 * 60000);
+      mostrarApp.t = setInterval(() => Puentes.cargar().then(() => { revisarPuentesCaidos(); resincronizarWhatsApp(); }), 5 * 60000);
     }
+    setTimeout(ofrecerExeNuevo, 4000);
     Sonido.tocar("conectar");
   }
   function refrescarPuentes() { pintarLista(); pintarCuentas(); }
   const avisadas = new Set();
+  /* 0.7, una sola vez por cuenta: el servidor antes no guardaba archivados, fijados ni silenciados. Se le pide al
+     puente de WhatsApp que los vuelva a traer del celu («sync appstate»), y quedan como en tu teléfono. */
+  async function resincronizarWhatsApp() {
+    const ses = Matrix.sesion();
+    if (!ses || !Puentes.hay() || !Matrix.listo()) return;
+    const wa = Puentes.deRed("wa");
+    if (!wa || !wa.bot || !(wa.cuentas || []).length) return;
+    const ruta = "/_matrix/client/v3/user/" + encodeURIComponent(ses.usuario) + "/account_data/cl.alo.migracion";
+    let hecho = {};
+    try { hecho = await Matrix.alo("GET", ruta); } catch (e) { if (e.status !== 404) return; }
+    if (hecho && hecho.wa_appstate_07) return;
+    try {
+      await Matrix.ordenPuente(wa.bot, "!wa sync appstate regular_low regular_high");
+      await Matrix.alo("PUT", ruta, Object.assign({}, hecho, { wa_appstate_07: true }));
+      toast({ titulo: "Aló! · WhatsApp", texto: "Trayendo tus chats archivados, fijados y silenciados desde el celu…", red: "wa", dura: 5000 });
+    } catch (e) { /* se intenta la próxima vez */ }
+  }
+  /* el .exe viejo no trae la barra estilo Vista, los avisos afuera ni la bandeja: se ofrece el instalador nuevo (una vez) */
+  function ofrecerExeNuevo() {
+    if (CFG.nativo !== "windows" || typeof window.aloVentana === "function" || Almacen.leer("ofrecidoExe07", false)) return;
+    Almacen.escribir("ofrecidoExe07", true);
+    toast({ titulo: "Aló! para Windows nuevo", texto: "Trae la barra con los botones de Aló! (estilo Vista), los avisos abajo a la derecha aunque cierres la ventana y el ícono en la bandeja. Toca para bajar el instalador: se instala encima y no se pierde nada.", dura: 30000,
+      alClick: () => abrirFuera(DESCARGAS + "Alo-Instalador.exe") });
+  }
+
   function revisarPuentesCaidos() {
     refrescarPuentes();
     ((Puentes.datos() || {}).puentes || []).forEach(p => (p.cuentas || []).forEach(c => {
@@ -2181,6 +2207,13 @@ const App = (() => {
       ${op("opGlobos", p.globos, "Mensajes en globos", "Apagado: transcripción ordenada, con el nombre, una línea de color y la hora a la derecha.")}
       ${op("opAtajos", p.atajos, "Convertir atajos en emoticonos", "(y) → 👍, :) → 🙂, (l) → ❤️ … la lista está en Ayuda.")}
       ${op("opSonido", p.sonido, "Sonidos", "Campanita al llegar un mensaje y el zumbido.")}
+      ${CFG.nativo === "windows" && CFG.ventana && typeof window.aloConfigVentana === "function" ? `<h2 class="sec">Ventana de Aló! (Windows)</h2>
+      ${op("opMarco", CFG.ventana.marco !== "windows", "Barra de Aló! con los botones estilo Vista", "Apagado: la barra normal de Windows. Se estrena al reabrir Aló!.")}
+      ${op("opBandeja", CFG.ventana.bandeja, "Seguir en la bandeja al cerrar", "Aló! queda al lado del reloj y te sigue avisando. Para salir del todo: clic derecho en su ícono ▸ Salir de Aló!.")}
+      ${op("opAvisosAfuera", CFG.ventana.avisos, "Avisos afuera de la app", "El globito de Aló! abajo a la derecha (como el de MSN) cuando la ventana no está al frente. Se estrena al reabrir Aló!.")}
+      ${op("opInicio", CFG.ventana.inicio, "Abrir Aló! al encender el PC", "Parte escondido en la bandeja, listo para avisarte.")}
+      <button class="btn" id="opReabrir" type="button" hidden>Reabrir Aló! ahora</button>` : ""}
+      ${!CFG.nativo && "Notification" in window && Notification.permission !== "granted" ? `<h2 class="sec">Avisos</h2><div class="op-act"><div><b>Avisos del navegador</b><small>${Notification.permission === "denied" ? "Este navegador tiene bloqueados los avisos de Aló!: se cambia en el candado de la barra de direcciones." : "Para que te avise aunque estés en otra pestaña."}</small></div>${Notification.permission === "denied" ? "" : '<button class="btn" id="opNotif" type="button">Permitir avisos</button>'}</div>` : ""}
       <h2 class="sec">Actualizaciones</h2>
       <div class="op-act"><div><b>Aló! ${VERSION}</b><small id="opVersiones">${enServidor() ? "Preguntándole al servidor…" : "Se actualiza sola desde internet."}</small></div><button class="btn" id="opBuscarAct" type="button">Buscar actualizaciones ahora</button></div>
       <p class="nota" id="opActRes" aria-live="polite"></p>
@@ -2198,6 +2231,17 @@ const App = (() => {
     enlazar("opAtajos", "atajos", () => { S.vistasChat.forEach(pintarMensajes); pintarLista(); });
     enlazar("opSonido", "sonido", () => { Sonido.activo = S.prefs.sonido; });
     $("#opBuscarAct", cuerpo).addEventListener("click", e => buscarActualizaciones(e.currentTarget, $("#opActRes", cuerpo)));
+    if ($("#opNotif", cuerpo)) $("#opNotif", cuerpo).addEventListener("click", () => Notification.requestPermission().then(refrescarOpciones));
+    if ($("#opMarco", cuerpo)) {
+      const v = CFG.ventana, reabrir = $("#opReabrir", cuerpo);
+      const guardar = async () => {
+        const nuevo = { marco: $("#opMarco", cuerpo).checked ? "propio" : "windows", bandeja: $("#opBandeja", cuerpo).checked, avisos: $("#opAvisosAfuera", cuerpo).checked, inicio: $("#opInicio", cuerpo).checked };
+        try { Object.assign(v, JSON.parse(await window.aloConfigVentana(JSON.stringify(nuevo)))); } catch (e) { /* sin cambios */ }
+        reabrir.hidden = !((nuevo.marco === "propio") !== (CFG.marco === "propio") || (nuevo.avisos && !v.hayAviso));
+      };
+      ["opMarco", "opBandeja", "opAvisosAfuera", "opInicio"].forEach(id => $("#" + id, cuerpo).addEventListener("change", guardar));
+      reabrir.addEventListener("click", () => window.aloReiniciar && window.aloReiniciar());
+    }
     if (enServidor() && Matrix.sesion()) Matrix.alo("GET", "/_alo/estado").then(e => {
       const x = $("#opVersiones", cuerpo), r = e.revision || {};
       if (x) x.textContent = "Servidor " + e.version + " · app del servidor " + (e.app || e.version) + (r.cuando ? " · revisó " + haceCuanto(r.cuando) : "");
@@ -2578,8 +2622,31 @@ const App = (() => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && $("#buscar")) { e.preventDefault(); $("#buscar").focus(); }
   }
 
+  /* ---------- Aló! para Windows: la barra con los botones de Aló! (los de Vista, no los de Windows 11) ---------- */
+  const HT = { o: 10, e: 11, n: 12, no: 13, ne: 14, s: 15, so: 16, se: 17 }; // los códigos de Windows para cada borde
+  function montarMarco() {
+    if (CFG.marco !== "propio" || typeof window.aloVentana !== "function" || $("#marco")) return;
+    document.documentElement.classList.add("marco-propio");
+    const G_MIN = '<svg viewBox="0 0 14 12" aria-hidden="true"><path d="M3.5 7.4h7v2.6h-7z"/></svg>';
+    const G_MAX = '<svg class="g-max" viewBox="0 0 14 12" aria-hidden="true"><path fill-rule="evenodd" d="M2.6 1.6h8.8v8.8H2.6zM4.3 4.4v4.3h5.4V4.4z"/></svg>' +
+      '<svg class="g-rest" viewBox="0 0 14 12" aria-hidden="true"><path fill-rule="evenodd" d="M4.6.8h7.2v6.6H10V2.8H4.6zM2.2 3.6h7.2v7.4H2.2zm1.5 2.4v3.6h4.2V6z"/></svg>';
+    const m = nodo(`<div id="marco"><div class="m-arrastre"></div><span class="m-btns"><button type="button" class="cb min" data-mv="min" aria-label="Minimizar" title="Minimizar">${G_MIN}</button><button type="button" class="cb max" data-mv="max" aria-label="Maximizar" title="Maximizar">${G_MAX}</button><button type="button" class="cb cerrar" data-mv="cerrar" aria-label="Cerrar" title="Cerrar">${G_X}</button></span>${Object.keys(HT).map(b => `<i class="m-borde m-${b}" data-ht="${HT[b]}"></i>`).join("")}</div>`);
+    document.body.appendChild(m);
+    const pedir = a => Promise.resolve(window.aloVentana(a)).then(r => { document.documentElement.classList.toggle("maximizada", r === "max"); }).catch(() => {});
+    m.addEventListener("click", e => { const b = e.target.closest("[data-mv]"); if (b) pedir(b.dataset.mv); });
+    m.addEventListener("pointerdown", e => { const b = e.target.closest("[data-ht]"); if (b && e.button === 0) { e.preventDefault(); pedir("redim:" + b.dataset.ht); } });
+    /* arrastrar la ventana desde la barra de arriba de la app (o la franja de arriba en el inicio de sesión) */
+    const esZona = t => t.closest(".barra, .m-arrastre") && !t.closest("button, input, a, select, textarea, label, .direccion, .busca-v");
+    document.addEventListener("pointerdown", e => { if (e.button === 0 && e.detail < 2 && esZona(e.target)) pedir("arrastrar"); });
+    document.addEventListener("dblclick", e => { if (esZona(e.target)) pedir("max"); });
+    document.addEventListener("contextmenu", e => { if (esZona(e.target)) { e.preventDefault(); pedir("menu"); } });
+    window.AloVentana = est => document.documentElement.classList.toggle("maximizada", !!(est && est.max));
+    pedir("");
+  }
+
   function iniciar() {
     aplicarTema();
+    montarMarco();
     Sonido.activo = S.prefs.sonido;
     Fondo.montar();
     probarFuenteEmoji();

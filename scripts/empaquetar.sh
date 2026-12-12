@@ -22,7 +22,7 @@ mkdir -p dist descargas
 copiar_app() {
   local dest="$1"
   rm -rf "$dest"; mkdir -p "$dest"
-  cp index.html alo-config.js manifest.webmanifest sw.js "$dest/"
+  cp index.html aviso.html alo-config.js manifest.webmanifest sw.js "$dest/"
   cp -r css js img fonts "$dest/"
 }
 

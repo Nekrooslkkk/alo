@@ -40,12 +40,13 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.6.1"
+var VERSION = "0.7.0"
 
 const puertoFijo = "47120"
 
 var (
 	ventana   webview2.WebView
+	avisoW    webview2.WebView // el globito de avisos (otra ventanita con la misma app web)
 	ventanaMu sync.Mutex
 	user32    = windows.NewLazySystemDLL("user32.dll")
 	pFlash    = user32.NewProc("FlashWindowEx")
@@ -115,7 +116,12 @@ func traerAlFrente() {
 	}
 	hwnd := uintptr(w.Window())
 	w.Dispatch(func() {
-		pMostrar.Call(hwnd, 9) // SW_RESTORE
+		if v, _, _ := pIsWindowVisible.Call(hwnd); v == 0 {
+			pMostrar.Call(hwnd, swShow) // estaba en la bandeja
+		}
+		if i, _, _ := pIsIconic.Call(hwnd); i != 0 {
+			pMostrar.Call(hwnd, swRestore)
+		}
 		pFrente.Call(hwnd)
 	})
 }
@@ -165,9 +171,18 @@ func carpetaApp() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo"
 
 func versionWeb() string { return web.Load().(webActual).version }
 
-/* cada 6 horas: ¿hay una app más nueva? se baja y se avisa; si la ventana misma quedó vieja, se ofrece el instalador */
+/*
+cada 6 horas (o al tiro con "Buscar actualizaciones ahora"): ¿hay una app más nueva? se baja y se avisa;
+
+	si la ventana misma quedó vieja, se ofrece el instalador
+*/
+var revisarYa = make(chan struct{}, 1)
+
 func actualizarSolo() {
-	time.Sleep(15 * time.Second)
+	select {
+	case <-time.After(15 * time.Second):
+	case <-revisarYa:
+	}
 	for {
 		ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Minute)
 		if f, err := comun.LeerFicha(ctx); err == nil {
@@ -183,7 +198,10 @@ func actualizarSolo() {
 			}
 		}
 		cancelar()
-		time.Sleep(6 * time.Hour)
+		select {
+		case <-time.After(6 * time.Hour):
+		case <-revisarYa:
+		}
 	}
 }
 
@@ -197,7 +215,12 @@ func evaluar(js string) {
 }
 
 func configJS() string {
-	cfg := map[string]any{"nativo": "windows", "version": VERSION, "versionApp": versionWeb()}
+	c := config()
+	cfg := map[string]any{"nativo": "windows", "version": VERSION, "versionApp": versionWeb(),
+		"ventana": map[string]any{"marco": c.Marco, "bandeja": c.Bandeja, "avisos": c.Avisos, "inicio": c.Inicio}}
+	if marcoPropio {
+		cfg["marco"] = "propio" // la app dibuja la barra con los botones de Aló! (sin la barra de Windows)
+	}
 	if rutaServidor() != "" {
 		cfg["servidor"] = "http://localhost:8008"
 		cfg["servidorLocal"] = true
@@ -221,8 +244,19 @@ func main() {
 	runtime.LockOSThread()
 	datos := filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo")
 	_ = os.MkdirAll(datos, 0o755)
+	leerConfigVentana()
+	for _, a := range os.Args[1:] {
+		if a == "--bandeja" {
+			arrancarOcu = true // se abrió con Windows: parte en la bandeja, sin ventana
+		}
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:"+puertoFijo)
+	/* "Reiniciar Aló!": el Aló! de antes todavía está soltando el puerto */
+	for i := 0; err != nil && i < 30 && len(os.Args) > 1 && os.Args[1] == "--reinicio"; i++ {
+		time.Sleep(200 * time.Millisecond)
+		ln, err = net.Listen("tcp", "127.0.0.1:"+puertoFijo)
+	}
 	if err != nil {
 		/* ¿ya hay un Aló! abierto? entonces se trae al frente ese y listo */
 		if r, err2 := http.Get("http://127.0.0.1:" + puertoFijo + "/_alo/traer"); err2 == nil {
@@ -275,11 +309,15 @@ func main() {
 	}))
 	go http.Serve(ln, mux)
 
+	/* la barra de Aló! (o la de Windows, si así lo eligió): el gancho le pone nuestro procedimiento a la ventana al nacer */
+	marcoPropio = config().Marco == "propio"
+	esperarVentana("principal")
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		AutoFocus:     true,
 		DataPath:      filepath.Join(datos, "WebView2"),
 		WindowOptions: webview2.WindowOptions{Title: "Aló!", Width: 1280, Height: 800, IconId: 1, Center: true},
 	})
+	soltarGancho()
 	if w == nil {
 		aviso("Aló! necesita el componente «Microsoft Edge WebView2», que viene con Windows 10 y 11.\n\n" +
 			"Parece que en este PC falta. Ahora se abrirá la página de Microsoft para instalarlo; después abre Aló! de nuevo.")
@@ -290,11 +328,117 @@ func main() {
 	ventanaMu.Lock()
 	ventana = w
 	ventanaMu.Unlock()
+	hwnd := uintptr(w.Window())
+	prepararPrincipal(hwnd)
+	escondidaAlNacer = false // de aquí en adelante se muestra cuando la abran (desde la bandeja)
 	w.SetSize(880, 560, webview2.HintMin)
 	_ = w.Bind("aloAbrirFuera", func(url string) { abrirFuera(url) })
 	_ = w.Bind("aloParpadear", func() { parpadear() })
 	_ = w.Bind("aloEncenderServidor", func() bool { return encenderServidor() })
-	w.Navigate("http://" + ln.Addr().String() + "/index.html")
+	_ = w.Bind("aloVentana", func(a string) string { return accionVentana(a) })
+	_ = w.Bind("aloTemblar", func() { temblarVentana() })
+	_ = w.Bind("aloAviso", func(datos string) { mostrarAviso(datos) })
+	_ = w.Bind("aloRevisarActualizacion", func() {
+		select {
+		case revisarYa <- struct{}{}:
+		default:
+		}
+	})
+	_ = w.Bind("aloConfigVentana", func(datos string) string { return cambiarConfigVentana(datos) })
+	_ = w.Bind("aloReiniciar", func() { reiniciarAlo() })
+	_ = w.Bind("aloSalir", func() { salirDelTodo() })
+	base := "http://" + ln.Addr().String()
+	w.Navigate(base + "/index.html")
+	listaVentana = true
+	/* el globito de avisos: otra ventanita (nace escondida, fuera de la pantalla y sin botón en la barra de tareas) */
+	if config().Avisos {
+		crearAviso(datos, base)
+	}
 	go actualizarSolo()
 	w.Run()
+}
+
+func crearAviso(datos, base string) {
+	defer func() {
+		if r := recover(); r != nil { // si el globito falla, Aló! sigue igual (sin globito afuera)
+			avisoW, hwndAviso = nil, 0
+		}
+	}()
+	esperarVentana("aviso")
+	a := webview2.NewWithOptions(webview2.WebViewOptions{
+		DataPath:      filepath.Join(datos, "WebView2"),
+		WindowOptions: webview2.WindowOptions{Title: "Aló! · avisos", Width: 330, Height: 126, IconId: 1},
+	})
+	soltarGancho()
+	if a == nil {
+		return
+	}
+	if procOriginalAviso == 0 {
+		/* sin nuestro procedimiento, cerrar el globito cerraría Aló!: mejor sin globito */
+		pDestroyWindow.Call(uintptr(a.Window()))
+		return
+	}
+	prepararAviso(uintptr(a.Window()))
+	_ = a.Bind("aloAvisoListo", func() {
+		avisoListo = true
+		if avisoPendiente != "" {
+			d := avisoPendiente
+			avisoPendiente = ""
+			mostrarAviso(d)
+		}
+	})
+	_ = a.Bind("aloAvisoOcultar", func() { ocultarAviso() })
+	_ = a.Bind("aloAvisoAbrir", func(chat string) {
+		ocultarAviso()
+		traerAlFrente()
+		b, _ := json.Marshal(chat)
+		if w := ventanaActual(); w != nil {
+			w.Eval("window.aloAbrirChat&&aloAbrirChat(" + string(b) + ")")
+		}
+	})
+	avisoW = a
+	a.Navigate(base + "/aviso.html")
+}
+
+/* Opciones ▸ Ventana de Aló!: lo que se puede cambiar al tiro se cambia; la barra, al reabrir */
+func cambiarConfigVentana(datos string) string {
+	var n ConfigVentana
+	if datos != "" && json.Unmarshal([]byte(datos), &n) == nil {
+		cfgVentanaMu.Lock()
+		antes := cfgVentana
+		if n.Marco != "windows" {
+			n.Marco = "propio"
+		}
+		n.Avisado = antes.Avisado
+		cfgVentana = n
+		cfgVentanaMu.Unlock()
+		guardarConfigVentana()
+		if n.Inicio != antes.Inicio {
+			_ = ponerInicio(n.Inicio)
+		}
+		if n.Bandeja && !iconoBandeja {
+			ponerBandeja(hwndPrincipal)
+		} else if !n.Bandeja && !arrancarOcu {
+			quitarBandeja()
+		}
+		if !n.Avisos {
+			ocultarAviso()
+		}
+	}
+	c := config()
+	b, _ := json.Marshal(map[string]any{"marco": c.Marco, "bandeja": c.Bandeja, "avisos": c.Avisos, "inicio": c.Inicio,
+		"marcoActivo": marcoPropio, "hayAviso": avisoW != nil, "hayBandeja": iconoBandeja})
+	return string(b)
+}
+
+/* reabrir Aló! (para estrenar la barra elegida): se abre uno nuevo que espera el puerto y este se va */
+func reiniciarAlo() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(exe, "--reinicio")
+	if cmd.Start() == nil {
+		salirDelTodo()
+	}
 }

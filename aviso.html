@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Aló! · aviso</title>
+<!-- ALÓ! · aviso.html — el globito de avisos de Aló! para Windows (como los de MSN): sale abajo a la derecha, afuera
+     de la app, cuando te escriben y la ventana no está al frente. Lo muestra y lo esconde escritorio/marco.go. -->
+<style>
+@font-face{font-family:"Alo Sans";src:url(fonts/alo-sans.woff2) format("woff2");font-weight:400}
+@font-face{font-family:"Alo Sans";src:url(fonts/alo-sans-bold.woff2) format("woff2");font-weight:700}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0c0f;font:12px Tahoma,"Alo Sans",sans-serif;color:#eef2f6;user-select:none;-webkit-user-select:none}
+.t{position:absolute;inset:0;display:flex;flex-direction:column;padding:0 5px 5px;border:1px solid #000;
+  background:linear-gradient(118deg,rgba(255,255,255,0) 0 60px,rgba(255,255,255,.05) 60px 68px,rgba(255,255,255,0) 68px),
+    radial-gradient(120% 90% at 20% 0%,rgba(234,20,44,.42),rgba(234,20,44,0) 60%),linear-gradient(180deg,#3a1218 0%,#160609 55%,#0c0306 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.t.sube{animation:sube .32s cubic-bezier(.2,.9,.25,1)}
+.t.baja{animation:baja .25s ease-in forwards}
+@keyframes sube{from{transform:translateY(105%)}to{transform:none}}
+@keyframes baja{to{transform:translateY(105%)}}
+.cap{display:flex;align-items:center;gap:6px;height:24px;padding-left:2px}
+.cap img{width:16px;height:16px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+.cap b{flex:1;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;text-shadow:0 0 7px rgba(0,0,0,.95),0 0 1px #000}
+.x{align-self:flex-start;width:32px;height:17px;padding:0;display:grid;place-items:center;border:1px solid rgba(0,0,0,.78);border-top:0;border-radius:0 0 4px 4px;
+  background:linear-gradient(180deg,#eba38f 0%,#d76d54 45%,#b52b13 50%,#c9492a 78%,#e57d50 100%);box-shadow:inset 0 0 0 1px rgba(255,205,190,.5)}
+.x:hover{background:radial-gradient(95% 120% at 50% 100%,#ffc29a 0%,#ff5222 45%,#b2200a 88%);box-shadow:inset 0 0 0 1px rgba(255,225,210,.8),0 0 10px rgba(255,90,40,.95)}
+.x svg{width:13px;height:11px;fill:#fff;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+.cuerpo{flex:1;display:flex;align-items:center;gap:10px;padding:6px 8px;border:1px solid rgba(0,0,0,.85);border-radius:2px;cursor:pointer;
+  background:linear-gradient(180deg,rgba(13,14,18,.92),rgba(7,8,10,.96));box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+.cuerpo:hover{box-shadow:0 0 0 1px rgba(104,186,255,.6),inset 0 0 18px rgba(104,186,255,.12)}
+.av{position:relative;width:54px;height:54px;flex:none;border-radius:4px;overflow:hidden;display:grid;place-items:center;font:700 24px Tahoma,"Alo Sans",sans-serif;color:#fff;
+  border:2px solid #4fbf3a;box-shadow:0 0 0 1px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.6);background:linear-gradient(180deg,#6aa9e8,#1d4f8c)}
+.av img{width:100%;height:100%;object-fit:cover}
+.av::after{content:"";position:absolute;left:0;right:0;top:0;height:48%;background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0))}
+.txt{flex:1;min-width:0}
+.txt b{display:block;margin-bottom:3px;font-size:12.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.txt span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#c9d1da;line-height:1.35;overflow-wrap:anywhere}
+.red{flex:none;align-self:flex-start;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font:700 10px Tahoma,sans-serif;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.6)}
+.r-wa{background:linear-gradient(180deg,#5ee87d,#17a34a)}.r-ig{background:linear-gradient(45deg,#f9a03f,#e1306c 50%,#833ab4)}.r-fb{background:linear-gradient(180deg,#a77bff,#0a84ff)}
+.r-tg{background:linear-gradient(180deg,#5cc8ff,#1d8fd8)}.r-alo{background:linear-gradient(180deg,#ffd76a,#d18a00)}.r-mail{background:linear-gradient(180deg,#5aa7ee,#1d5fa8)}.r-otro{background:linear-gradient(180deg,#9aa6b3,#56616d)}
+/* claro (Frutiger Aero) */
+.claro .t{background:radial-gradient(120% 90% at 20% 0%,rgba(130,200,255,.55),rgba(130,200,255,0) 60%),linear-gradient(180deg,#d8ecfb 0%,#b2d8f4 55%,#9ccbef 100%);border-color:#4b6f94}
+.claro .cap b{color:#000;text-shadow:0 0 8px #fff,0 0 4px #fff}
+.claro .cuerpo{background:linear-gradient(180deg,#fff,#f0f4f9);border-color:#8ea6bf}
+.claro .txt b{color:#111}.claro .txt span{color:#3c4a58}
+</style>
+</head>
+<body>
+<div class="t" id="t" hidden>
+  <div class="cap"><img src="img/logo.svg" alt=""><b id="titulo">Aló!</b><button class="x" id="x" type="button" aria-label="Cerrar aviso"><svg viewBox="0 0 15 13"><path d="M3.3 1.6 7.5 5l4.2-3.4 1.6 1.6L9.4 6.5l3.9 3.3-1.6 1.6-4.2-3.4-4.2 3.4-1.6-1.6 3.9-3.3L1.7 3.2Z"/></svg></button></div>
+  <div class="cuerpo" id="cuerpo"><span class="av" id="av"></span><span class="txt"><b id="quien"></b><span id="texto"></span></span><span class="red" id="red"></span></div>
+</div>
+<script>
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id), t = $("t");
+  const LETRA = { wa: "W", ig: "I", fb: "M", tg: "T", alo: "A", mail: "@", otro: "•" };
+  let datos = {}, fin = 0;
+  const llamar = (f, ...a) => { try { if (typeof window[f] === "function") window[f](...a); } catch (e) { /* sin Windows */ } };
+  function ocultar() {
+    clearTimeout(fin);
+    t.classList.remove("sube"); t.classList.add("baja");
+    setTimeout(() => { t.hidden = true; llamar("aloAvisoOcultar"); }, 240);
+  }
+  window.mostrar = d => {
+    datos = d || {};
+    document.documentElement.className = datos.tema === "claro" ? "claro" : "";
+    $("titulo").textContent = datos.titulo || "Aló!";
+    $("quien").textContent = datos.quien ? datos.quien + " dice:" : "";
+    $("texto").textContent = datos.texto || "";
+    const av = $("av");
+    av.textContent = "";
+    if (datos.foto && /^data:image\//.test(datos.foto)) { const i = new Image(); i.alt = ""; i.src = datos.foto; av.appendChild(i); } else av.textContent = datos.inicial || "A";
+    const r = LETRA[datos.red] ? datos.red : "alo";
+    $("red").className = "red r-" + r; $("red").textContent = LETRA[r];
+    t.hidden = false;
+    t.classList.remove("baja", "sube"); void t.offsetWidth; t.classList.add("sube");
+    clearTimeout(fin); fin = setTimeout(ocultar, 7000);
+  };
+  t.addEventListener("mouseenter", () => clearTimeout(fin));
+  t.addEventListener("mouseleave", () => { clearTimeout(fin); fin = setTimeout(ocultar, 2500); });
+  $("x").addEventListener("click", e => { e.stopPropagation(); ocultar(); });
+  $("cuerpo").addEventListener("click", () => { clearTimeout(fin); t.hidden = true; llamar("aloAvisoAbrir", datos.chat || ""); });
+  window.addEventListener("load", () => llamar("aloAvisoListo"));
+})();
+</script>
+</body>
+</html>

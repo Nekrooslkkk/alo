@@ -8,7 +8,7 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 
 ---
 
-## 1. Dónde estamos (v0.6.0)
+## 1. Dónde estamos (v0.7.0)
 
 | Pieza | Estado |
 |---|---|
@@ -27,6 +27,11 @@ Cada dato externo trae su fuente. Revisado en diciembre de 2026.
 | Se actualiza sola (servidor, puentes, app web, .exe y APK) leyendo `descargas/version.json` | ✅ 0.6: `comun/`, `servidor/actualizar.go`, `Actualizador.java`; `test/prueba_actualizar.js` |
 | Amigos desde cualquier lado (Tailscale Funnel detectado solo) | ✅ 0.6: `servidor/afuera.go` + «Abrir Aló! a tus amigos» |
 | Sin lag en PCs modestos (fondo quieto en la app, modo liviano automático) | ✅ 0.6: medido con la CPU 4× más lenta, de 13 a 60 cuadros/s |
+| Chats ordenados como WhatsApp: Archivados, Solicitudes, Contactos/Grupos/Comunidades, fijados, silenciar, bloquear, eliminar, info del grupo; sin lluvia de avisos | ✅ 0.7: `servidor/puentes.go` (etiquetas, datos por sala), `js/matrix.js`, `js/app.js`; `test/prueba_puentes.js` |
+| Estados de WhatsApp, zumbido desde otras apps, editar, notas de voz (OGG/Opus), stickers | ✅ 0.7: `js/medios.js` |
+| Visor de fotos (Vista) y reproductor de video (WMP11) con varios formatos | ✅ 0.7: `js/visor.js` |
+| Aló! para Windows con barra propia estilo Vista, avisos estilo MSN afuera de la app y bandeja | ✅ 0.7: `escritorio/marco.go`, `aviso.html`; Win32 probado en Wine (`marco_test.go`); WebView2 sin probar en un PC real |
+| Logo con todo el brillo de los 2000 + «ALÓ!» en 3D | ✅ 0.7: `scripts/logo.py` |
 | SMS de Android (Google Messages) | ⏳ su puente pide entrar con la cuenta de Google desde un navegador: falta una ventana de inicio de sesión dentro de la APK |
 | Mensajes cifrados de extremo a extremo (E2EE) | ⏳ hoy se muestran como “mensaje cifrado”, sin descifrar (los puentes van sin cifrado: el servidor es tu PC) |
 | Estados reales de WhatsApp / historias de Instagram | ⏳ solo en los chats de muestra |
