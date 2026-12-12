@@ -9,10 +9,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -171,6 +173,14 @@ func (c *Cliente) Connect(ctx context.Context) {
 							Info: &event.FileInfo{MimeType: "image/png", Width: 64, Height: 48, Size: buf.Len()}}}}}, nil
 				},
 			})
+			/* 0.7: un chat archivado en "el celu", uno silenciado, una solicitud, una comunidad con su grupo y un estado */
+			c.mensaje("carla", "carla", "c1", "Este chat lo tienes archivado en el celu", hace.Add(4*time.Minute))
+			c.mensaje("dani", "dani", "d1", "Este chat lo tienes silenciado", hace.Add(5*time.Minute))
+			c.mensaje("eva", "eva", "e1", "Hola, no me tienes agregada: soy una solicitud", time.Now().Add(-time.Minute))
+			c.mensaje("vecinos", "beto", "v1", "Hola vecinos, esto es un grupo de una comunidad", hace.Add(6*time.Minute))
+			c.medio("status@broadcast", "ana", "s1", "Mi estado de hoy", time.Now().Add(-5*time.Minute), "estado")
+			c.medio("grupo", "beto", "st1", "", time.Now().Add(-4*time.Minute), "sticker")
+			c.medio("ana", "ana", "vz1", "", time.Now().Add(-3*time.Minute), "voz")
 			/* lo que "escribiste desde el celu" aparece como tuyo (doble títere) */
 			c.login.Bridge.QueueRemoteEvent(c.login, &simplevent.Message[string]{
 				EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventMessage, PortalKey: c.sala("ana"),
@@ -182,6 +192,93 @@ func (c *Cliente) Connect(ctx context.Context) {
 	c.login.BridgeState.Send(statusConectado())
 }
 
+/* una foto, un sticker o una nota de voz, hechos acá mismo (sin archivos de afuera) */
+func (c *Cliente) medio(sala, de, id, t string, cuando time.Time, tipo string) {
+	c.login.Bridge.QueueRemoteEvent(c.login, &simplevent.Message[string]{
+		EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventMessage, PortalKey: c.sala(sala), CreatePortal: true,
+			Sender: bridgev2.EventSender{Sender: networkid.UserID(de)}, Timestamp: cuando},
+		ID: networkid.MessageID(id), Data: t,
+		ConvertMessageFunc: func(ctx context.Context, p *bridgev2.Portal, in bridgev2.MatrixAPI, d string) (*bridgev2.ConvertedMessage, error) {
+			if tipo == "voz" {
+				datos := ondaWav(1.6)
+				url, _, err := in.UploadMedia(ctx, p.MXID, datos, "nota-de-voz.wav", "audio/wav")
+				if err != nil {
+					return nil, err
+				}
+				onda := []int{}
+				for i := 0; i < 40; i++ {
+					onda = append(onda, 200+int(800*math.Abs(math.Sin(float64(i)/4))))
+				}
+				return &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
+					Content: &event.MessageEventContent{MsgType: event.MsgAudio, Body: "Nota de voz", FileName: "nota-de-voz.wav", URL: url,
+						Info:         &event.FileInfo{MimeType: "audio/wav", Size: len(datos), Duration: 1600},
+						MSC1767Audio: &event.MSC1767Audio{Duration: 1600, Waveform: onda}, MSC3245Voice: &event.MSC3245Voice{}}}}}, nil
+			}
+			lado := 64
+			if tipo == "sticker" {
+				lado = 128
+			}
+			img := image.NewRGBA(image.Rect(0, 0, lado, lado))
+			for y := 0; y < lado; y++ {
+				for x := 0; x < lado; x++ {
+					dx, dy := x-lado/2, y-lado/2
+					if tipo == "sticker" && dx*dx+dy*dy > lado*lado/4 {
+						continue // transparente afuera del círculo
+					}
+					img.Set(x, y, color.RGBA{uint8(255 - x), uint8(y * 2), 90, 255})
+				}
+			}
+			var buf bytes.Buffer
+			_ = png.Encode(&buf, img)
+			url, _, err := in.UploadMedia(ctx, p.MXID, buf.Bytes(), tipo+".png", "image/png")
+			if err != nil {
+				return nil, err
+			}
+			if tipo == "sticker" {
+				return &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventSticker,
+					Content: &event.MessageEventContent{Body: "Sticker de Beto", URL: url, Info: &event.FileInfo{MimeType: "image/png", Width: lado, Height: lado, Size: buf.Len()}}}}}, nil
+			}
+			return &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
+				Content: &event.MessageEventContent{MsgType: event.MsgImage, Body: d, FileName: "estado.png", URL: url,
+					Info: &event.FileInfo{MimeType: "image/png", Width: lado, Height: lado, Size: buf.Len()}}}}}, nil
+		},
+	})
+}
+
+/* un "la" de 1,6 segundos en WAV (lo más simple que suena en cualquier navegador) */
+func ondaWav(seg float64) []byte {
+	const tasa = 8000
+	n := int(seg * tasa)
+	b := &bytes.Buffer{}
+	w := func(v any) { _ = binary.Write(b, binary.LittleEndian, v) }
+	b.WriteString("RIFF")
+	w(uint32(36 + n*2))
+	b.WriteString("WAVEfmt ")
+	w(uint32(16))
+	w(uint16(1))
+	w(uint16(1))
+	w(uint32(tasa))
+	w(uint32(tasa * 2))
+	w(uint16(2))
+	w(uint16(16))
+	b.WriteString("data")
+	w(uint32(n * 2))
+	for i := 0; i < n; i++ {
+		w(int16(9000 * math.Sin(2*math.Pi*440*float64(i)/tasa)))
+	}
+	return b.Bytes()
+}
+
+/* aceptar una solicitud: la red avisa que ya no es solicitud */
+func (c *Cliente) HandleMatrixAcceptMessageRequest(ctx context.Context, msg *bridgev2.MatrixAcceptMessageRequest) error {
+	no := false
+	c.login.Bridge.QueueRemoteEvent(c.login, &simplevent.ChatInfoChange{
+		EventMeta:      simplevent.EventMeta{Type: bridgev2.RemoteEventChatInfoChange, PortalKey: msg.Portal.PortalKey, Timestamp: time.Now()},
+		ChatInfoChange: &bridgev2.ChatInfoChange{ChatInfo: &bridgev2.ChatInfo{MessageRequest: &no}},
+	})
+	return nil
+}
+
 func (c *Cliente) Disconnect()                                             {}
 func (c *Cliente) IsLoggedIn() bool                                        { return true }
 func (c *Cliente) LogoutRemote(ctx context.Context)                        {}
@@ -190,13 +287,34 @@ func (c *Cliente) GetCapabilities(ctx context.Context, p *bridgev2.Portal) *even
 	fotos := &event.FileFeatures{MimeTypes: map[string]event.CapabilitySupportLevel{"image/*": event.CapLevelFullySupported}, Caption: event.CapLevelFullySupported}
 	return &event.RoomFeatures{ID: "cl.alo.prueba", Reply: event.CapLevelFullySupported, Edit: event.CapLevelFullySupported,
 		Delete: event.CapLevelFullySupported, Reaction: event.CapLevelFullySupported,
-		File: event.FileFeatureMap{event.MsgImage: fotos}}
+		File: event.FileFeatureMap{event.MsgImage: fotos, event.CapMsgSticker: fotos,
+			event.MsgAudio:    &event.FileFeatures{MimeTypes: map[string]event.CapabilitySupportLevel{"audio/*": event.CapLevelFullySupported}},
+			event.CapMsgVoice: &event.FileFeatures{MimeTypes: map[string]event.CapabilitySupportLevel{"audio/ogg": event.CapLevelFullySupported}},
+			event.MsgVideo:    &event.FileFeatures{MimeTypes: map[string]event.CapabilitySupportLevel{"video/*": event.CapLevelFullySupported}}}}
 }
 
 func nombre(n string) *string { return &n }
 
 func (c *Cliente) GetChatInfo(ctx context.Context, p *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
 	yo := bridgev2.ChatMember{EventSender: bridgev2.EventSender{IsFromMe: true, Sender: c.yo()}}
+	gente := func(ids ...networkid.UserID) *bridgev2.ChatMemberList {
+		m := map[networkid.UserID]bridgev2.ChatMember{c.yo(): yo}
+		for _, id := range ids {
+			m[id] = bridgev2.ChatMember{EventSender: bridgev2.EventSender{Sender: id}}
+		}
+		return &bridgev2.ChatMemberList{IsFull: true, MemberMap: m}
+	}
+	switch p.ID {
+	case "comunidad":
+		tipo := database.RoomTypeSpace
+		return &bridgev2.ChatInfo{Name: nombre("Comunidad del Barrio"), Type: &tipo, Members: gente()}, nil
+	case "vecinos":
+		tipo, padre := database.RoomTypeDefault, networkid.PortalID("comunidad")
+		return &bridgev2.ChatInfo{Name: nombre("Vecinos"), Topic: nombre("El grupo de los vecinos de la comunidad"), Type: &tipo, ParentID: &padre, Members: gente("ana", "beto")}, nil
+	case "status@broadcast":
+		tipo := database.RoomTypeDefault
+		return &bridgev2.ChatInfo{Name: nombre("WhatsApp Status Broadcast"), Type: &tipo, Members: gente("ana")}, nil
+	}
 	if p.ID == "grupo" {
 		tipo := database.RoomTypeDefault
 		return &bridgev2.ChatInfo{Name: nombre("Grupo de prueba"), Type: &tipo, Members: &bridgev2.ChatMemberList{IsFull: true,
@@ -205,13 +323,24 @@ func (c *Cliente) GetChatInfo(ctx context.Context, p *bridgev2.Portal) (*bridgev
 				"beto": {EventSender: bridgev2.EventSender{Sender: "beto"}}}}}, nil
 	}
 	tipo := database.RoomTypeDM
-	return &bridgev2.ChatInfo{Type: &tipo, Members: &bridgev2.ChatMemberList{IsFull: true, OtherUserID: networkid.UserID(p.ID),
+	info := &bridgev2.ChatInfo{Type: &tipo, Members: &bridgev2.ChatMemberList{IsFull: true, OtherUserID: networkid.UserID(p.ID),
 		MemberMap: map[networkid.UserID]bridgev2.ChatMember{c.yo(): yo,
-			networkid.UserID(p.ID): {EventSender: bridgev2.EventSender{Sender: networkid.UserID(p.ID)}}}}}, nil
+			networkid.UserID(p.ID): {EventSender: bridgev2.EventSender{Sender: networkid.UserID(p.ID)}}}}}
+	switch p.ID {
+	case "carla": // archivado en "el celu"
+		tag := event.RoomTagLowPriority
+		info.UserLocal = &bridgev2.UserLocalPortalInfo{Tag: &tag}
+	case "dani": // silenciado para siempre
+		info.UserLocal = &bridgev2.UserLocalPortalInfo{MutedUntil: &event.MutedForever}
+	case "eva": // una solicitud (como en Instagram)
+		si := true
+		info.MessageRequest = &si
+	}
+	return info, nil
 }
 
 func (c *Cliente) GetUserInfo(ctx context.Context, g *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
-	n := map[networkid.UserID]string{"ana": "Ana Prueba", "beto": "Beto Prueba"}[g.ID]
+	n := map[networkid.UserID]string{"ana": "Ana Prueba", "beto": "Beto Prueba", "carla": "Carla Archivada", "dani": "Dani Silenciado", "eva": "Eva Desconocida"}[g.ID]
 	if n == "" {
 		n = string(g.ID)
 	}
@@ -253,6 +382,10 @@ func (c *Cliente) HandleMatrixMessage(ctx context.Context, msg *bridgev2.MatrixM
 		de := sala
 		if sala == "grupo" {
 			de = "ana"
+		}
+		if strings.TrimSpace(body) == "zumbame" {
+			c.mensaje(sala, de, id+"-zumbido", "🔔 ¡Zumbido!", time.Now())
+			return
 		}
 		c.mensaje(sala, de, id+"-eco", "eco: "+body, time.Now())
 	}()

@@ -25,7 +25,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /_matrix/client/versions", func(w http.ResponseWriter, r *http.Request) {
 		responder(w, 200, map[string]any{"versions": []string{"v1.1", "v1.2", "v1.3", "v1.4", "v1.5", "v1.6", "v1.7", "v1.8", "v1.9", "v1.10", "v1.11"},
-			"unstable_features": map[string]bool{}, "cl.alo.servidor": VERSION})
+			"unstable_features": map[string]bool{"com.beeper.account_data_mute": true}, "cl.alo.servidor": VERSION})
 	})
 	m.HandleFunc("GET "+cv3+"/login", func(w http.ResponseWriter, r *http.Request) {
 		responder(w, 200, map[string]any{"flows": []any{map[string]string{"type": "m.login.password"}}})
@@ -80,9 +80,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 		responder(w, 200, map[string]any{"capabilities": map[string]any{"m.change_password": map[string]bool{"enabled": true},
 			"m.room_versions": map[string]any{"default": "10", "available": map[string]string{"10": "stable"}}}})
 	})
-	m.HandleFunc("GET "+cv3+"/pushrules/", func(w http.ResponseWriter, r *http.Request) {
-		responder(w, 200, map[string]any{"global": map[string]any{"override": []any{}, "content": []any{}, "room": []any{}, "sender": []any{}, "underride": []any{}}})
-	})
+	m.HandleFunc("GET "+cv3+"/pushrules/", s.auth(s.verReglas))
 	m.HandleFunc("POST "+cv3+"/user/{usuario}/filter", func(w http.ResponseWriter, r *http.Request) {
 		responder(w, 200, map[string]string{"filter_id": "0"})
 	})
@@ -113,11 +111,9 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	m.HandleFunc("GET "+cv3+"/user/{usuario}/rooms/{sala}/tags", s.auth(s.etiquetas))
 	m.HandleFunc("PUT "+cv3+"/user/{usuario}/rooms/{sala}/tags/{tag}", s.auth(s.etiquetas))
 	m.HandleFunc("DELETE "+cv3+"/user/{usuario}/rooms/{sala}/tags/{tag}", s.auth(s.etiquetas))
-	m.HandleFunc("PUT "+cv3+"/pushrules/global/{tipo}/{regla}", s.auth(s.etiquetas))
-	m.HandleFunc("DELETE "+cv3+"/pushrules/global/{tipo}/{regla}", s.auth(s.etiquetas))
-	m.HandleFunc("GET "+cv3+"/pushrules/global/{tipo}/{regla}", func(w http.ResponseWriter, r *http.Request) {
-		fallo(w, 404, "M_NOT_FOUND", "No hay esa regla")
-	})
+	m.HandleFunc("PUT "+cv3+"/pushrules/global/{tipo}/{regla}", s.auth(s.reglaPush))
+	m.HandleFunc("DELETE "+cv3+"/pushrules/global/{tipo}/{regla}", s.auth(s.reglaPush))
+	m.HandleFunc("GET "+cv3+"/pushrules/global/{tipo}/{regla}", s.auth(s.reglaPush))
 	m.HandleFunc("/_matrix/", func(w http.ResponseWriter, r *http.Request) {
 		fallo(w, 404, "M_UNRECOGNIZED", "Esta parte de Matrix todavía no está en el servidor de Aló!")
 	})
@@ -131,8 +127,20 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 			}
 		}
 		responder(w, 200, map[string]any{"version": VERSION, "nombre": s.cfg.Nombre, "personas": personas, "salas": len(s.salas),
-			"pide_invitacion": s.cfg.Invitacion != "", "puentes": s.gestor != nil, "app": s.versionWeb()})
+			"pide_invitacion": s.cfg.Invitacion != "", "puentes": s.gestor != nil, "app": s.versionWeb(), "revision": s.revision})
 	})
+	/* "Buscar actualizaciones ahora" (solo el dueño): el servidor revisa al tiro en vez de esperar la hora */
+	m.HandleFunc("POST /_alo/actualizar", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		s.mu.Lock()
+		dueno := s.cfg.Dueno
+		s.mu.Unlock()
+		if dueno != "" && ses.Usuario != dueno {
+			fallo(w, 403, "M_FORBIDDEN", "Solo quien maneja el servidor puede buscar actualizaciones")
+			return
+		}
+		s.pedirRevision()
+		responder(w, 200, map[string]any{"pedido": true, "version": VERSION, "app": s.versionWeb()})
+	}))
 	/* el dueño del servidor ve el código de invitación y las direcciones (para invitar amigos desde la app) */
 	m.HandleFunc("GET /_alo/invitacion", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		s.mu.Lock()

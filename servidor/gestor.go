@@ -45,11 +45,16 @@ var defPuentes = []*DefPuente{
 		Red_: map[string]any{
 			"os_name":                 "Aló!",
 			"browser_name":            "unknown",
-			"displayname_template":    `{{or .FullName .BusinessName .PushName .Phone .RedactedPhone "Contacto de WhatsApp"}}`,
+			/* como WhatsApp: quien no está en tus contactos sale con "~" adelante (así Aló! sabe qué chats son de desconocidos) */
+			"displayname_template":    `{{if .FullName}}{{.FullName}}{{else}}~{{or .BusinessName .PushName .Phone .RedactedPhone "Contacto"}}{{end}}`,
 			"call_start_notices":      true,
-			"enable_status_broadcast": false,
+			"enable_status_broadcast": true, // los estados de tus contactos (Aló! los muestra en Estados, no como chat)
+			"mute_status_broadcast":   true,
+			"status_broadcast_tag":    "cl.alo.estados",
+			"archive_tag":             "m.lowpriority", // archivados en el celu = Archivados en Aló!
+			"pinned_tag":              "m.favourite",
 			"url_previews":            false,
-			"history_sync":            map[string]any{"max_initial_conversations": 60, "request_full_sync": false},
+			"history_sync":            map[string]any{"max_initial_conversations": 200, "request_full_sync": false},
 		}},
 	{ID: "instagram", Red: "ig", Nombre: "Instagram", Programa: "mautrix-instagram", Puerto: 29319, Prefijo: "instagram_", Bot: "instagrambot", Comando: "!ig",
 		Red_: map[string]any{"displayname_template": `{{or .DisplayName .Username "Alguien de Instagram"}}`}},
@@ -389,6 +394,8 @@ func (g *Gestor) escribirConfig(p *PuenteVivo) error {
 		"bridge": map[string]any{
 			"command_prefix": d.Comando, "personal_filtering_spaces": false, "private_chat_portal_meta": true,
 			"bridge_status_notices": "none", "permissions": permisos, "cleanup_on_logout": map[string]any{"enabled": false},
+			/* archivar, fijar o silenciar en el celu se refleja en Aló! siempre (no solo cuando se crea el chat) */
+			"tag_only_on_create": false, "mute_only_on_create": false,
 		},
 		"database":   map[string]any{"type": "sqlite3-fk-wal", "uri": "file:puente.db?_txlock=immediate"},
 		"homeserver": map[string]any{"address": "http://127.0.0.1:" + strconv.Itoa(cfg.Puerto), "domain": cfg.Nombre, "software": "standard"},

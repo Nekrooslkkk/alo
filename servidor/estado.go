@@ -123,10 +123,19 @@ type Servidor struct {
 	eventos     map[string]*Evento                    // todos los eventos por id
 	appservices map[string]*Appservice                // los puentes (puentes.go)
 	porToken    map[string]*Appservice                // puente por su as_token
-	datosSala   map[string]map[string]json.RawMessage // datos por sala (solo en memoria)
+	datosSala   map[string]map[string]map[string]*Dato // datos por sala: persona → sala → tipo (archivado, silenciado…)
 	gestor      *Gestor                               // enciende y apaga los puentes (gestor.go)
 	web         *WebActual                            // la app web que se sirve (actualizar.go)
 	afuera      string                                // la dirección de Tailscale Funnel, si está encendido (afuera.go)
+	revisarYa   chan struct{}                         // "Buscar actualizaciones ahora" (actualizar.go)
+	revision    Revision                              // cómo salió la última revisión de versiones
+}
+
+/* la última vez que el servidor revisó si había versiones nuevas (se ve en Opciones ▸ Actualizaciones) */
+type Revision struct {
+	Cuando    int64  `json:"cuando,omitempty"`
+	Revisando bool   `json:"revisando"`
+	Resultado string `json:"resultado,omitempty"`
 }
 
 func nuevoServidor(cfg Config, carpeta string) (*Servidor, error) {
@@ -136,7 +145,7 @@ func nuevoServidor(cfg Config, carpeta string) (*Servidor, error) {
 		visto: map[string]int64{}, teclas: map[string]map[string]int64{}, posTeclas: map[string]int64{},
 		txns: map[string]string{}, fallas: map[string][]int64{}, aviso: make(chan struct{}),
 		eventos: map[string]*Evento{}, appservices: map[string]*Appservice{}, porToken: map[string]*Appservice{},
-		datosSala: map[string]map[string]json.RawMessage{}}
+		datosSala: map[string]map[string]map[string]*Dato{}, revisarYa: make(chan struct{}, 1)}
 	if err := os.MkdirAll(filepath.Join(carpeta, "medios"), 0o755); err != nil {
 		return nil, err
 	}
@@ -207,6 +216,8 @@ func (s *Servidor) aplicar(r *Registro) {
 			s.datos[r.Usr] = map[string]*Dato{}
 		}
 		s.datos[r.Usr][r.Tipo] = &Dato{C: r.Dato, Pos: r.Pos}
+	case "dato_sala":
+		s.ponerDatoSala(r.Usr, r.Sala, r.Tipo, r.Dato, r.Pos)
 	case "presencia":
 		p := r.Pres
 		p.Pos, p.Ahora = r.Pos, p.Elegida
@@ -220,6 +231,24 @@ func (s *Servidor) aplicar(r *Registro) {
 			}
 		}
 	}
+}
+
+func (s *Servidor) ponerDatoSala(u, sala, tipo string, c json.RawMessage, pos int64) {
+	if s.datosSala[u] == nil {
+		s.datosSala[u] = map[string]map[string]*Dato{}
+	}
+	if s.datosSala[u][sala] == nil {
+		s.datosSala[u][sala] = map[string]*Dato{}
+	}
+	s.datosSala[u][sala][tipo] = &Dato{C: c, Pos: pos}
+}
+
+/* el contenido de un dato de sala (nil si no hay) */
+func (s *Servidor) datoSala(u, sala, tipo string) json.RawMessage {
+	if d := s.datosSala[u][sala][tipo]; d != nil {
+		return d.C
+	}
+	return nil
 }
 
 func (s *Servidor) ponerEvento(e *Evento) {

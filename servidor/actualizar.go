@@ -70,15 +70,33 @@ func (s *Servidor) actualizarSolo(reiniciar func(string)) {
 	if v, err := strconv.Atoi(os.Getenv("ALO_ACTUALIZAR_ESPERA")); err == nil && v >= 0 {
 		espera = time.Duration(v) * time.Second // para las pruebas
 	}
-	time.Sleep(espera)
 	cada := time.Hour
 	if v, err := strconv.Atoi(os.Getenv("ALO_ACTUALIZAR_CADA")); err == nil && v > 0 {
 		cada = time.Duration(v) * time.Second // para las pruebas
 	}
 	for {
+		select {
+		case <-time.After(espera):
+		case <-s.revisarYa: // alguien apretó "Buscar actualizaciones ahora"
+		}
 		s.revisarVersiones(reiniciar)
-		time.Sleep(cada)
+		espera = cada
 	}
+}
+
+/* pedir una revisión al tiro (el dueño, desde Opciones) */
+func (s *Servidor) pedirRevision() {
+	select {
+	case s.revisarYa <- struct{}{}:
+	default: // ya había una pedida
+	}
+}
+
+func (s *Servidor) anotarRevision(revisando bool, resultado string) {
+	s.mu.Lock()
+	s.revision = Revision{Cuando: ahoraMs(), Revisando: revisando, Resultado: resultado}
+	s.avanzar()
+	s.mu.Unlock()
 }
 
 func (s *Servidor) revisarVersiones(reiniciar func(string)) {
@@ -86,22 +104,28 @@ func (s *Servidor) revisarVersiones(reiniciar func(string)) {
 	no := s.cfg.SinActualizar
 	s.mu.Unlock()
 	if no {
+		s.anotarRevision(false, "Las actualizaciones automáticas están apagadas en este servidor (-sin-actualizar).")
 		return
 	}
+	s.anotarRevision(true, "Revisando…")
 	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancelar()
 	f, err := comun.LeerFicha(ctx)
 	if err != nil {
 		log.Printf("no se pudo revisar si hay versiones nuevas: %v", err)
+		s.anotarRevision(false, "No se pudo revisar (¿hay internet?): "+err.Error())
 		return
 	}
+	hecho := []string{}
 	/* 1. la app web */
 	if f.App != nil && comun.Mayor(f.App.Version, s.versionWeb()) {
 		if dir, err := comun.InstalarApp(ctx, s.carpetaApp(), f.App); err != nil {
 			log.Printf("no se pudo bajar la app %s: %v", f.App.Version, err)
+			hecho = append(hecho, "no se pudo bajar la app "+f.App.Version)
 		} else {
 			s.web.poner(f.App.Version, dir, http.FileServer(http.Dir(dir)), true)
 			log.Printf("app web actualizada a la %s", f.App.Version)
+			hecho = append(hecho, "app actualizada a la "+f.App.Version)
 			s.mu.Lock()
 			s.avanzar() // los equipos conectados se enteran en su próximo /sync
 			s.mu.Unlock()
@@ -109,7 +133,7 @@ func (s *Servidor) revisarVersiones(reiniciar func(string)) {
 	}
 	/* 2. los puentes encendidos */
 	if s.gestor != nil {
-		s.gestor.actualizarPuentes(ctx, f)
+		hecho = append(hecho, s.gestor.actualizarPuentes(ctx, f)...)
 	}
 	/* 3. el servidor mismo */
 	if a := f.Servidor.Mia(); a != nil && comun.Mayor(f.Servidor.Version, VERSION) {
@@ -120,18 +144,26 @@ func (s *Servidor) revisarVersiones(reiniciar func(string)) {
 			if err := comun.Bajar(ctx, a, dest+".nuevo"); err != nil {
 				_ = os.Rename(dest+".viejo", dest)
 				log.Printf("no se pudo bajar el servidor %s: %v", f.Servidor.Version, err)
+				s.anotarRevision(false, strings.Join(append(hecho, "no se pudo bajar el servidor "+f.Servidor.Version+": "+err.Error()), " · "))
 				return
 			}
 			_ = os.Rename(dest+".nuevo", dest)
 			_ = os.Chmod(dest, 0o755)
 			_ = os.WriteFile(dest+".version", []byte(f.Servidor.Version), 0o644)
 			log.Printf("servidor %s bajado: se reinicia con él", f.Servidor.Version)
+			s.anotarRevision(true, strings.Join(append(hecho, "servidor "+f.Servidor.Version+" bajado: se reinicia en unos segundos"), " · "))
+			time.Sleep(1500 * time.Millisecond) // que los equipos alcancen a leer el aviso
 			reiniciar(dest)
+			return
 		}
 	}
+	if len(hecho) == 0 {
+		hecho = append(hecho, "Todo al día: servidor "+VERSION+", app "+s.versionWeb())
+	}
+	s.anotarRevision(false, strings.Join(hecho, " · "))
 }
 
-func (g *Gestor) actualizarPuentes(ctx context.Context, f *comun.Ficha) {
+func (g *Gestor) actualizarPuentes(ctx context.Context, f *comun.Ficha) []string {
 	g.mu.Lock()
 	type cambio struct {
 		id, programa, version string
@@ -152,15 +184,19 @@ func (g *Gestor) actualizarPuentes(ctx context.Context, f *comun.Ficha) {
 		cambios = append(cambios, cambio{id, p.def.Programa, pieza.Version, a})
 	}
 	g.mu.Unlock()
+	hecho := []string{}
 	for _, c := range cambios {
 		if err := g.instalarPrograma(ctx, c.programa, c.version, c.a); err != nil {
 			log.Printf("no se pudo actualizar el puente %s: %v", c.id, err)
+			hecho = append(hecho, "no se pudo actualizar "+c.id)
 			continue
 		}
 		g.apagar(c.id)
 		time.Sleep(time.Second)
 		_ = g.encender(c.id)
+		hecho = append(hecho, c.id+" actualizado a la "+c.version)
 	}
+	return hecho
 }
 
 /* al partir: si en <datos>/bin hay un servidor más nuevo que este, se le pasa la posta */

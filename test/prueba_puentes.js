@@ -32,12 +32,172 @@ async function encender() {
 }
 const hasta = async (p, fn, arg, ms = 10000) => { try { await p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch (e) { return false; } };
 
+/* 0.7: chats ordenados, solicitudes, comunidades, estados, zumbido, editar, notas de voz, stickers, visor y reproductor */
+const chatDe = (a, nombre) => a.evaluate(n => { const ch = Object.values(App._S.chats).find(x => (App._S.contactos[x.contacto] || {}).nombre === n); return ch ? ch.id : null; }, nombre);
+async function pruebas07(a, chatAna) {
+  revisar(await hasta(a, () => ['Carla Archivada', 'Dani Silenciado', 'Eva Desconocida', 'Vecinos'].every(n => Object.values(App._S.contactos).some(c => c.nombre === n)), null, 20000), '0.7: llegan los chats nuevos (archivado, silenciado, solicitud, grupo de comunidad)');
+  const g = await a.evaluate(() => window.__globos);
+  revisar(g <= 3, '0.7: al conectar la red no hay lluvia de avisos (' + g + ' globitos)');
+  const carla = await chatDe(a, 'Carla Archivada'), dani = await chatDe(a, 'Dani Silenciado'), eva = await chatDe(a, 'Eva Desconocida');
+  revisar(await hasta(a, id => App._S.chats[id].archivado, carla, 10000), 'archivado en «el celu» = archivado en Aló! (la etiqueta llega del puente y la guarda el servidor)');
+  revisar(await hasta(a, id => App._S.chats[id].silenciado, dani, 10000), 'silenciado en «el celu» = silenciado en Aló!');
+  revisar(await a.evaluate(id => App._S.chats[id].solicitud, eva), 'la solicitud de Eva queda en Solicitudes');
+  revisar(await a.evaluate(() => !Object.values(App._S.chats).some(ch => /Status Broadcast/.test((App._S.contactos[ch.contacto] || {}).nombre || ''))), 'la sala de estados de WhatsApp no aparece como chat');
+  await a.evaluate(() => { App._S.busqueda = ''; App._S.carpeta = null; App._S.tipo = 'todos'; });
+  await a.click('#pestanas [data-ir="chats"]').catch(() => {});
+  await a.evaluate(() => document.querySelector('[data-ir="chats"][data-f="todo"]') && document.querySelector('[data-ir="chats"][data-f="todo"]').click());
+  revisar(await hasta(a, x => !document.querySelector(`#items .fila[data-chat="${x}"]`) && !!document.querySelector('[data-carpeta-chats="archivados"]'), carla, 8000), 'Carla no está en la lista principal y arriba aparece la fila «Archivados»');
+  revisar(await a.isVisible('[data-carpeta-chats="solicitudes"]'), 'arriba aparece la fila «Solicitudes de mensajes»');
+  await a.screenshot({ path: OUT + 'p8-lista-ordenada.png' });
+  await a.click('[data-carpeta-chats="archivados"]');
+  revisar(await hasta(a, x => !!document.querySelector(`#items .fila[data-chat="${x}"]`), carla), 'adentro de Archivados está Carla');
+  await a.screenshot({ path: OUT + 'p9-archivados.png' });
+  await a.click('[data-carpeta-chats=""]');
+  await a.click('[data-carpeta-chats="solicitudes"]');
+  await a.click(`#items .fila[data-chat="${eva}"]`);
+  revisar(await hasta(a, () => { const b = document.querySelector('#pChat .c-solicitud'); return b && !b.hidden; }), 'al abrir la solicitud aparece «no está en tus contactos» con Aceptar / Bloquear / Eliminar');
+  await a.screenshot({ path: OUT + 'p10-solicitud.png' });
+  await a.click('#pChat .c-solicitud [data-a="aceptar"]');
+  revisar(await hasta(a, id => !App._S.chats[id].solicitud, eva, 10000), 'aceptar la solicitud la pasa a tus chats');
+  await a.click('[data-carpeta-chats=""]').catch(() => {});
+  /* filtros por tipo y comunidades */
+  await a.click('#tipos [data-tipo="contactos"]');
+  revisar(await a.evaluate(() => [...document.querySelectorAll('#items .fila[data-chat]')].every(f => App._S.chats[f.dataset.chat].tipo === 'dm')), 'el filtro «Contactos» muestra solo chats de personas');
+  await a.click('#tipos [data-tipo="grupos"]');
+  revisar(await a.evaluate(() => { const l = [...document.querySelectorAll('#items .fila[data-chat]')]; return l.length > 0 && l.every(f => App._S.chats[f.dataset.chat].tipo === 'grupo'); }), 'el filtro «Grupos» muestra solo grupos');
+  revisar(await hasta(a, () => !!document.querySelector('#tipos [data-tipo="comunidades"]')), 'aparece el filtro «Comunidades» (hay una comunidad de WhatsApp)');
+  await a.click('#tipos [data-tipo="comunidades"]');
+  revisar(await hasta(a, () => /Comunidad del Barrio/.test((document.querySelector('#items .g-comunidad') || {}).textContent || '') && /Vecinos/.test(document.querySelector('#items').textContent)), 'Comunidades: «Comunidad del Barrio» con su grupo «Vecinos» adentro');
+  await a.screenshot({ path: OUT + 'p11-comunidades.png' });
+  await a.click('#tipos [data-tipo="todos"]');
+  /* menú del chat (clic derecho): fijar, silenciar, archivar */
+  await a.click(`#items .fila[data-chat="${chatAna}"]`, { button: 'right' });
+  revisar(await a.isVisible('.menu-chat'), 'clic derecho en un chat abre su menú');
+  await a.screenshot({ path: OUT + 'p12-menu-chat.png' });
+  await a.click('.menu-chat [data-accion="fijar"]');
+  revisar(await hasta(a, id => App._S.chats[id].fijado && /Fijados/.test(document.querySelector('#items').textContent), chatAna, 8000), 'fijar: Ana sube a «📌 Fijados»');
+  await a.click(`#items .fila[data-chat="${chatAna}"]`, { button: 'right' });
+  await a.click('.menu-chat [data-accion="archivar"]');
+  revisar(await hasta(a, id => App._S.chats[id].archivado && !App._S.chats[id].fijado, chatAna, 8000), 'archivar Ana: queda archivada (y se desfija, como en WhatsApp)');
+  await a.click('[data-carpeta-chats="archivados"]');
+  await a.click(`#items .fila[data-chat="${chatAna}"]`, { button: 'right' });
+  await a.click('.menu-chat [data-accion="archivar"]');
+  await a.click('[data-carpeta-chats=""]').catch(() => {});
+  revisar(await hasta(a, id => !App._S.chats[id].archivado, chatAna, 8000), 'sacar del archivo: Ana vuelve');
+  await a.click(`#items .fila[data-chat="${chatAna}"]`, { button: 'right' });
+  await a.click('.menu-chat [data-accion="fijar"]');
+  revisar(await hasta(a, id => App._S.chats[id].fijado, chatAna, 8000), 'fijar otra vez (para ver que sobrevive a recargar)');
+  /* el servidor guardó las etiquetas */
+  const tagsServidor = id => a.evaluate(async id => { const s = Matrix.sesion(); const r = await fetch(s.hs + '/_matrix/client/v3/user/' + encodeURIComponent(s.usuario) + '/rooms/' + encodeURIComponent(id.slice(3)) + '/tags', { headers: { Authorization: 'Bearer ' + s.token } }); return (await r.json()).tags; }, id);
+  let tags = null;
+  for (let i = 0; i < 25 && !(tags && tags['m.favourite'] && !tags['m.lowpriority']); i++) { tags = await tagsServidor(chatAna); await espera(200); }
+  revisar(tags && tags['m.favourite'] && !tags['m.lowpriority'], 'el servidor guarda las etiquetas del chat (GET …/tags): ' + JSON.stringify(tags));
+  /* zumbido que llega como texto (por WhatsApp u otra app) */
+  await a.click(`#items .fila[data-chat="${chatAna}"]`);
+  await a.fill('#pChat textarea', 'zumbame'); await a.keyboard.press('Enter');
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.tipo === 'zumbido' && m.de !== 'yo') && App._S.zumbidoDe[id], chatAna, 10000), 'el «🔔 ¡Zumbido!» que llega por otra app hace zumbido de verdad');
+  /* nota de voz recibida: onda y play */
+  revisar(await hasta(a, () => document.querySelectorAll('#pChat .m-voz.es-voz .mv-onda i').length > 10), 'la nota de voz de Ana se ve con su onda');
+  await a.click('#pChat .m-voz.es-voz [data-voz-play]');
+  revisar(await hasta(a, () => document.querySelector('#pChat .m-voz.es-voz.sonando') || [...document.querySelectorAll('#pChat .m-voz.es-voz .mv-onda i.on')].length > 0, null, 8000), 'la nota de voz suena (la onda se va pintando)');
+  /* grabar y mandar una nota de voz (micrófono de mentira) */
+  await a.click('#pChat [data-a="voz"]');
+  revisar(await hasta(a, () => !!document.querySelector('#pChat .c-grabando'), null, 5000), 'grabar: aparece la barra roja con el tiempo y la onda');
+  await a.waitForTimeout(1800);
+  await a.screenshot({ path: OUT + 'p13-grabando.png' });
+  await a.click('#pChat .c-grabando [data-rec="enviar"]');
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.de === 'yo' && m.media && m.media.voz && /^\$/.test(m.id)), chatAna, 15000), 'la nota de voz sube al servidor y sale');
+  const ogg = await a.evaluate(async id => {
+    const m = App._S.chats[id].mensajes.filter(x => x.de === 'yo' && x.media && x.media.voz).pop();
+    const bl = await (await fetch(m.media.local)).blob(), b = new Uint8Array(await bl.arrayBuffer());
+    const txt = String.fromCharCode(...b.slice(0, 4)), head = String.fromCharCode(...b.slice(28, 36));
+    let dur = 0; try { dur = (await Medios.decodificar(bl)).duration; } catch (e) { dur = -1; }
+    return { txt, head, tipo: bl.type, dur, tam: b.length };
+  }, chatAna);
+  revisar(ogg.txt === 'OggS' && ogg.head === 'OpusHead' && ogg.dur > 1, 'la nota de voz es un OGG/Opus de verdad (lo que pide WhatsApp) y se decodifica: ' + JSON.stringify(ogg));
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'eco: Nota de voz'), chatAna, 15000), 'la nota de voz llega a la red');
+  /* stickers: el de Beto queda a mano y se manda */
+  revisar(await a.evaluate(() => App._S.stickers.some(x => /Beto/.test(x.nombre))), 'el sticker que mandó Beto queda en tus stickers');
+  await a.click('#pChat [data-a="stickers"]');
+  revisar(await hasta(a, () => document.querySelectorAll('.panel-stickers .ps-st').length > 0), 'el panel de stickers se abre con el de Beto');
+  await a.screenshot({ path: OUT + 'p14-stickers.png' });
+  await a.click('.panel-stickers .ps-st');
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'eco: Sticker de Beto'), chatAna, 15000), 'mandas un sticker y llega a la red');
+  /* editar un mensaje tuyo */
+  await a.fill('#pChat textarea', 'te respondo mal'); await a.keyboard.press('Enter');
+  await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'te respondo mal' && /^\$/.test(m.id)), chatAna, 10000);
+  const mal = await a.evaluate(id => App._S.chats[id].mensajes.find(m => m.texto === 'te respondo mal').id, chatAna);
+  await a.hover(`#pChat .burbuja[data-id="${mal}"]`);
+  await a.click(`#pChat .burbuja[data-id="${mal}"] .b-acc`);
+  await a.click('.menu-msj [data-m="editar"]');
+  revisar(await a.evaluate(() => /Editando/.test(document.querySelector('#pChat .c-responde').textContent) && document.querySelector('#pChat textarea').value === 'te respondo mal'), 'editar: el texto vuelve a la cajita con «Editando tu mensaje»');
+  await a.fill('#pChat textarea', 'te respondo bien'); await a.keyboard.press('Enter');
+  revisar(await hasta(a, x => App._S.chats[x[0]].mensajes.some(m => m.id === x[1] && m.texto === 'te respondo bien' && m.editado), [chatAna, mal], 8000), 'el mensaje queda editado');
+  /* eliminar para mí */
+  await a.hover(`#pChat .burbuja[data-id="${mal}"]`);
+  await a.click(`#pChat .burbuja[data-id="${mal}"] .b-acc`);
+  await a.click('.menu-msj [data-m="ocultar"]');
+  revisar(await hasta(a, x => !document.querySelector(`#pChat .burbuja[data-id="${x}"]`), mal), '«Eliminar para mí» lo saca de tu vista');
+  /* visor de fotos: zoom con la rueda y Esc */
+  await a.click('#pChat img.m-img:not(.m-sticker)');
+  revisar(await hasta(a, () => !!document.querySelector('.vf .vf-img') && document.querySelector('.vf .vf-img').naturalWidth > 0), 'la foto abre el Visualizador de fotos');
+  const z0 = await a.evaluate(() => getComputedStyle(document.querySelector('.vf-img')).transform);
+  await a.mouse.move(683, 380); await a.mouse.wheel(0, -900); await a.waitForTimeout(250);
+  const z1 = await a.evaluate(() => { const m = new DOMMatrix(getComputedStyle(document.querySelector('.vf-img')).transform); return Math.hypot(m.a, m.b); });
+  revisar(z1 > 2, 'zoom con la rueda del mouse (escala ' + z1.toFixed(2) + ', antes ' + z0 + ')');
+  await a.screenshot({ path: OUT + 'p15-visor-fotos.png' });
+  await a.keyboard.press('Escape');
+  revisar(await hasta(a, () => !document.querySelector('.vf')), 'Esc cierra el visor');
+  /* reproductor de video estilo WMP (con un video hecho en la página) */
+  const hayVideo = await a.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 180; const x = c.getContext('2d');
+    const rec = new MediaRecorder(c.captureStream(25), { mimeType: 'video/webm' }); const tr = []; rec.ondataavailable = e => tr.push(e.data);
+    rec.start(); let i = 0; const t = setInterval(() => { x.fillStyle = `hsl(${i * 12},80%,50%)`; x.fillRect(0, 0, 320, 180); x.fillStyle = '#fff'; x.font = '40px sans-serif'; x.fillText('Aló! ' + i++, 60, 100); }, 40);
+    await new Promise(r => setTimeout(r, 1500)); rec.stop(); clearInterval(t); await new Promise(r => { rec.onstop = r; });
+    Visor.video({ url: URL.createObjectURL(new Blob(tr, { type: 'video/webm' })), nombre: 'video-de-prueba.webm', mime: 'video/webm' });
+    return true;
+  });
+  revisar(hayVideo && await hasta(a, () => { const v = document.querySelector('.v-wmp video'); return v && v.currentTime > 0.2; }, null, 8000), 'el reproductor de video (estilo Windows Media Player) abre y reproduce');
+  await a.screenshot({ path: OUT + 'p16-reproductor.png' });
+  await a.click('.v-wmp [data-v="vel"]'); await a.click('.menu [data-i="7"]');
+  revisar(await a.evaluate(() => document.querySelector('.v-wmp video').playbackRate === 2), 'cambiar la velocidad del video (2×)');
+  await a.evaluate(() => Ventanas.lista().filter(v => /^video:/.test(v.id)).forEach(v => Ventanas.cerrar(v.id)));
+  /* info del grupo */
+  const grupo = await chatDe(a, 'Grupo de prueba');
+  await a.evaluate(id => App.abrirInfoChat(id), grupo);
+  revisar(await hasta(a, () => document.querySelectorAll('.v-info .ig-fila').length >= 3 && /Ana Prueba/.test(document.querySelector('.v-info').textContent)), 'la info del grupo muestra los participantes');
+  await a.screenshot({ path: OUT + 'p17-info-grupo.png' });
+  await a.evaluate(id => Ventanas.cerrar('info:' + id), grupo);
+  /* estados de WhatsApp en Estados (y el «visto» le llega al servidor) */
+  await a.evaluate(() => document.querySelector('[data-ir="estados"]').click());
+  revisar(await hasta(a, () => [...document.querySelectorAll('.est-tile')].some(t => /Ana Prueba/.test(t.textContent)), null, 8000), 'el estado de Ana (WhatsApp) aparece en Estados');
+  await a.click('.est-tile[data-c]');
+  revisar(await hasta(a, () => { const i = document.querySelector('.visor .h-foto'); return i && i.naturalWidth > 0; }, null, 8000), 'el estado se abre con su foto');
+  await a.screenshot({ path: OUT + 'p18-estado-wa.png' });
+  await a.keyboard.press('Escape').catch(() => {});
+  await a.evaluate(() => { const b = document.querySelector('.visor [data-h="cerrar"]'); if (b) b.click(); });
+  await a.evaluate(() => document.querySelector('[data-ir="chats"]').click());
+  /* eliminar un chat (Carla): sale de la lista */
+  await a.click('[data-carpeta-chats="archivados"]');
+  a.once('dialog', d => d.accept());
+  await a.click(`#items .fila[data-chat="${carla}"]`, { button: 'right' });
+  await a.click('.menu-chat [data-accion="eliminar"]');
+  revisar(await hasta(a, id => !App._S.chats[id], carla, 8000), 'eliminar el chat de Carla lo saca de Aló!');
+  await a.click('[data-carpeta-chats=""]').catch(() => {});
+  /* Opciones ▸ Buscar actualizaciones ahora (este servidor tiene las actualizaciones apagadas) */
+  await a.click('#orbe'); await a.click('.inicio [data-m="opciones"]');
+  await a.click('#opBuscarAct');
+  revisar(await hasta(a, () => /apagadas|al día|actualiz/i.test(document.querySelector('#opActRes').textContent) && !/Revisando/.test(document.querySelector('#opActRes').textContent), null, 15000), '«Buscar actualizaciones ahora» le pregunta al servidor y muestra lo que respondió: ' + await a.evaluate(() => document.querySelector('#opActRes').textContent));
+  await a.screenshot({ path: OUT + 'p19-opciones-act.png' });
+  await a.evaluate(() => Ventanas.cerrarTodas());
+}
+
 (async () => {
   if (!fs.existsSync(path.join(PUENTES, 'puente-prueba'))) { console.log('Falta el puente de prueba: bash scripts/puente-prueba.sh'); process.exit(2); }
   await encender();
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const errores = [];
-  const ctx = await b.newContext({ viewport: { width: 1366, height: 820 } });
+  const ctx = await b.newContext({ viewport: { width: 1366, height: 820 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
   const a = await ctx.newPage();
   a.on('console', m => { if (m.type() === 'error' && !/status of (401|403|404|429|503)|ERR_CONNECTION_REFUSED/.test(m.text())) errores.push(m.text()); });
   a.on('pageerror', e => errores.push('PAGEERROR: ' + e.message));
@@ -67,6 +227,7 @@ const hasta = async (p, fn, arg, ms = 10000) => { try { await p.waitForFunction(
     await a.click('.ventana[data-id="mensajerias"] [data-conectar="prueba"]');
     revisar(await hasta(a, () => !!document.querySelector('.ventana[data-id="conectar-prueba"] .pt-form input'), null, 30000), 'el asistente enciende el puente y pide los datos');
     await a.screenshot({ path: OUT + 'p2-asistente.png' });
+    await a.evaluate(() => { window.__globos = 0; new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('toast')) window.__globos++; }))).observe(document.querySelector('#toasts'), { childList: true }); });
     await a.fill('.ventana[data-id="conectar-prueba"] .pt-form input', 'vicho');
     await a.click('.ventana[data-id="conectar-prueba"] .pt-form button[type=submit]');
     revisar(await hasta(a, () => !!document.querySelector('.ventana[data-id="conectar-prueba"] .pt-listo h3'), null, 15000), 'el asistente dice «¡conectado!»');
@@ -132,6 +293,9 @@ const hasta = async (p, fn, arg, ms = 10000) => { try { await p.waitForFunction(
     await a.waitForTimeout(400);
     revisar(await a.evaluate(() => [...document.querySelectorAll('#pChat .grupo')].every(g => getComputedStyle(g).opacity === '1')), 'al actualizarse el chat, los mensajes no vuelven a aparecer con animación (sin parpadeo)');
     await a.screenshot({ path: OUT + 'p5-chat-acciones.png' });
+    await pruebas07(a, chatAna);
+    fs.writeFileSync(OUT + 'historias.json', JSON.stringify(await a.evaluate(() => Object.values(App._S.contactos).filter(c => c.historias && c.historias.length).map(c => ({ id: c.id, nombre: c.nombre, h: c.historias.map(h => ({ id: h.id, foto: !!h.foto, mxc: h.mxc, texto: h.texto })) }))), null, 1));
+    fs.writeFileSync(OUT + 'mensajes-ana.json', JSON.stringify(await a.evaluate(id => App._S.chats[id].mensajes.map(m => ({ id: m.id, de: m.de, texto: m.texto, tipo: m.tipo, media: m.media && m.media.tipo, aviso: m.aviso, responde: m.responde })), chatAna), null, 1));
     if (process.env.DEPURAR) console.log('DEPURAR', await a.evaluate(() => {
       const caja = document.querySelector('#pChat .c-msjs'), r = caja.getBoundingClientRect();
       const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -144,6 +308,9 @@ const hasta = async (p, fn, arg, ms = 10000) => { try { await p.waitForFunction(
     await a.reload(); await a.waitForTimeout(1500);
     revisar(await hasta(a, () => Object.values(App._S.chats).some(ch => ch.mensajes.some(m => /editado/.test(m.texto) && m.editado)), null, 15000), 'después de recargar, la edición sigue');
     revisar(await a.evaluate(() => Object.values(App._S.chats).some(ch => ch.mensajes.some(m => m.borrado)) && Object.values(App._S.chats).some(ch => ch.mensajes.some(m => m.reacciones && Object.keys(m.reacciones).length))), 'después de recargar, los borrados y las reacciones siguen');
+    revisar(await hasta(a, () => { const ch = Object.values(App._S.chats).find(x => (App._S.contactos[x.contacto] || {}).nombre === 'Ana Prueba'); return ch && ch.fijado; }, null, 10000), 'después de recargar, Ana sigue fijada (lo guarda el servidor)');
+    revisar(await a.evaluate(() => { const ch = Object.values(App._S.chats).find(x => (App._S.contactos[x.contacto] || {}).nombre === 'Dani Silenciado'); return ch && ch.silenciado; }), 'después de recargar, Dani sigue silenciado');
+    revisar(await a.evaluate(() => Object.values(App._S.chats).some(x => (App._S.contactos[x.contacto] || {}).nombre === 'Ana Prueba' && x.mensajes.some(m => m.texto === 'te respondo bien' && m.editado))), 'después de recargar, tu mensaje editado sigue editado');
 
     /* Cuentas: la red conectada aparece como conectada */
     await a.click('#orbe'); await a.click('.inicio [data-m="cuentas"]');

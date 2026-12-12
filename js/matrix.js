@@ -10,6 +10,10 @@
 const Matrix = (() => {
   const id = "matrix";
   let ses = null, corriendo = false, since = null, ctrl = null, directos = {}, cuentaDirectos = {};
+  let reglasSilencio = {}, ignorados = {}, cargado = false;
+  const inicioRed = {};        // cuándo llegó el primer chat de cada app (lo de antes es historial, no "solicitudes")
+  const RECIENTE = 3 * 60 * 1000; // solo avisa mensajes de los últimos 3 minutos (lo demás es historial que trae el puente)
+  const actividad = [];       // [hora, salas nuevas, mensajes] de cada /sync: para el aviso "Trayendo tus chats…"
   const salas = {};
   const presencias = {};
   const uniendo = new Set();
@@ -166,35 +170,120 @@ const Matrix = (() => {
   }
 
   function procesar(d, inicial) {
-    const md = d.account_data && (d.account_data.events || []).find(e => e.type === "m.direct");
+    const cuenta = (d.account_data && d.account_data.events) || [];
+    const md = cuenta.find(e => e.type === "m.direct");
     if (md) { cuentaDirectos = md.content || {}; directos = {}; Object.entries(cuentaDirectos).forEach(([u, rs]) => (rs || []).forEach(r => { directos[r] = u; })); }
+    /* silenciados con reglas de avisos (lo que usan Element y otros) */
+    const pr = cuenta.find(e => e.type === "m.push_rules");
+    if (pr) {
+      reglasSilencio = {};
+      (((pr.content || {}).global || {}).room || []).forEach(x => {
+        if (x && x.enabled !== false && !(x.actions || []).some(a => a === "notify")) reglasSilencio[x.rule_id] = true;
+      });
+    }
+    const ig = cuenta.find(e => e.type === "m.ignored_user_list");
+    if (ig) ignorados = (ig.content && ig.content.ignored_users) || {};
     (d.presence && d.presence.events || []).forEach(e => { presencias[e.sender] = e.content || {}; });
     const unidas = (d.rooms && d.rooms.join) || {};
+    let salasNuevas = 0, mensajes = 0;
     Object.entries(unidas).forEach(([rid, r]) => {
-      const s = salas[rid] || (salas[rid] = { id: rid, miembros: {}, nombre: null, avatar: null, red: "alo", heroes: [], cifrada: false, otro: null });
-      const estado = (r.state && r.state.events || []).concat((r.timeline && r.timeline.events || []).filter(e => e.state_key !== undefined));
+      const nueva = !salas[rid];
+      if (nueva && !inicial) salasNuevas++;
+      const s = salas[rid] || (salas[rid] = { id: rid, miembros: {}, nombre: null, avatar: null, red: "alo", heroes: [], cifrada: false, otro: null,
+        tags: {}, mute: 0, puente: null, creada: 0, espacio: false, aceptada: false, mios: 0, tema: "", estados: false });
+      const linea = (r.timeline && r.timeline.events) || [];
+      mensajes += linea.length;
+      const estado = (r.state && r.state.events || []).concat(linea.filter(e => e.state_key !== undefined));
       estado.forEach(e => aplicarEstado(s, e));
+      ((r.account_data && r.account_data.events) || []).forEach(e => datoSala(s, e));
       if (r.summary && r.summary["m.heroes"]) s.heroes = r.summary["m.heroes"];
       s.otro = directos[rid] || (s.heroes.length === 1 ? s.heroes[0] : null);
+      if (s.creada && s.puente) inicioRed[s.red] = Math.min(inicioRed[s.red] || Infinity, s.creada);
       /* la sala de control de un puente (solo tú y su bot) no es un chat: no se muestra */
       const gente = Object.keys(s.miembros).filter(u => u !== ses.usuario && ["join", "invite"].includes(s.miembros[u].membresia));
       s.oculta = gente.length > 0 && gente.every(u => typeof Puentes !== "undefined" && Puentes.esBot(u));
       if (s.oculta) { App.quitarChat("mx:" + rid); return; }
+      /* los estados de WhatsApp llegan a una sala aparte: van a Estados, no a la lista de chats */
+      s.estados = !!((s.puente && s.puente.canal === "status@broadcast") || s.tags["cl.alo.estados"]);
+      if (s.estados) { App.quitarChat("mx:" + rid); linea.forEach(e => estadoDeWhatsApp(s, e)); return; }
+      linea.forEach(e => { if (e.sender === ses.usuario && (e.type === "m.room.message" || e.type === "m.sticker")) s.mios++; });
       publicarSala(s);
-      const nuevos = (r.timeline && r.timeline.events || []).map(e => aMensaje(s, e, inicial)).filter(Boolean);
-      nuevos.forEach(m => App.recibir("mx:" + rid, m, { silencioso: inicial }));
-      if (inicial && r.unread_notifications) App.noLeidos("mx:" + rid, r.unread_notifications.notification_count || 0);
+      const chat = "mx:" + rid, callada = callado(s);
+      const nuevos = linea.map(e => aMensaje(s, e, inicial)).filter(Boolean);
+      /* avisa solo lo que de verdad es nuevo: no el historial que trae el puente, ni lo archivado o silenciado */
+      nuevos.forEach(m => App.recibir(chat, m, { silencioso: inicial || nueva, sinAviso: callada || ignorados[m.de] || Date.now() - m.t > RECIENTE }));
+      /* lo no leído lo cuenta el servidor: al entrar, en chats nuevos y cuando lo leíste en otro lado (el celu) */
+      const leidoAfuera = ((r.ephemeral && r.ephemeral.events) || []).some(e => e.type === "m.receipt" && Object.values(e.content || {}).some(x => x && x["m.read"] && x["m.read"][ses.usuario]));
+      if (r.unread_notifications && (inicial || nueva || leidoAfuera)) App.noLeidos(chat, r.unread_notifications.notification_count || 0, !inicial && !nueva);
       const tecleando = (r.ephemeral && r.ephemeral.events || []).find(e => e.type === "m.typing");
       if (tecleando) {
         const otros = (tecleando.content.user_ids || []).filter(u => u !== ses.usuario);
-        App.escribiendo("mx:" + rid, otros.length > 0, otros.map(nombreDe(s)).join(", "));
+        App.escribiendo(chat, otros.length > 0, otros.map(nombreDe(s)).join(", "));
       }
     });
     /* la presencia cambió: se repinta a quien corresponda */
-    if (!inicial) (d.presence && d.presence.events || []).forEach(e => Object.values(salas).forEach(s => { if (s.otro === e.sender) publicarSala(s); }));
+    if (!inicial) (d.presence && d.presence.events || []).forEach(e => Object.values(salas).forEach(s => { if (s.otro === e.sender && !s.estados && !s.oculta) publicarSala(s); }));
+    /* las reglas de silencio cambiaron: se repintan todos */
+    if (pr && !inicial) Object.values(salas).forEach(s => { if (!s.estados && !s.oculta) publicarSala(s); });
     /* invitaciones: se aceptan solas (Messenger no preguntaba si querías chatear) */
     Object.entries((d.rooms && d.rooms.invite) || {}).forEach(([rid, r]) => aceptar(rid, r));
     Object.keys((d.rooms && d.rooms.leave) || {}).forEach(rid => { delete salas[rid]; App.quitarChat("mx:" + rid); });
+    /* ¿el puente está trayendo muchos chats? (la primera vez que conectas una app): se muestra "Trayendo tus chats…" */
+    const ahora = Date.now();
+    actividad.push([ahora, salasNuevas, inicial ? 0 : mensajes]);
+    while (actividad.length && ahora - actividad[0][0] > 20000) actividad.shift();
+    const sn = actividad.reduce((n, a) => n + a[1], 0), ms = actividad.reduce((n, a) => n + a[2], 0);
+    App.cargando(sn >= 3 || ms >= 120 ? { texto: "Trayendo tus chats", n: Object.values(salas).filter(x => !x.oculta && !x.estados).length } : null);
+    if (inicial) { cargado = true; App.cargando(null); }
+  }
+
+  /* datos de la sala que son solo tuyos: archivado/fijado (m.tag), silenciado (com.beeper.mute) y solicitudes aceptadas */
+  function datoSala(s, e) {
+    const c = e.content || {};
+    if (e.type === "m.tag") s.tags = c.tags || {};
+    else if (e.type === "com.beeper.mute") s.mute = Number(c.muted_until) || 0;
+    else if (e.type === "cl.alo.aceptada") s.aceptada = c.aceptada !== false;
+    else if (e.type === "m.marked_unread" || e.type === "com.famedly.marked_unread") s.marcada = !!c.unread;
+  }
+  const silenciada = s => s.mute === -1 || s.mute > Date.now() || !!reglasSilencio[s.id];
+  const callado = s => silenciada(s) || !!s.tags["m.lowpriority"] || s.estados || esSolicitud(s);
+
+  /* ¿qué es este chat? persona (dm), grupo o comunidad (el "espacio" que agrupa grupos de WhatsApp) */
+  function tipoSala(s) {
+    if (s.espacio || (s.puente && s.puente.tipo === "space")) return "comunidad";
+    if (s.puente) return s.puente.tipo === "dm" || (!s.puente.tipo && s.otro) ? "dm" : "grupo";
+    if (s.otro) return "dm";
+    const n = Object.values(s.miembros).filter(m => m.membresia === "join" || m.membresia === "invite").length;
+    return n > 2 ? "grupo" : "dm";
+  }
+  /* solicitudes: lo que la app marca como solicitud (Instagram, Messenger) y, en WhatsApp, los chats NUEVOS de números
+     que no están en tus contactos (salen con "~" como en WhatsApp) donde todavía no escribes. Nunca grupos, nunca el
+     historial del principio (ahí los nombres todavía se están cargando) */
+  function esSolicitud(s) {
+    if (s.aceptada || s.estados || tipoSala(s) !== "dm") return false;
+    if (s.puente && s.puente.solicitud) return true;
+    if (s.red !== "wa" || s.mios > 0) return false;
+    const otro = s.otro && s.miembros[s.otro];
+    const nombre = s.nombre || (otro && otro.nombre) || "";
+    if (!/^~/.test(nombre)) return false;
+    const inicio = inicioRed.wa;
+    return !!(s.creada && inicio && s.creada - inicio > 30 * 60 * 1000);
+  }
+
+  /* un estado de WhatsApp (la sala "status@broadcast"): se lo pasa a Estados como historia de esa persona */
+  function estadoDeWhatsApp(s, e) {
+    if (e.type !== "m.room.message" || e.sender === ses.usuario || !e.content || !e.content.msgtype) return;
+    if (e.unsigned && e.unsigned.redacted_because) return App.quitarHistoria(e.event_id);
+    const c = e.content, t = e.origin_server_ts || Date.now();
+    if (Date.now() - t > 24 * 3600 * 1000) return;
+    const dm = Object.values(salas).find(x => x.otro === e.sender && !x.estados && !x.oculta);
+    const h = { id: e.event_id, t, red: "wa", sala: s.id, evento: e.event_id, redes: ["wa"] };
+    if ((c.msgtype === "m.image" || c.msgtype === "m.video") && c.url) {
+      h.mxc = c.url; h.tipoMedio = c.msgtype === "m.video" ? "video" : "imagen";
+      h.texto = c.filename && c.body && c.body !== c.filename ? c.body : "";
+    } else h.texto = textoDe(c);
+    const nombre = nombreDe(s)(e.sender).replace(/^~\s*/, "");
+    App.historiaRecibida({ contacto: dm ? "mx:" + dm.id : "mxp:" + e.sender, persona: "mx:" + e.sender, nombre, red: "wa", foto: null }, h);
   }
 
   async function aceptar(rid, r) {
@@ -221,10 +310,16 @@ const Matrix = (() => {
     if (e.type === "m.room.name") s.nombre = c.name || null;
     else if (e.type === "m.room.avatar") s.avatar = c.url || null;
     else if (e.type === "m.room.encryption") s.cifrada = true;
+    else if (e.type === "m.room.create") { s.creada = e.origin_server_ts || 0; s.espacio = c.type === "m.space"; }
+    else if (e.type === "m.room.topic") s.tema = c.topic || "";
     else if (e.type === "m.room.member") s.miembros[e.state_key] = { nombre: c.displayname || null, avatar: c.avatar_url || null, membresia: c.membership };
     else if (e.type === "m.bridge" || e.type === "uk.half-shot.bridge") {
       const p = ((c.protocol && c.protocol.id) || "").toLowerCase();
       s.red = PROTOCOLOS[p] || (p ? "otro" : "alo");
+      const canal = c.channel || {}, n = c.network;
+      s.puente = { canal: String(canal.id || ""), tipo: c["com.beeper.room_type.v2"] || c["com.beeper.room_type"] || "",
+        solicitud: !!canal["com.beeper.message_request"], bloqueado: !!canal["com.beeper.user_blocked"],
+        comunidad: n && n.id ? { id: String(n.id), nombre: String(n.displayname || "Comunidad"), avatar: n.avatar_url || "" } : null };
     }
   }
 
@@ -245,14 +340,17 @@ const Matrix = (() => {
     const estado = (p && ESTADOS[p["cl.alo.estado"]] && p.presence !== "offline" ? p["cl.alo.estado"] : null) ||
       ({ online: "en_linea", unavailable: "ausente", offline: "desconectado" }[p && p.presence]) || (s.red === "alo" ? "desconectado" : "en_linea");
     const mensaje = s.cifrada ? "🔒 Sala cifrada" : (p && p.status_msg) || (s.red === "alo" ? "" : (REDES[s.red] || REDES.otro).nombre + " · vía puente");
+    const tipo = tipoSala(s), crudo = nombreSala(s);
     const c = {
-      id: "mx:" + s.id, persona: "mx:" + (s.otro || s.id), red: s.red, con: id, nombre: nombreSala(s), estado, usuario: s.otro || "",
-      mensaje, fondo: (p && FONDO_OK.test(p["cl.alo.fondo"] || "") && p["cl.alo.fondo"]) || "f" + (1 + (hash(s.id) % 8)), historias: [],
+      id: "mx:" + s.id, persona: "mx:" + (s.otro || s.id), red: s.red, con: id, nombre: crudo.replace(/^~\s*/, ""), estado, usuario: s.otro || "",
+      mensaje: s.tema && tipo !== "dm" ? s.tema : mensaje, fondo: (p && FONDO_OK.test(p["cl.alo.fondo"] || "") && p["cl.alo.fondo"]) || "f" + (1 + (hash(s.id) % 8)),
       emoji: (p && typeof p["cl.alo.emoji"] === "string" && p["cl.alo.emoji"] && p["cl.alo.emoji"].length <= 16) ? p["cl.alo.emoji"] : undefined,
-      grupo: !s.otro && s.heroes.length > 1, foto: (mxc && fotos.get(mxc)) || null
+      grupo: tipo !== "dm", desconocido: s.red === "wa" && tipo === "dm" && /^~/.test(crudo), mxc: mxc || "", foto: (mxc && fotos.get(mxc)) || null
     };
     App.upsertContacto(c);
-    App.upsertChat({ id: "mx:" + s.id, contacto: c.id, red: s.red, con: id });
+    App.upsertChat({ id: "mx:" + s.id, contacto: c.id, red: s.red, con: id, tipo, archivado: !!s.tags["m.lowpriority"], fijado: !!s.tags["m.favourite"],
+      silenciado: silenciada(s), solicitud: esSolicitud(s), comunidad: (s.puente && s.puente.comunidad) || null, bloqueado: !!(s.puente && s.puente.bloqueado),
+      oculto: tipo === "comunidad", creado: s.creada || 0 });
     if (mxc && !fotos.has(mxc)) bajarFoto(mxc).then(url => { if (url) { c.foto = url; App.upsertContacto(c); } });
   }
 
@@ -273,6 +371,9 @@ const Matrix = (() => {
     }
     return null;
   }
+
+  /* el zumbido de Aló! viaja como texto ("🔔 ¡Zumbido!"): si llega por WhatsApp, Telegram o lo que sea, igual suena */
+  const ZUMBIDO = /^\s*🔔\s*¡?\s*zumbido\s*!?\s*$/iu;
 
   /* "> <@ana:alo> hola\n\nrespuesta" → "respuesta" (el texto citado que agregan las apps viejas) */
   const sinCita = t => String(t || "").replace(/^(> .*\n)+\n?/, "");
@@ -303,11 +404,11 @@ const Matrix = (() => {
     const base = { id: e.event_id, t: e.origin_server_ts || Date.now(), de, nombre: nombreDe(s)(e.sender) };
     if (e.unsigned && e.unsigned.redacted_because && (e.type === "m.room.message" || e.type === "m.sticker")) return Object.assign(base, { borrado: true, texto: "" });
     if (e.type === "m.room.encrypted") return Object.assign(base, { texto: "🔒 Mensaje cifrado: Aló! todavía no descifra salas cifradas." });
-    if (e.type === "m.sticker") return Object.assign(base, { texto: "", media: medio(c, "sticker") });
+    if (e.type === "m.sticker") { const st = medio(c, "sticker"); App.stickerVisto(st); return Object.assign(base, { texto: "", media: st }); }
     if (e.type !== "m.room.message") return null;
     if (!c.msgtype) return null;
-    if (c["cl.alo.zumbido"]) {
-      if (base.de !== "yo" && !inicial) setTimeout(() => App.zumbidoRecibido(chat, null, base.nombre), 0);
+    if (c["cl.alo.zumbido"] || (c.msgtype === "m.text" && ZUMBIDO.test(c.body || ""))) {
+      if (base.de !== "yo" && !inicial && Date.now() - base.t < 60000) setTimeout(() => App.zumbidoRecibido(chat, null, base.nombre), 0);
       return Object.assign(base, { tipo: "zumbido", texto: "" });
     }
     const m = base;
@@ -315,7 +416,8 @@ const Matrix = (() => {
     if (MEDIOS[c.msgtype] && c.url) {
       m.media = medio(c, MEDIOS[c.msgtype]);
       /* el texto que acompaña la foto (si el nombre del archivo va aparte, el body es el texto) */
-      m.texto = c.filename && c.body && c.body !== c.filename ? c.body : "";
+      m.texto = c.filename && c.body && c.body !== c.filename && !(m.media.tipo === "audio" && /^(nota de voz|voice message|audio)$/i.test(c.body)) ? c.body : "";
+      if (m.media.voz) m.texto = "";
     } else if (c.msgtype === "m.location") {
       m.texto = "📍 " + (c.body || "Ubicación");
       const g = /^geo:([-\d.]+),([-\d.]+)/.exec(c.geo_uri || "");
@@ -332,8 +434,10 @@ const Matrix = (() => {
   /* lo que hace falta para mostrar una foto, video, audio o archivo */
   function medio(c, tipo) {
     const i = c.info || {};
-    return { tipo, mxc: c.url || "", nombre: c.filename || c.body || "", mime: i.mimetype || "", tam: i.size || 0, w: i.w || 0, h: i.h || 0, dur: i.duration || 0,
-      mini: (i.thumbnail_url && /^mxc:/.test(i.thumbnail_url)) ? i.thumbnail_url : "" };
+    const au = c["org.matrix.msc1767.audio"] || {};
+    return { tipo, mxc: c.url || "", nombre: c.filename || c.body || "", mime: i.mimetype || "", tam: i.size || 0, w: i.w || 0, h: i.h || 0, dur: i.duration || au.duration || 0,
+      mini: (i.thumbnail_url && /^mxc:/.test(i.thumbnail_url)) ? i.thumbnail_url : "",
+      voz: !!c["org.matrix.msc3245.voice"], onda: Array.isArray(au.waveform) ? au.waveform.slice(0, 128).map(n => Math.max(0, Math.min(1024, +n || 0))) : null };
   }
 
   /* baja un archivo de Matrix (con el token) y devuelve una dirección local (blob) para mostrarlo */
@@ -378,19 +482,128 @@ const Matrix = (() => {
   function borrar(chat, evento) {
     return api("PUT", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/redact/" + encodeURIComponent(evento) + "/" + uid(), {});
   }
-  /* sube una foto o archivo y lo manda (como foto, video, audio o archivo según lo que sea) */
-  async function enviarArchivo(chat, archivo, txn, texto) {
+  /* sube un archivo al servidor y devuelve su dirección mxc:// */
+  async function subir(archivo) {
     const r = await fetch(ses.hs + "/_matrix/media/v3/upload?filename=" + encodeURIComponent(archivo.name || "archivo"), {
       method: "POST", headers: { Authorization: "Bearer " + ses.token, "Content-Type": archivo.type || "application/octet-stream" }, body: archivo
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "No se pudo subir (" + r.status + ")");
-    const tipo = /^image\//.test(archivo.type) ? "m.image" : /^video\//.test(archivo.type) ? "m.video" : /^audio\//.test(archivo.type) ? "m.audio" : "m.file";
-    const info = { mimetype: archivo.type || "application/octet-stream", size: archivo.size };
-    if (tipo === "m.image") await new Promise(ok => { const i = new Image(); i.onload = () => { info.w = i.naturalWidth; info.h = i.naturalHeight; ok(); }; i.onerror = ok; i.src = URL.createObjectURL(archivo); });
     medios.set(j.content_uri, URL.createObjectURL(archivo));
-    const c = { msgtype: tipo, body: texto || archivo.name || "archivo", filename: archivo.name || "archivo", url: j.content_uri, info };
+    return j.content_uri;
+  }
+  /* sube una foto o archivo y lo manda (como foto, video, audio o archivo según lo que sea).
+     extra.voz = nota de voz (WhatsApp la muestra como audio grabado, con su duración y su onda) */
+  async function enviarArchivo(chat, archivo, txn, texto, extra = {}) {
+    const url = await subir(archivo);
+    const mime = (archivo.type || "application/octet-stream").split(";")[0];
+    const tipo = /^image\//.test(mime) ? "m.image" : /^video\//.test(mime) ? "m.video" : /^audio\//.test(mime) ? "m.audio" : "m.file";
+    const info = { mimetype: mime, size: archivo.size };
+    if (tipo === "m.image") await new Promise(ok => { const i = new Image(); i.onload = () => { info.w = i.naturalWidth; info.h = i.naturalHeight; ok(); }; i.onerror = ok; i.src = medios.get(url); });
+    if (extra.duracion) info.duration = Math.round(extra.duracion);
+    const c = { msgtype: tipo, body: texto || archivo.name || "archivo", filename: archivo.name || "archivo", url, info };
+    if (extra.voz) {
+      c["org.matrix.msc3245.voice"] = {};
+      c["org.matrix.msc1767.audio"] = { duration: Math.round(extra.duracion || 0), waveform: extra.onda || [] };
+    }
     return enviarContenido(chat, c, txn);
+  }
+  /* un sticker (WebP de 512×512, como los de WhatsApp): uno que ya está en el servidor o uno nuevo */
+  async function enviarSticker(chat, st, txn) {
+    const url = st.mxc || await subir(st.archivo);
+    const info = { mimetype: st.mime || "image/webp", w: st.w || 512, h: st.h || 512, size: st.tam || (st.archivo && st.archivo.size) || 0 };
+    txnPropias.add(txn);
+    await api("PUT", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/send/m.sticker/" + encodeURIComponent(txn), { body: st.nombre || "Sticker", url, info });
+    return { mxc: url, info };
+  }
+  function editar(chat, evento, texto) {
+    return enviarContenido(chat, { msgtype: "m.text", body: "* " + texto, "m.new_content": { msgtype: "m.text", body: texto },
+      "m.relates_to": { rel_type: "m.replace", event_id: evento } }, uid());
+  }
+
+  /* ---------- ordenar chats: archivar, fijar, silenciar, solicitudes, bloquear, eliminar ---------- */
+  const rutaYo = () => "/_matrix/client/v3/user/" + encodeURIComponent(ses.usuario);
+  const salaChat = chat => salas[String(chat.id || chat).slice(3)];
+  function etiqueta(chat, tag, on) {
+    const ruta = rutaYo() + "/rooms/" + salaDe(chat) + "/tags/" + encodeURIComponent(tag);
+    return on ? api("PUT", ruta, { order: 0.5 }) : api("DELETE", ruta);
+  }
+  /* como en WhatsApp: un chat archivado no queda fijado, y fijar lo saca del archivo */
+  async function archivar(chat, on) {
+    const s = salaChat(chat);
+    if (s) { s.tags = Object.assign({}, s.tags); if (on) { s.tags["m.lowpriority"] = {}; delete s.tags["m.favourite"]; } else delete s.tags["m.lowpriority"]; publicarSala(s); }
+    if (on) await etiqueta(chat, "m.favourite", false).catch(() => {});
+    return etiqueta(chat, "m.lowpriority", on);
+  }
+  async function fijar(chat, on) {
+    const s = salaChat(chat);
+    if (s) { s.tags = Object.assign({}, s.tags); if (on) { s.tags["m.favourite"] = {}; delete s.tags["m.lowpriority"]; } else delete s.tags["m.favourite"]; publicarSala(s); }
+    if (on) await etiqueta(chat, "m.lowpriority", false).catch(() => {});
+    return etiqueta(chat, "m.favourite", on);
+  }
+  /* hasta: -1 = siempre, 0 = quitar el silencio, o la hora (ms) en que vuelve a sonar */
+  function silenciar(chat, hasta) {
+    const s = salaChat(chat);
+    if (s) { s.mute = hasta || 0; publicarSala(s); }
+    const pasos = [api("PUT", rutaYo() + "/rooms/" + salaDe(chat) + "/account_data/com.beeper.mute", hasta ? { muted_until: hasta } : {})];
+    if (!hasta && s && reglasSilencio[s.id]) pasos.push(api("DELETE", "/_matrix/client/v3/pushrules/global/room/" + encodeURIComponent(s.id)).catch(() => {}));
+    return Promise.all(pasos);
+  }
+  function enviarEvento(chat, tipo, contenido) {
+    const txn = uid();
+    txnPropias.add(txn);
+    return api("PUT", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/send/" + encodeURIComponent(tipo) + "/" + txn, contenido);
+  }
+  function aceptarSolicitud(chat) {
+    const s = salaChat(chat);
+    if (s) { s.aceptada = true; publicarSala(s); }
+    const pasos = [api("PUT", rutaYo() + "/rooms/" + salaDe(chat) + "/account_data/cl.alo.aceptada", { aceptada: true })];
+    if (s && s.puente && s.puente.solicitud) pasos.push(enviarEvento(chat, "com.beeper.accept_message_request", {}));
+    return Promise.all(pasos);
+  }
+  /* bloquear: en WhatsApp, Instagram, Messenger y Telegram lo hace la app de verdad; en Aló!, sus mensajes no se muestran */
+  function bloquear(chat, on) {
+    const s = salaChat(chat);
+    if (s && s.puente) return enviarEvento(chat, "com.beeper.block_user", { block: !!on });
+    if (!s || !s.otro) return Promise.resolve();
+    const l = Object.assign({}, ignorados);
+    if (on) l[s.otro] = {}; else delete l[s.otro];
+    ignorados = l;
+    publicarSala(s);
+    return api("PUT", rutaYo() + "/account_data/m.ignored_user_list", { ignored_users: l });
+  }
+  const bloqueado = chat => { const s = salaChat(chat); return !!(s && ((s.puente && s.puente.bloqueado) || (s.otro && ignorados[s.otro]))); };
+  /* eliminar: en las apps conectadas también se borra allá (como en WhatsApp Web); el chat vuelve si te escriben */
+  async function eliminarChat(chat, paraTodos) {
+    const s = salaChat(chat);
+    if (s && s.puente) await enviarEvento(chat, "com.beeper.delete_chat", paraTodos ? { delete_for_everyone: true } : {}).catch(() => {});
+    await api("POST", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/leave", {}).catch(() => {});
+    if (s) delete salas[s.id];
+    App.quitarChat(chat.id || chat);
+  }
+  /* la información de un chat o grupo: nombre, descripción, foto y quiénes están */
+  function infoChat(chat) {
+    const s = salaChat(chat);
+    if (!s) return null;
+    const miembros = Object.entries(s.miembros).filter(([u, m]) => m.membresia === "join" || m.membresia === "invite")
+      .filter(([u]) => !(typeof Puentes !== "undefined" && Puentes.esBot(u)))
+      .map(([u, m]) => ({ id: u, yo: u === ses.usuario, nombre: (m.nombre || u.replace(/^@/, "").split(":")[0]).replace(/^~\s*/, ""), desconocido: /^~/.test(m.nombre || ""), mxc: m.avatar || "", invitado: m.membresia === "invite" }))
+      .sort((a, b) => (b.yo - a.yo) || a.nombre.localeCompare(b.nombre, "es"));
+    return { nombre: nombreSala(s).replace(/^~\s*/, ""), tema: s.tema, mxc: s.avatar || (s.otro && s.miembros[s.otro] && s.miembros[s.otro].avatar) || "",
+      red: s.red, tipo: tipoSala(s), comunidad: s.puente && s.puente.comunidad, creada: s.creada, miembros, silenciada: silenciada(s), bloqueado: bloqueado(chat) };
+  }
+  /* una foto chica (avatar) por su mxc, con aviso cuando llega */
+  function foto(mxc, listo) {
+    if (!mxc) return null;
+    const ya = fotos.get(mxc);
+    if (ya) return ya;
+    if (!fotos.has(mxc)) bajarFoto(mxc).then(u => { if (u && listo) listo(u); });
+    return null;
+  }
+  /* marcar un estado de WhatsApp como visto (tu contacto ve que lo viste, como en el celu) */
+  function leerEvento(sala, evento) {
+    if (!ses || !sala || !evento) return;
+    api("POST", "/_matrix/client/v3/rooms/" + encodeURIComponent(sala) + "/receipt/m.read/" + encodeURIComponent(evento), {}).catch(() => {});
   }
   function zumbido(chat) { return enviarContenido(chat, { msgtype: "m.text", body: "🔔 ¡Zumbido!", "cl.alo.zumbido": true }, uid()); }
   function leer(chat) {
@@ -436,5 +649,6 @@ const Matrix = (() => {
   }
 
   return { id, entrar, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
-    reaccionar, borrar, enviarArchivo, bajarMedio, medioListo, alo, sesion: () => ses };
+    reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
+    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento };
 })();

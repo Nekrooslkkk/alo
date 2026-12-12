@@ -485,20 +485,23 @@ func (s *Servidor) tsPedido(r *http.Request, ses *Sesion) int64 {
 	return ts
 }
 
-/* datos por sala (no leído, silenciado, etiquetas): se aceptan para que los puentes no fallen */
+/* datos por sala (etiquetas, silenciado, no leído…): se guardan en el registro y llegan a cada equipo en /sync.
+   Así un chat archivado o silenciado en el celular sigue así en Aló!, y lo que se marque en Aló! no se pierde. */
 func (s *Servidor) datoDeSala(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	if r.PathValue("usuario") != ses.Usuario {
 		fallo(w, 403, "M_FORBIDDEN", "Solo tus datos")
 		return
 	}
-	clave := r.PathValue("sala") + "\x1f" + r.PathValue("tipo")
+	sala, tipo := r.PathValue("sala"), r.PathValue("tipo")
+	var c json.RawMessage
+	if r.Method != http.MethodGet && (leerJSON(r, &c) != nil || len(c) == 0 || c[0] != '{') {
+		fallo(w, 400, "M_BAD_JSON", "Datos inválidos")
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.datosSala[ses.Usuario] == nil {
-		s.datosSala[ses.Usuario] = map[string]json.RawMessage{}
-	}
 	if r.Method == http.MethodGet {
-		if d, ok := s.datosSala[ses.Usuario][clave]; ok {
+		if d := s.datoSala(ses.Usuario, sala, tipo); d != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.Write(d)
 			return
@@ -506,19 +509,145 @@ func (s *Servidor) datoDeSala(w http.ResponseWriter, r *http.Request, ses *Sesio
 		fallo(w, 404, "M_NOT_FOUND", "No hay datos de ese tipo")
 		return
 	}
-	var c json.RawMessage
-	if leerJSON(r, &c) != nil {
-		fallo(w, 400, "M_BAD_JSON", "Datos inválidos")
+	if s.salas[sala] == nil {
+		fallo(w, 404, "M_NOT_FOUND", "No existe esa sala")
 		return
 	}
-	s.datosSala[ses.Usuario][clave] = c
+	s.guardar(&Registro{K: "dato_sala", Usr: ses.Usuario, Sala: sala, Tipo: tipo, Dato: c})
 	responder(w, 200, map[string]any{})
 }
 
+/* las etiquetas de un chat (m.favourite = fijado, m.lowpriority = archivado…), guardadas como el dato m.tag */
+func (s *Servidor) etiquetasDe(u, sala string) map[string]json.RawMessage {
+	tags := map[string]json.RawMessage{}
+	if c := s.datoSala(u, sala, "m.tag"); c != nil {
+		var t struct {
+			Tags map[string]json.RawMessage `json:"tags"`
+		}
+		if json.Unmarshal(c, &t) == nil && t.Tags != nil {
+			tags = t.Tags
+		}
+	}
+	return tags
+}
+
 func (s *Servidor) etiquetas(w http.ResponseWriter, r *http.Request, ses *Sesion) {
-	if r.Method == http.MethodGet {
-		responder(w, 200, map[string]any{"tags": map[string]any{}})
+	if r.PathValue("usuario") != ses.Usuario {
+		fallo(w, 403, "M_FORBIDDEN", "Solo tus datos")
 		return
 	}
+	sala, tag := r.PathValue("sala"), r.PathValue("tag")
+	var c json.RawMessage
+	if r.Method == http.MethodPut && (leerJSON(r, &c) != nil || len(c) == 0 || c[0] != '{') {
+		fallo(w, 400, "M_BAD_JSON", "Datos inválidos")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tags := s.etiquetasDe(ses.Usuario, sala)
+	switch r.Method {
+	case http.MethodGet:
+		responder(w, 200, map[string]any{"tags": tags})
+		return
+	case http.MethodPut:
+		if len(tag) == 0 || len(tag) > 255 {
+			fallo(w, 400, "M_INVALID_PARAM", "Etiqueta inválida")
+			return
+		}
+		tags[tag] = c
+	case http.MethodDelete:
+		delete(tags, tag)
+	}
+	if s.salas[sala] == nil {
+		fallo(w, 404, "M_NOT_FOUND", "No existe esa sala")
+		return
+	}
+	b, _ := json.Marshal(map[string]any{"tags": tags})
+	s.guardar(&Registro{K: "dato_sala", Usr: ses.Usuario, Sala: sala, Tipo: "m.tag", Dato: b})
+	responder(w, 200, map[string]any{})
+}
+
+/* reglas de avisos (push rules): lo justo para silenciar un chat como en Matrix. Se guardan en el dato m.push_rules. */
+var tiposRegla = []string{"override", "content", "room", "sender", "underride"}
+
+func (s *Servidor) reglasDe(u string) map[string][]map[string]any {
+	g := map[string][]map[string]any{}
+	for _, t := range tiposRegla {
+		g[t] = []map[string]any{}
+	}
+	if d := s.datos[u]["m.push_rules"]; d != nil {
+		var c struct {
+			Global map[string][]map[string]any `json:"global"`
+		}
+		if json.Unmarshal(d.C, &c) == nil {
+			for t, v := range c.Global {
+				if v != nil {
+					g[t] = v
+				}
+			}
+		}
+	}
+	return g
+}
+
+func (s *Servidor) verReglas(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	responder(w, 200, map[string]any{"global": s.reglasDe(ses.Usuario)})
+}
+
+func (s *Servidor) reglaPush(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+	tipo, id := r.PathValue("tipo"), r.PathValue("regla")
+	valido := false
+	for _, t := range tiposRegla {
+		valido = valido || t == tipo
+	}
+	if !valido || id == "" {
+		fallo(w, 400, "M_INVALID_PARAM", "Tipo de regla inválido")
+		return
+	}
+	var cuerpo map[string]any
+	if r.Method == http.MethodPut && leerJSON(r, &cuerpo) != nil {
+		fallo(w, 400, "M_BAD_JSON", "Regla inválida")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := s.reglasDe(ses.Usuario)
+	lista, i := g[tipo], -1
+	for k, x := range lista {
+		if x["rule_id"] == id {
+			i = k
+		}
+	}
+	switch r.Method {
+	case http.MethodGet:
+		if i < 0 {
+			fallo(w, 404, "M_NOT_FOUND", "No hay esa regla")
+		} else {
+			responder(w, 200, lista[i])
+		}
+		return
+	case http.MethodDelete:
+		if i < 0 {
+			fallo(w, 404, "M_NOT_FOUND", "No hay esa regla")
+			return
+		}
+		g[tipo] = append(lista[:i], lista[i+1:]...)
+	case http.MethodPut:
+		regla := map[string]any{"rule_id": id, "default": false, "enabled": true, "actions": []any{}}
+		for _, k := range []string{"actions", "conditions", "pattern"} {
+			if v, ok := cuerpo[k]; ok && v != nil {
+				regla[k] = v
+			}
+		}
+		if i >= 0 {
+			lista[i] = regla
+		} else {
+			g[tipo] = append([]map[string]any{regla}, lista...)
+		}
+	}
+	b, _ := json.Marshal(map[string]any{"global": g})
+	s.guardar(&Registro{K: "dato", Usr: ses.Usuario, Tipo: "m.push_rules", Dato: b})
 	responder(w, 200, map[string]any{})
 }

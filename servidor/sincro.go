@@ -213,7 +213,14 @@ func (s *Servidor) salaUnida(sala *Sala, ses *Sesion, desde int64, lim int, nuev
 	if len(rec) > 0 {
 		efimeros = append(efimeros, map[string]any{"type": "m.receipt", "content": rec})
 	}
-	if !nueva && len(linea) == 0 && len(efimeros) == 0 {
+	/* los datos de la sala (archivado, fijado, silenciado…) que cambiaron */
+	datos := []any{}
+	for tipo, d := range s.datosSala[u][sala.ID] {
+		if nueva || d.Pos > desde {
+			datos = append(datos, map[string]any{"type": tipo, "content": d.C})
+		}
+	}
+	if !nueva && len(linea) == 0 && len(efimeros) == 0 && len(datos) == 0 {
 		return nil
 	}
 	eventos := make([]any, 0, len(linea))
@@ -228,7 +235,7 @@ func (s *Servidor) salaUnida(sala *Sala, ses *Sesion, desde int64, lim int, nuev
 		"timeline":             map[string]any{"events": eventos, "limited": limitada, "prev_batch": previo},
 		"state":                map[string]any{"events": estado},
 		"ephemeral":            map[string]any{"events": efimeros},
-		"account_data":         map[string]any{"events": []any{}},
+		"account_data":         map[string]any{"events": datos},
 		"summary":              s.resumen(sala, u),
 		"unread_notifications": map[string]any{"notification_count": s.sinLeer(sala, u), "highlight_count": 0},
 	}
