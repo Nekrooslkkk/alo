@@ -19,8 +19,36 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
    en un navegador; la APK tendría que abrir esa ventana y pasarle las cookies al puente (paso `cookies` de bridgev2).
 4. **Firma propia** del instalador y de la APK (hoy: llave de prueba en `android/alo-pruebas.jks`).
 5. **Tu año en Aló!** (en standby por decisión del autor): `Musica.resumenAnual()` y el Reproductor ya guardan lo necesario.
+6. **Ayuda = un «Paseo por Aló!»** como el Paseo por Windows XP: tutorial animado con voz (pedido del autor, 13 dic).
+7. **Logo y letras «como las marcas antiguas»:** más detalle y personalidad (el autor siente que el de la 0.7 se parece
+   mucho al anterior). Próxima pasada de diseño, junto con más animación Dark Aero y mensajes más lindos.
+8. **Archivar/fijar/silenciar desde Aló! hacia el celu:** parchar el puente al armarlo (el appservice no recibe esos datos).
+9. **APK:** que avise y baje la APK nueva cuando cambie lo nativo (hoy solo se actualiza sola la app de adentro).
 
 ## Bitácora
+### 13 dic 2026 · Claude · v0.7.2: lo que Vicente probó con su WhatsApp de verdad
+- **Archivados que no se separaban:** «!wa sync appstate» solo pone al día la memoria del puente (whatsmeow no avisa
+  nada en una sincronización completa); lo que les pone la etiqueta a los chats que ya existen es «!wa sync groups».
+  La app ahora manda las dos (una vez, `cl.alo.migracion.wa_orden_072`) y hay un botón en Opciones ▸ WhatsApp ▸
+  «Ordenar ahora». Los chats de personas se corrigen cuando les llega algo. Las órdenes van a una sala propia con el bot
+  (antes podía caer en la sala de una comunidad): probado en `test/prueba_puentes.js`.
+- **Telegram «el dueño tiene que activarla»:** el dueño era solo la primera cuenta. Ahora también es dueño quien usa
+  Aló! desde el mismo PC del servidor (127.0.0.1 con Host localhost y sin reenvío; Funnel no cuenta): `esDueno`,
+  `servidor/dueno_test.go`.
+- **Instagram:** solo la entrada «como en el celu»; todos sus mensajes en castellano (`FRASES`/`PATRONES` en
+  `js/puentes.js`), elegir dónde llega el código con tarjetas, el aviso de tocar «Fui yo» en el celu, el código sin
+  espacios, y ya no se «corrige como teléfono» un campo que no es teléfono. Si falla, se ve el detalle del puente.
+- **Servidor siempre encendido:** Aló!.exe lo prende escondido (sin ventana negra, aparte de Aló!: si cierras Aló!
+  sigue) y lo vigila cada 20 s. Registro en `%LOCALAPPDATA%\Alo\servidor.log`; lo de la ventana en `ventana.log`.
+- **Login:** con el servidor en el mismo PC no aparece «Cambiar» (dice «Servidor de este PC») y si está apagado se
+  enciende solo. Arreglado: al pasar a «crear cuenta» el cursor saltaba al nombre y te robaba lo que escribías.
+- **Globito:** el aviso de «sigue en la bandeja» ahora es nuestro globito (no el de Windows); Opciones ▸ «Probar el
+  globito».
+- **Diseño:** filtros que se acomodan en dos líneas (nada cortado), comunidades con «Ver comunidad ›» (info con sus
+  grupos y miembros), botón de mensaje = engranaje de cromo que gira, barra de «Editando» que brilla, grabadora de las
+  de antes (luz REC, pantallita verde, medidor de nivel), carga estilo «copiando archivos» de Vista con cubos rubí y
+  barra más lenta.
+
 ### 13 dic 2026 · Claude · v0.7.1: Aló!.exe también se actualiza solo
 - La ficha trae `escritorio` (descargas/escritorio/Alo-windows-amd64.exe). El .exe lo baja a `%LOCALAPPDATA%\Alo\bin`
   (sin permisos de administrador) y avisa «toca para reabrir»; al partir, el .exe instalado abre el más nuevo de esa

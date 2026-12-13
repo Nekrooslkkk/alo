@@ -40,7 +40,7 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.7.1"
+var VERSION = "0.7.2"
 
 const puertoFijo = "47120"
 
@@ -126,15 +126,94 @@ func traerAlFrente() {
 	})
 }
 
-/* enciende el servidor de este PC en su propia ventana (minimizada) */
+/*
+---------- el Servidor de Aló! siempre encendido ----------
+
+	Aló! lo prende escondido (sin la ventana negra) y lo vigila: si se cae o alguien lo cierra, lo vuelve a prender.
+	Corre aparte: aunque cierres Aló!, el servidor sigue (tus amigos y los puentes no se cortan).
+*/
+var servidorMu sync.Mutex
+
+func puertoServidor() int {
+	if d, err := os.UserConfigDir(); err == nil {
+		if b, err := os.ReadFile(filepath.Join(d, "Alo", "servidor", "config.json")); err == nil {
+			var c struct {
+				Puerto int `json:"puerto"`
+			}
+			if json.Unmarshal(b, &c) == nil && c.Puerto > 0 {
+				return c.Puerto
+			}
+		}
+	}
+	return 8008
+}
+
+func servidorVivo() bool {
+	c := http.Client{Timeout: 2 * time.Second}
+	r, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/_matrix/client/versions", puertoServidor()))
+	if err != nil {
+		return false
+	}
+	defer r.Body.Close()
+	return r.StatusCode == 200
+}
+
 func encenderServidor() bool {
 	r := rutaServidor()
 	if r == "" {
 		return false
 	}
-	cmd := exec.Command("cmd", "/c", "start", "Servidor de Aló!", "/min", r)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	return cmd.Start() == nil
+	servidorMu.Lock()
+	defer servidorMu.Unlock()
+	if servidorVivo() {
+		return true
+	}
+	ruta := filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo", "servidor.log")
+	if fi, err := os.Stat(ruta); err == nil && fi.Size() > 5<<20 {
+		_ = os.Rename(ruta, ruta+".1") // el registro no crece para siempre
+	}
+	f, _ := os.OpenFile(ruta, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	cmd := exec.Command(r, "-sin-pausa")
+	cmd.Dir = filepath.Dir(r)
+	if f != nil {
+		cmd.Stdout, cmd.Stderr = f, f
+	}
+	/* CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP: sin ventana y aparte de Aló! (si cierras Aló!, sigue) */
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000 | 0x00000200}
+	if err := cmd.Start(); err != nil {
+		anotar("no se pudo encender el servidor: %v", err)
+		return false
+	}
+	anotar("servidor encendido (escondido), pid %d", cmd.Process.Pid)
+	go func() { _ = cmd.Wait(); anotar("el servidor se cerró") }()
+	return true
+}
+
+/* cada 20 s: ¿el servidor responde? si no, se prende (si este PC lo tiene) */
+func vigilarServidor() {
+	if rutaServidor() == "" {
+		return
+	}
+	for {
+		if !servidorVivo() {
+			encenderServidor()
+		}
+		time.Sleep(20 * time.Second)
+	}
+}
+
+/* un registro chico de lo que hace la ventana (%LOCALAPPDATA%\Alo\ventana.log), para saber qué pasó si algo falla */
+func anotar(formato string, a ...any) {
+	ruta := filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo", "ventana.log")
+	if fi, err := os.Stat(ruta); err == nil && fi.Size() > 1<<20 {
+		_ = os.Remove(ruta)
+	}
+	f, err := os.OpenFile(ruta, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(formato, a...))
 }
 
 /* el código de invitación del servidor de ESTE PC (lo guarda en %APPDATA%\Alo\servidor\config.json) */
@@ -437,6 +516,7 @@ func main() {
 		crearAviso(datos, base)
 	}
 	go actualizarSolo()
+	go vigilarServidor()
 	w.Run()
 }
 
@@ -453,9 +533,11 @@ func crearAviso(datos, base string) {
 	})
 	soltarGancho()
 	if a == nil {
+		anotar("globito: no se pudo crear la ventanita (WebView2)")
 		return
 	}
 	if procOriginalAviso == 0 {
+		anotar("globito: el gancho no alcanzó la ventanita; se desactiva")
 		/* sin nuestro procedimiento, cerrar el globito cerraría Aló!: mejor sin globito */
 		pDestroyWindow.Call(uintptr(a.Window()))
 		return
@@ -480,6 +562,7 @@ func crearAviso(datos, base string) {
 	})
 	avisoW = a
 	a.Navigate(base + "/aviso.html")
+	anotar("globito listo")
 }
 
 /* Opciones ▸ Ventana de Aló!: lo que se puede cambiar al tiro se cambia; la barra, al reabrir */

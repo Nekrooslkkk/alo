@@ -41,6 +41,8 @@ const App = (() => {
   const servidorActual = () => (CFG.servidorFijo ? CFG.servidor || "" : (Almacen.leer("servidor", null) ?? CFG.servidor ?? "") || "");
   const enServidor = () => !!(S.cuenta && S.cuenta.modo === "servidor");
   const mostrarServidor = hs => String(hs || "").replace(/^https?:\/\//, "");
+  /* en Aló! para Windows con el servidor en el mismo PC: van juntos, no hay nada que cambiar */
+  const esteServidor = hs => !!(CFG.servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|$)/.test(hs || ""));
   const DESCARGAS = "https://nekrooslkkk.github.io/alo/descargas/";
 
   /* ---------- datos ---------- */
@@ -171,8 +173,8 @@ const App = (() => {
         ${hs ? `<button type="button" class="lg-modo" id="lgModo">${crear ? "Ya tengo cuenta: entrar" : "¿No tienes cuenta? Crea una"}</button>` : ""}
       </form>
       <div class="lg-servidor" id="lgServidor"><span class="lg-luz" id="lgLuz" data-luz="${hs ? "probando" : "local"}"></span>
-        <span class="lg-srv-txt">${hs ? "Servidor: <b>" + esc(mostrarServidor(hs)) + "</b>" : "Sin servidor: tu cuenta vive solo en este equipo"}</span>
-        ${CFG.servidorFijo ? "" : `<button type="button" class="lg-srv-cambiar" id="lgSrvCambiar">${hs ? "Cambiar" : "Conectar a un servidor"}</button>`}</div>
+        <span class="lg-srv-txt">${esteServidor(hs) ? "Servidor de este PC" : hs ? "Servidor: <b>" + esc(mostrarServidor(hs)) + "</b>" : "Sin servidor: tu cuenta vive solo en este equipo"}</span>
+        ${CFG.servidorFijo || esteServidor(hs) ? "" : `<button type="button" class="lg-srv-cambiar" id="lgSrvCambiar">${hs ? "Cambiar" : "Conectar a un servidor"}</button>`}</div>
       <form class="lg-srv-form" id="lgSrvForm" hidden><input type="text" id="lgSrvInput" placeholder="Ej: 192.168.1.5:8008" aria-label="Dirección del servidor" autocapitalize="none" spellcheck="false" value="${esc(mostrarServidor(hs))}">
         <button class="btn" type="submit">Usar</button>${hs ? '<button class="btn" type="button" id="lgSrvQuitar">Sin servidor</button>' : ""}</form>
       <div class="lg-srv-msj" id="lgSrvMsj"></div>
@@ -201,7 +203,8 @@ const App = (() => {
     });
     if ($("#lgSrvQuitar")) $("#lgSrvQuitar").addEventListener("click", () => { Almacen.escribir("servidor", ""); pruebaServidor = null; pintarLogin(); });
     if (hs) revisarServidor(hs);
-    setTimeout(() => { const i = usuario ? $("#lgClave") : $("#lgNombre"); if (i && !esMovil()) i.focus(); }, 50);
+    /* el cursor va al primer campo, pero solo si todavía no estás escribiendo en otro (si no, te robaba lo tecleado) */
+    setTimeout(() => { const i = usuario ? $("#lgClave") : $("#lgNombre"), a = document.activeElement; if (i && !esMovil() && (!a || a === document.body || !a.matches("input,select,textarea"))) i.focus(); }, 50);
   }
 
   /* la luz del servidor: verde responde, roja no; si pide código de invitación, se muestra el campo */
@@ -222,6 +225,8 @@ const App = (() => {
     /* en el .exe: si el servidor de este mismo PC está apagado, se enciende con un clic */
     if (!r.ok && msj && CFG.servidorLocal && typeof window.aloEncenderServidor === "function" && /\/\/(localhost|127\.0\.0\.1)(:|$)/.test(hs)) {
       msj.textContent = "El servidor de este PC está apagado. ";
+      /* se enciende solo (una vez por pantalla); el botón queda por si no partió */
+      if (!pintarLogin.encendido) { pintarLogin.encendido = true; setTimeout(() => { const b = $("#lgEncender"); if (b) b.click(); }, 50); }
       const b = nodo('<button type="button" class="lg-srv-cambiar" id="lgEncender">Encender el servidor de este PC</button>');
       msj.appendChild(b);
       b.addEventListener("click", async () => {
@@ -381,21 +386,34 @@ const App = (() => {
   const avisadas = new Set();
   /* 0.7, una sola vez por cuenta: el servidor antes no guardaba archivados, fijados ni silenciados. Se le pide al
      puente de WhatsApp que los vuelva a traer del celu («sync appstate»), y quedan como en tu teléfono. */
-  async function resincronizarWhatsApp() {
+  /* 0.7.2: «sync appstate» solo pone al día la memoria del puente; «sync groups» vuelve a leer cada grupo y ahí sí le
+     pone su etiqueta (archivado, fijado) y su silencio. Los chats de personas se corrigen solos cuando llega algo. */
+  async function ordenarComoElCelu(aMano) {
     const ses = Matrix.sesion();
-    if (!ses || !Puentes.hay() || !Matrix.listo()) return;
+    if (!ses || !Puentes.hay() || !Matrix.listo()) return false;
     const wa = Puentes.deRed("wa");
-    if (!wa || !wa.bot || !(wa.cuentas || []).length) return;
+    if (!wa || !wa.bot || !(wa.cuentas || []).length) return false;
     const ruta = "/_matrix/client/v3/user/" + encodeURIComponent(ses.usuario) + "/account_data/cl.alo.migracion";
     let hecho = {};
-    try { hecho = await Matrix.alo("GET", ruta); } catch (e) { if (e.status !== 404) return; }
-    if (hecho && hecho.wa_appstate_07) return;
+    try { hecho = await Matrix.alo("GET", ruta); } catch (e) { if (e.status !== 404) return false; }
+    if (!aMano && hecho && hecho.wa_orden_072) return false;
     try {
-      await Matrix.ordenPuente(wa.bot, "!wa sync appstate regular_low regular_high");
-      await Matrix.alo("PUT", ruta, Object.assign({}, hecho, { wa_appstate_07: true }));
-      toast({ titulo: "Aló! · WhatsApp", texto: "Trayendo tus chats archivados, fijados y silenciados desde el celu…", red: "wa", dura: 5000 });
-    } catch (e) { /* se intenta la próxima vez */ }
+      toast({ id: "ordenando", titulo: "Aló! · WhatsApp", texto: "Ordenando tus chats como en el celu (archivados, fijados y silenciados)…", red: "wa", dura: 6000 });
+      const desde = Date.now();
+      const sala = await Matrix.ordenPuente(wa.bot, "!wa sync appstate regular_low regular_high");
+      await new Promise(r => setTimeout(r, 15000)); // que termine de traer el estado del celu
+      await Matrix.ordenPuente(wa.bot, "!wa sync groups");
+      await Matrix.alo("PUT", ruta, Object.assign({}, hecho, { wa_orden_072: Date.now() }));
+      setTimeout(async () => {
+        const dijo = await Matrix.respuestasPuente(sala, desde).catch(() => []);
+        const grupos = dijo.map(t => /Queued syncs for (\d+) groups/i.exec(t)).find(Boolean);
+        toast({ id: "ordenando", titulo: "Aló! · WhatsApp", red: "wa", dura: 7000,
+          texto: grupos ? "Listo: se están ordenando " + grupos[1] + " grupos como en el celu. Los chats de personas se ordenan solos cuando les llega un mensaje." : dijo.length ? "WhatsApp respondió: " + dijo[dijo.length - 1] : "Listo. Si algún chat sigue fuera de Archivados, archívalo con clic derecho." });
+      }, 8000);
+      return true;
+    } catch (e) { return false; }
   }
+  const resincronizarWhatsApp = () => ordenarComoElCelu(false);
   /* el .exe viejo no trae la barra estilo Vista, los avisos afuera ni la bandeja: se ofrece el instalador nuevo (una vez) */
   function ofrecerExeNuevo() {
     if (CFG.nativo !== "windows" || typeof window.aloVentana === "function" || Almacen.leer("ofrecidoExe07", false)) return;
@@ -562,6 +580,8 @@ const App = (() => {
   function clicLista(e) {
     const mc = e.target.closest("[data-menu-chat]");
     if (mc) { e.stopPropagation(); const r = mc.getBoundingClientRect(); return menuChat(mc.dataset.menuChat, r.left, r.bottom); }
+    const com = e.target.closest("[data-comunidad]");
+    if (com) return abrirInfoChat(com.dataset.comunidad);
     const carp = e.target.closest("[data-carpeta-chats]");
     if (carp) { S.carpeta = carp.dataset.carpetaChats || null; caja0().scrollTop = 0; return pintarLista(); }
     const star = e.target.closest("[data-estrella]");
@@ -799,7 +819,7 @@ const App = (() => {
         : busca ? "" : (k.arch.length ? filaCarpeta("archivados", "🗃️", "Archivados", k.arch.length, k.archNuevos, k.archNuevos ? k.archNuevos + " con mensajes nuevos" : k.arch.length + " chats") : "") +
           (k.sol.length ? filaCarpeta("solicitudes", "✉️", "Solicitudes de mensajes", k.sol.length, k.solNuevas, k.sol.length === 1 ? "1 persona que no está en tus contactos" : k.sol.length + " personas que no están en tus contactos") : "");
       const cargandoInicio = Matrix.sesion() && !Matrix.listo() && !lista.length;
-      const vacio = cargandoInicio ? `<div class="cargando-lista"><span class="vista-progreso"><i></i></span><b>Cargando tus chats…</b><small>La primera vez puede tardar un poco si tienes muchos chats.</small></div>`
+      const vacio = cargandoInicio ? `<div class="cargando-lista copia-vista"><div class="cv-anim" aria-hidden="true"><span class="cv-carpeta cv-de"></span><span class="cv-cubo c1"></span><span class="cv-cubo c2"></span><span class="cv-cubo c3"></span><span class="cv-carpeta cv-a"></span></div><b>Cargando tus chats…</b><small>Trayéndolos desde tu servidor. La primera vez puede tardar un poco si tienes muchos chats.</small><span class="vista-progreso lenta"><i></i></span></div>`
         : `<div class="vacio-lista">${busca ? "Nada calza con «" + esc(S.busqueda) + "»." : S.carpeta ? "No hay nada aquí." : S.tipo !== "todos" ? "No hay chats con este filtro." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`;
       ponerHtml(caja, (S.carpeta ? "" : puentes + nuevo) + arriba + (lista.length ? (S.tipo === "comunidades" && !S.carpeta && !busca ? porComunidad(lista) : agrupar(lista)) : vacio));
       if (!S.actual) pintarVacio();
@@ -843,7 +863,7 @@ const App = (() => {
     return [...com.values()].sort((a, b) => Math.max(...b.l.map(horaChat)) - Math.max(...a.l.map(horaChat))).map(({ c, l }) => {
       const foto = c.avatar && Matrix.foto(c.avatar, () => repintar());
       const av = foto ? `<img src="${esc(foto)}" alt="">` : `<span>${esc((c.nombre || "?").slice(0, 1).toUpperCase())}</span>`;
-      return `<div class="g-cab g-comunidad"><span class="com-av">${av}</span>${esc(c.nombre)} <small>(${l.length} grupo${l.length === 1 ? "" : "s"})</small></div>` + l.map(itemChat).join("");
+      return `<button type="button" class="g-cab g-comunidad"${c.chat ? ` data-comunidad="${esc(c.chat)}" title="Ver la comunidad"` : ""}><span class="com-av">${av}</span>${esc(c.nombre)} <small>(${l.length} grupo${l.length === 1 ? "" : "s"})</small>${c.chat ? '<span class="com-ver">Ver comunidad ›</span>' : ""}</button>` + l.map(itemChat).join("");
     }).join("");
   }
 
@@ -1206,7 +1226,7 @@ const App = (() => {
       const estado = m.error ? " · ⚠ no se envió" : m.pendiente ? " · enviando…" : "";
       const cuerpo = m.borrado ? '<span class="borrado">🚫 Se eliminó este mensaje</span>'
         : medioHtml(m) + (m.texto ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
-      const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Reaccionar o responder" title="Reaccionar o responder">${glifo("g-emo", "")}</button>` : "";
+      const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Opciones del mensaje" title="Reaccionar, responder, editar, borrar…">${glifo("g-engranaje", "")}</button>` : "";
       const clases = (!ci && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.aviso ? " aviso-puente" : "") + (m.media ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
       g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}">${acc}<span class="txt">${cita}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}</span><span class="hora">${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
     });
@@ -1421,15 +1441,17 @@ const App = (() => {
   function editarEn(v, m) {
     v.respondiendo = null; v.editando = m.id;
     const barra = $(".c-responde", v.cont), ta = $("textarea", v.cont);
-    barra.innerHTML = `<span><b>✏️ Editando tu mensaje</b> ${previaHtml(textoCorto(m), false)}</span><button type="button" aria-label="No editar">×</button>`;
+    barra.innerHTML = `<span><b><i class="lapiz-vivo">✏️</i> Editando tu mensaje</b> ${previaHtml(textoCorto(m), false)}</span><button type="button" aria-label="No editar">×</button>`;
     barra.hidden = false;
-    $("button", barra).onclick = () => { v.editando = null; barra.hidden = true; ta.value = ""; autoAlto(ta); };
+    barra.classList.add("editando");
+    $("button", barra).onclick = () => { v.editando = null; barra.hidden = true; barra.classList.remove("editando"); ta.value = ""; autoAlto(ta); };
     ta.value = m.texto; autoAlto(ta); ta.focus();
   }
   function responderA(v, m) {
     const ch = S.chats[v.chatId], c = S.contactos[ch.contacto] || {};
     v.editando = null;
     v.respondiendo = m.id;
+    $(".c-responde", v.cont).classList.remove("editando");
     const barra = $(".c-responde", v.cont);
     barra.innerHTML = `<span><b>Respondiendo a ${esc(m.de === "yo" ? "ti" : nombreAutor(m, c))}</b> ${previaHtml(textoCorto(m), false)}</span><button type="button" aria-label="No responder">×</button>`;
     barra.hidden = false;
@@ -1482,14 +1504,22 @@ const App = (() => {
     const ch = S.chats[v.chatId];
     if (!ch || v.grabando) return;
     const form = $(".c-entrada", v.cont);
-    const barra = nodo(`<div class="c-grabando" role="group" aria-label="Grabando una nota de voz"><button type="button" class="cromo chico" data-rec="cancelar" title="Botar la grabación" aria-label="Botar la grabación">🗑</button><i class="rec-punto"></i><span class="rec-t">0:00</span><span class="rec-onda"></span><button type="button" class="orbe-enviar" data-rec="enviar" title="Mandar la nota de voz" aria-label="Mandar la nota de voz">${glifo("g-enviar", "")}</button></div>`);
+    const barra = nodo(`<div class="c-grabando grabadora" role="group" aria-label="Grabando una nota de voz"><button type="button" class="gr-boton gr-botar" data-rec="cancelar" title="Botar la grabación" aria-label="Botar la grabación">${glifo("g-x", "")}</button>
+      <span class="gr-orbe" aria-hidden="true"><i></i></span>
+      <span class="gr-lcd"><span class="gr-rec">● REC</span><span class="rec-t">0:00</span></span>
+      <span class="gr-vu" aria-hidden="true">${"<i></i>".repeat(16)}</span>
+      <span class="rec-onda"></span>
+      <button type="button" class="orbe-enviar" data-rec="enviar" title="Mandar la nota de voz" aria-label="Mandar la nota de voz">${glifo("g-enviar", "")}</button></div>`);
     form.appendChild(barra);
     form.classList.add("grabando");
     const onda = $(".rec-onda", barra), tiempo = $(".rec-t", barra);
     let g;
     try {
+      const vu = $$(".gr-vu i", barra);
       g = await Medios.grabar((nivel, ms) => {
         tiempo.textContent = Medios.minutos(ms);
+        const n = Math.round(nivel * vu.length);
+        vu.forEach((s, k) => s.classList.toggle("on", k < n));
         const i = document.createElement("i");
         i.style.height = Math.round(12 + nivel * 88) + "%";
         onda.appendChild(i);
@@ -2002,7 +2032,9 @@ const App = (() => {
         <div class="v-scroll">
           <div class="info-acciones">${b("silenciar", silenciado(ch) ? "🔔 Quitar silencio" : "🔕 Silenciar")}${b("fijar", ch.fijado ? "📌 Desfijar" : "📌 Fijar")}${b("archivar", ch.archivado ? "📤 Desarchivar" : "🗃️ Archivar")}${i.tipo === "dm" ? b("bloquear", ch.bloqueado ? "✅ Desbloquear" : "⛔ Bloquear") : ""}${b("eliminar", i.tipo === "dm" ? "🗑 Eliminar" : "🚪 Salir")}</div>
           ${i.tema ? `<h2 class="sec">Descripción</h2><p class="info-tema">${textoAHtml(i.tema, false)}</p>` : ""}
-          ${i.tipo !== "dm" ? `<h2 class="sec">Participantes <small>(${i.miembros.length})</small></h2><div class="info-gente">${gente}</div>` : ""}
+          ${i.tipo === "comunidad" ? (() => { const gs = Object.values(S.chats).filter(x => x.comunidad && x.comunidad.chat === chatId).sort((a, b) => horaChat(b) - horaChat(a));
+            return `<h2 class="sec">Grupos de la comunidad <small>(${gs.length})</small></h2><div class="info-grupos">${gs.map(x => { const k = S.contactos[x.contacto] || {}; return `<button type="button" class="ig-fila ig-grupo" data-abrir-chat="${esc(x.id)}">${avatarHtml(k, 32, { titulo: false, punto: false })}<span class="ig-nom">${esc(k.nombre || "Grupo")}<small>${esc(textoCorto(ultimo(x)) || "")}</small></span>${x.noLeidos && !silenciado(x) ? `<span class="perla">${conteo(x.noLeidos)}</span>` : ""}</button>`; }).join("") || '<p class="nota">Todavía no llegan los grupos de esta comunidad.</p>'}</div>`; })() : ""}
+          ${i.tipo !== "dm" ? `<h2 class="sec">${i.tipo === "comunidad" ? "Miembros" : "Participantes"} <small>(${i.miembros.length})</small></h2><div class="info-gente">${gente}</div>` : ""}
           <h2 class="sec">Fotos y videos <small>(${medios.length})</small></h2>
           ${medios.length ? `<div class="info-medios">${medios.map(m => `<button type="button" class="im-cuadro${m.media.tipo === "video" ? " es-video" : ""}" data-medio="${esc(m.id)}">${m.media.tipo === "imagen" ? `<img ${m.media.local || Matrix.medioListo(m.media.mxc) ? `src="${esc(m.media.local || Matrix.medioListo(m.media.mxc))}"` : `data-mxc="${esc(m.media.mxc)}"`} alt="">` : "<span>▶</span>"}</button>`).join("")}</div>` : '<p class="nota">Todavía no hay fotos ni videos en lo que se ha cargado de este chat.</p>'}
           ${i.creada ? `<p class="nota">Chat en Aló! desde el ${esc(new Date(i.creada).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" }))}.</p>` : ""}
@@ -2010,7 +2042,7 @@ const App = (() => {
       activarMedios(cuerpo);
     };
     Ventanas.abrir({
-      id: "info:" + chatId, titulo: (tipoChat(ch) === "dm" ? "Info de " : "Info del grupo · ") + c.nombre, icono: glifo("g-info", ""), ancho: 440, alto: 620, clase: "v-info",
+      id: "info:" + chatId, titulo: (tipoChat(ch) === "dm" ? "Info de " : tipoChat(ch) === "comunidad" ? "Comunidad · " : "Info del grupo · ") + c.nombre, icono: glifo("g-info", ""), ancho: 440, alto: 620, clase: "v-info",
       contenido: cuerpo => {
         pintar(cuerpo);
         cuerpo.addEventListener("click", e => {
@@ -2024,6 +2056,8 @@ const App = (() => {
           }
           const m = e.target.closest("[data-medio]");
           if (m) abrirMedioDe(chatId, m.dataset.medio);
+          const g = e.target.closest("[data-abrir-chat]");
+          if (g) { Ventanas.cerrar("info:" + chatId); if (S.pestana !== "chats") irA("chats"); S.carpeta = null; abrirChat(g.dataset.abrirChat); }
         });
       }
     });
@@ -2212,7 +2246,8 @@ const App = (() => {
       ${op("opBandeja", CFG.ventana.bandeja, "Seguir en la bandeja al cerrar", "Aló! queda al lado del reloj y te sigue avisando. Para salir del todo: clic derecho en su ícono ▸ Salir de Aló!.")}
       ${op("opAvisosAfuera", CFG.ventana.avisos, "Avisos afuera de la app", "El globito de Aló! abajo a la derecha (como el de MSN) cuando la ventana no está al frente. Se estrena al reabrir Aló!.")}
       ${op("opInicio", CFG.ventana.inicio, "Abrir Aló! al encender el PC", "Parte escondido en la bandeja, listo para avisarte.")}
-      <button class="btn" id="opReabrir" type="button" hidden>Reabrir Aló! ahora</button>` : ""}
+      <div class="op-act"><button class="btn" id="opReabrir" type="button" hidden>Reabrir Aló! ahora</button><button class="btn" id="opProbarGlobo" type="button">Probar el globito</button><small id="opGloboRes"></small></div>` : ""}
+      ${Matrix.sesion() && Puentes.hay() && Puentes.deRed("wa") && (Puentes.deRed("wa").cuentas || []).length ? `<h2 class="sec">WhatsApp</h2><div class="op-act"><div><b>Ordenar como en el celu</b><small>Vuelve a traer del celu qué chats están archivados, fijados y silenciados.</small></div><button class="btn" id="opOrdenarWa" type="button">Ordenar ahora</button></div>` : ""}
       ${!CFG.nativo && "Notification" in window && Notification.permission !== "granted" ? `<h2 class="sec">Avisos</h2><div class="op-act"><div><b>Avisos del navegador</b><small>${Notification.permission === "denied" ? "Este navegador tiene bloqueados los avisos de Aló!: se cambia en el candado de la barra de direcciones." : "Para que te avise aunque estés en otra pestaña."}</small></div>${Notification.permission === "denied" ? "" : '<button class="btn" id="opNotif" type="button">Permitir avisos</button>'}</div>` : ""}
       <h2 class="sec">Actualizaciones</h2>
       <div class="op-act"><div><b>Aló! ${VERSION}</b><small id="opVersiones">${enServidor() ? "Preguntándole al servidor…" : "Se actualiza sola desde internet."}</small></div><button class="btn" id="opBuscarAct" type="button">Buscar actualizaciones ahora</button></div>
@@ -2232,6 +2267,15 @@ const App = (() => {
     enlazar("opSonido", "sonido", () => { Sonido.activo = S.prefs.sonido; });
     $("#opBuscarAct", cuerpo).addEventListener("click", e => buscarActualizaciones(e.currentTarget, $("#opActRes", cuerpo)));
     if ($("#opNotif", cuerpo)) $("#opNotif", cuerpo).addEventListener("click", () => Notification.requestPermission().then(refrescarOpciones));
+    if ($("#opOrdenarWa", cuerpo)) $("#opOrdenarWa", cuerpo).addEventListener("click", e => { e.currentTarget.disabled = true; ordenarComoElCelu(true); });
+    if ($("#opProbarGlobo", cuerpo)) $("#opProbarGlobo", cuerpo).addEventListener("click", async () => {
+      const res = $("#opGloboRes", cuerpo);
+      let v = {};
+      try { v = JSON.parse(await window.aloConfigVentana("")); } catch (e) { /* sin datos */ }
+      if (!v.hayAviso) { res.textContent = "El globito no se pudo crear en este PC (anotado en %LOCALAPPDATA%\\Alo\\ventana.log). Reabre Aló! y prueba de nuevo."; return; }
+      res.textContent = "Mira abajo a la derecha 👉";
+      try { window.aloAviso(JSON.stringify({ titulo: "Aló! · prueba", quien: "Aló!", texto: "Así se ven tus avisos afuera de la app 🔥", red: "alo", inicial: "A", tema: S.prefs.tema })); } catch (e) { res.textContent = "No se pudo mostrar."; }
+    });
     if ($("#opMarco", cuerpo)) {
       const v = CFG.ventana, reabrir = $("#opReabrir", cuerpo);
       const guardar = async () => {

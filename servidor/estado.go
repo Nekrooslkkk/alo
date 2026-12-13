@@ -120,15 +120,15 @@ type Servidor struct {
 	archivo    *os.File
 	esc        *bufio.Writer
 
-	eventos     map[string]*Evento                    // todos los eventos por id
-	appservices map[string]*Appservice                // los puentes (puentes.go)
-	porToken    map[string]*Appservice                // puente por su as_token
+	eventos     map[string]*Evento                     // todos los eventos por id
+	appservices map[string]*Appservice                 // los puentes (puentes.go)
+	porToken    map[string]*Appservice                 // puente por su as_token
 	datosSala   map[string]map[string]map[string]*Dato // datos por sala: persona → sala → tipo (archivado, silenciado…)
-	gestor      *Gestor                               // enciende y apaga los puentes (gestor.go)
-	web         *WebActual                            // la app web que se sirve (actualizar.go)
-	afuera      string                                // la dirección de Tailscale Funnel, si está encendido (afuera.go)
-	revisarYa   chan struct{}                         // "Buscar actualizaciones ahora" (actualizar.go)
-	revision    Revision                              // cómo salió la última revisión de versiones
+	gestor      *Gestor                                // enciende y apaga los puentes (gestor.go)
+	web         *WebActual                             // la app web que se sirve (actualizar.go)
+	afuera      string                                 // la dirección de Tailscale Funnel, si está encendido (afuera.go)
+	revisarYa   chan struct{}                          // "Buscar actualizaciones ahora" (actualizar.go)
+	revision    Revision                               // cómo salió la última revisión de versiones
 }
 
 /* la última vez que el servidor revisó si había versiones nuevas (se ve en Opciones ▸ Actualizaciones) */

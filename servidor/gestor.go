@@ -43,8 +43,8 @@ type DefPuente struct {
 var defPuentes = []*DefPuente{
 	{ID: "whatsapp", Red: "wa", Nombre: "WhatsApp", Programa: "mautrix-whatsapp", Puerto: 29318, Prefijo: "whatsapp_", Bot: "whatsappbot", Comando: "!wa",
 		Red_: map[string]any{
-			"os_name":                 "Aló!",
-			"browser_name":            "unknown",
+			"os_name":      "Aló!",
+			"browser_name": "unknown",
 			/* como WhatsApp: quien no está en tus contactos sale con "~" adelante (así Aló! sabe qué chats son de desconocidos) */
 			"displayname_template":    `{{if .FullName}}{{.FullName}}{{else}}~{{or .BusinessName .PushName .Phone .RedactedPhone "Contacto"}}{{end}}`,
 			"call_start_notices":      true,
@@ -538,7 +538,7 @@ type estadoPuente struct {
 	EntregaFallas string `json:"entrega,omitempty"`
 }
 
-func (g *Gestor) estado(id, usuario string, conCuentas bool) *estadoPuente {
+func (g *Gestor) estado(id, usuario string, dueno, conCuentas bool) *estadoPuente {
 	d := defPuente(id)
 	g.mu.Lock()
 	p := g.vivos[id]
@@ -549,7 +549,7 @@ func (g *Gestor) estado(id, usuario string, conCuentas bool) *estadoPuente {
 	g.mu.Unlock()
 	g.s.mu.Lock()
 	e.Bot, e.Prefijo = g.s.idDe(d.Bot), d.Prefijo
-	e.Configurable = d.ID == "telegram" && usuario == g.s.cfg.Dueno
+	e.Configurable = d.ID == "telegram" && dueno
 	if a := g.s.appservices[id]; a != nil {
 		e.EntregaFallas = a.falla
 	}
@@ -576,12 +576,12 @@ func (g *Gestor) estado(id, usuario string, conCuentas bool) *estadoPuente {
 
 func (g *Gestor) rutas(m *http.ServeMux) {
 	m.HandleFunc("GET /_alo/puentes", g.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		dueno := g.s.esDueno(ses, r)
 		out := []any{}
 		for _, d := range defPuentes {
-			out = append(out, g.estado(d.ID, ses.Usuario, r.URL.Query().Get("cuentas") != "no"))
+			out = append(out, g.estado(d.ID, ses.Usuario, dueno, r.URL.Query().Get("cuentas") != "no"))
 		}
 		g.s.mu.Lock()
-		dueno := g.s.cfg.Dueno == ses.Usuario
 		afuera := g.s.direccionAfuera()
 		g.s.mu.Unlock()
 		responder(w, 200, map[string]any{"puentes": out, "dueno": dueno, "direccion_afuera": afuera})
@@ -591,7 +591,7 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 			fallo(w, 404, "M_NOT_FOUND", "No existe ese puente")
 			return
 		}
-		responder(w, 200, g.estado(r.PathValue("id"), ses.Usuario, true))
+		responder(w, 200, g.estado(r.PathValue("id"), ses.Usuario, g.s.esDueno(ses, r), true))
 	}))
 	m.HandleFunc("POST /_alo/puentes/{id}/encender", g.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		if g.s.esFantasma(ses.Usuario) {
@@ -602,7 +602,7 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 			fallo(w, 404, "M_NOT_FOUND", err.Error())
 			return
 		}
-		responder(w, 200, g.estado(r.PathValue("id"), ses.Usuario, false))
+		responder(w, 200, g.estado(r.PathValue("id"), ses.Usuario, g.s.esDueno(ses, r), false))
 	}))
 	/* Telegram: el dueño del servidor pega su api_id y api_hash (de my.telegram.org) */
 	m.HandleFunc("POST /_alo/puentes/telegram/clave", g.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
@@ -620,12 +620,11 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 			fallo(w, 400, "M_INVALID_PARAM", "El api_id son solo números y el api_hash tiene 32 letras y números (0-9, a-f).")
 			return
 		}
-		g.s.mu.Lock()
-		if ses.Usuario != g.s.cfg.Dueno {
-			g.s.mu.Unlock()
+		if !g.s.esDueno(ses, r) {
 			fallo(w, 403, "M_FORBIDDEN", "Solo el dueño del servidor puede configurar Telegram")
 			return
 		}
+		g.s.mu.Lock()
 		g.s.cfg.Telegram.APIID, g.s.cfg.Telegram.APIHash = id, hash
 		if g.s.carpetaCfg != "" {
 			guardarConfig(g.s.carpetaCfg, g.s.cfg)
@@ -634,7 +633,7 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 		g.apagar("telegram")
 		time.Sleep(200 * time.Millisecond)
 		_ = g.encender("telegram")
-		responder(w, 200, g.estado("telegram", ses.Usuario, false))
+		responder(w, 200, g.estado("telegram", ses.Usuario, true, false))
 	}))
 	/* el inicio de sesión: la app le habla al puente a través del servidor, siempre a nombre de quien pide */
 	m.HandleFunc("/_alo/puentes/{id}/v3/{resto...}", g.s.auth(g.pasar))

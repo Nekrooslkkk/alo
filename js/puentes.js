@@ -11,14 +11,14 @@ const Puentes = (() => {
   const INFO = {
     wa: { id: "whatsapp", flujos: () => (esMovil() ? ["phone", "qr"] : ["qr", "phone"]),
       bajada: "Se vincula como un dispositivo más, igual que WhatsApp Web. Tus chats siguen en el celular." },
-    ig: { id: "instagram", flujos: () => ["android", "instagram-password"],
-      bajada: "Entras con tu usuario y contraseña de Instagram. Solo mensajes directos: sin reels ni feed." },
+    ig: { id: "instagram", flujos: () => ["android"],
+      bajada: "Entras con tu usuario y contraseña de Instagram, como en la app del celu. Solo mensajes directos: sin reels ni feed." },
     fb: { id: "messenger", flujos: () => ["messenger-lite-android", "messenger-lite"],
       bajada: "Entras con el correo o teléfono y la contraseña de tu Facebook. Solo los chats de Messenger." },
     tg: { id: "telegram", flujos: () => (esMovil() ? ["phone", "qr"] : ["qr", "phone"]),
       bajada: "Entras con tu número: Telegram te manda un código a la app. Si tienes clave de 2 pasos, te la pide." }
   };
-  const NOMBRE_FLUJO = { qr: "Escanear un QR", phone: "Con un código de 8 letras", android: "Usuario y contraseña", "instagram-password": "Usuario y contraseña (web)",
+  const NOMBRE_FLUJO = { qr: "Escanear un QR", phone: "Con un código de 8 letras", android: "Usuario y contraseña (como en el celu)", "instagram-password": "Usuario y contraseña (web)",
     "messenger-lite-android": "Correo o teléfono y contraseña", "messenger-lite": "Correo o teléfono y contraseña (otra vía)" };
   /* la red de prueba (solo aparece si el servidor la tiene: test/puente-prueba) */
   INFO.prueba = { id: "prueba", flujos: () => ["nombre"], bajada: "Una red de mentira para probar Aló! sin celular." };
@@ -215,16 +215,71 @@ const Puentes = (() => {
 
   function fallo(ctx, e) {
     if (!ctx.vivo || (e && e.name === "AbortError")) return;
-    const c = pintar(ctx, errorHtml(traducirError(e)));
+    const crudo = (e && (e.datos && e.datos.error || e.message)) || "";
+    const c = pintar(ctx, errorHtml(traducirError(e)) + (crudo && tr(crudo) === crudo ? `<details class="pt-detalle"><summary>Detalle (para Claude)</summary><code>${esc(crudo)}</code></details>` : ""));
     $("[data-otra]", c).onclick = () => empezar(ctx);
   }
 
+  /* lo que dicen los puentes (en inglés) → castellano. Lo que no se conoce se muestra tal cual. */
+  const FRASES = {
+    "Enter your Instagram email or username and password.": "Escribe tu usuario (o correo o teléfono) y tu contraseña de Instagram.",
+    "Enter both your Instagram email or username and password.": "Falta el usuario o la contraseña.",
+    "Email or username": "Usuario, correo o teléfono", "Password": "Contraseña", "Verification code": "Código de verificación",
+    "The email address or username for your Instagram account.": "", "Your Instagram password.": "", "The verification code for your Instagram account.": "",
+    "Enter your Instagram verification code.": "Escribe el código de verificación que te mandó Instagram.",
+    "Enter the verification code Instagram sent to your phone by SMS.": "Instagram te mandó un código por SMS. Escríbelo aquí:",
+    "Enter the verification code Instagram sent to your WhatsApp.": "Instagram te mandó un código por WhatsApp. Escríbelo aquí:",
+    "Enter the verification code Instagram sent to your email.": "Instagram te mandó un código a tu correo. Escríbelo aquí:",
+    "Enter the verification code Instagram sent to your phone by WhatsApp or SMS.": "Instagram te mandó un código por WhatsApp o SMS. Escríbelo aquí:",
+    "Enter the verification code from your authenticator app.": "Escribe el código de tu app de autenticación (Google Authenticator, Authy…).",
+    "Enter the verification code to continue creating the Instagram messaging session.": "Escribe el código para terminar de entrar.",
+    "Choose one of the verification methods Instagram offered.": "¿Dónde quieres que Instagram te mande el código?",
+    "Approve on another device": "Aprobar en la app de Instagram del celu",
+    "Approve this login in the Instagram app on another device where you're signed in.": "Abre Instagram en tu celu: te va a preguntar si eras tú. Toca «Fui yo» / «Aprobar» y vuelve aquí.",
+    "Instagram did not accept that code. Check that it is the latest code from Instagram, then try again.": "Instagram no aceptó ese código. Revisa que sea el último que te llegó y vuelve a escribirlo.",
+    "Instagram did not accept that code. Check the latest code and try again, or go back to choose another method.": "Instagram no aceptó ese código. Prueba con el último que te llegó, o elige otra forma de recibirlo.",
+    "Instagram rejected that code. A fresh SMS code was requested. Enter it when it arrives.": "Ese código no sirvió: Instagram te mandó uno nuevo por SMS. Escríbelo cuando llegue.",
+    "The request did not complete on this device. Enter a fresh verification code and try again.": "No alcanzó a llegar. Escribe el código más nuevo y vuelve a intentar.",
+    "The verification request did not complete on this device. Enter the code again to retry.": "No alcanzó a llegar. Escribe el código otra vez.",
+    "The request did not complete on this device. Please try again.": "No alcanzó a llegar a Instagram. Vuelve a intentar.",
+    "Instagram couldn't sign you in. Check your account in Instagram before trying again.": "Instagram no te dejó entrar. Abre Instagram en el celu (puede que te pregunte si eras tú) y vuelve a intentar.",
+    "Instagram didn't accept that username or password. Check your credentials and try again.": "Instagram no aceptó ese usuario o contraseña. Revísalos y vuelve a intentar.",
+    "Instagram is temporarily limiting login attempts from this network. Wait a while or try a different network before starting a new login.": "Instagram está frenando los intentos desde esta red. Espera un rato (o prueba con otra red) y vuelve a intentar.",
+    "Instagram is temporarily limiting verification attempts. Wait a while before starting a new login.": "Instagram está frenando los intentos de código. Espera un rato antes de volver a intentar.",
+    "Instagram is limiting code requests. You can still enter a code you've received or use another available method.": "Instagram no quiere mandar más códigos por ahora: escribe uno que ya te haya llegado o elige otra forma.",
+    "Instagram couldn't send another code. Wait before trying again, or use another available method.": "Instagram no pudo mandar otro código. Espera un poco o elige otra forma.",
+    "Instagram reported a problem with verification. Check the code or choose another available method.": "Instagram tuvo un problema con la verificación. Revisa el código o elige otra forma.",
+    "Instagram couldn't complete this sign-in step. Try again.": "Instagram no pudo terminar este paso. Vuelve a intentar.",
+    "Instagram needs you to finish a verification step. Complete it in the browser (you may need to sign in again), then your login will continue here.": "Instagram pide una verificación extra en su página.",
+    "Instagram wants this sign-in approved on a device you've used before and isn't offering a code right now. Wait a few hours, then try once more.": "Instagram quiere que apruebes la entrada desde un celu donde ya usas Instagram, y ahora no manda código. Espera unas horas y vuelve a intentar.",
+    "Instagram wants you to add a new email address to your account. Do that in the Instagram app or on instagram.com, then start a new login.": "Instagram pide que agregues un correo nuevo a tu cuenta (en la app o en instagram.com). Hazlo y vuelve a intentar.",
+    "Instagram requires an interactive CAPTCHA check. This login flow cannot display that check yet.": "Instagram pide un «no soy un robot» que Aló! todavía no puede mostrar. Entra una vez a instagram.com desde este PC y vuelve a intentar.",
+    "This Instagram login session expired. Start the login again.": "Se acabó el tiempo. Empieza de nuevo.",
+    "Your device couldn't load the Instagram inbox. Check your connection and retry to finish signing in.": "No se pudieron cargar tus mensajes de Instagram. Revisa la conexión y reintenta.",
+    "Finish signing in": "Terminar de entrar", "Retry loading inbox": "Reintentar", "Choose the Instagram profile to connect": "¿Qué perfil de Instagram conecto?"
+  };
+  const PATRONES = [
+    [/^Enter your Instagram verification code from (.+?)\.?$/i, m => "Escribe el código que te mandó Instagram por " + metodo(m[1]) + ":"],
+    [/^Instagram requires a verification code via (.+?)\.?$/i, m => "Instagram pide un código. Te lo manda por " + metodo(m[1]) + "."],
+    [/^Instagram accepted the request for another code via (.+?)\.?$/i, m => "Listo: Instagram te va a mandar otro código por " + metodo(m[1]) + "."],
+    [/^SMS to (.+)$/i, m => "SMS al " + m[1]], [/^Text message to (.+)$/i, m => "SMS al " + m[1]], [/^WhatsApp to (.+)$/i, m => "WhatsApp al " + m[1]],
+    [/^Email to (.+)$/i, m => "Correo a " + m[1]], [/^Authenticat(or|ion) app$/i, () => "App de autenticación"]
+  ];
+  const metodo = t => ({ sms: "SMS", "text message": "SMS", email: "correo", whatsapp: "WhatsApp", "authenticator app": "tu app de autenticación" }[String(t).toLowerCase()] || t);
+  function tr(t) {
+    if (!t) return "";
+    if (Object.prototype.hasOwnProperty.call(FRASES, t)) return FRASES[t];
+    for (const [re, f] of PATRONES) { const m = re.exec(t); if (m) return f(m); }
+    return t;
+  }
+
   function traducirError(e) {
-    const t = (e && (e.datos && e.datos.error || e.message)) || "";
+    const t = tr((e && (e.datos && e.datos.error || e.message)) || "");
     if (/password|contraseña|credential/i.test(t)) return "La contraseña o el usuario no calzan. Revísalos y vuelve a intentar.";
     if (/code|código/i.test(t) && /invalid|incorrect|wrong/i.test(t)) return "Ese código no es. Revisa el último que te llegó.";
     if (/timed? ?out|expired|expir/i.test(t)) return "Se acabó el tiempo para escanear. Vuelve a intentar: sale un código nuevo.";
     if (/flood|rate|too many/i.test(t)) return "La app pidió esperar un rato antes de volver a intentar (muchos intentos seguidos).";
+    if (t && /[áéíóúñ¿¡]/i.test(t)) return t; // ya venía traducido
     return t ? "No se pudo: " + t : "No se pudo. Revisa tu conexión y vuelve a intentar.";
   }
 
@@ -250,25 +305,33 @@ const Puentes = (() => {
   /* 3. cada paso: pedir datos, mostrar un QR o un código y esperar, o listo */
   function mostrar(ctx, paso) {
     if (!ctx.vivo) return;
-    const instr = (INSTRUCCION[paso.step_id] || (() => paso.instructions || ""))();
+    /* Instagram cambia el mensaje del mismo paso (código malo, código nuevo…): se muestra el suyo, traducido */
+    const delPuente = tr(paso.instructions || "");
+    const instr = ctx.red === "ig" && delPuente ? delPuente : (INSTRUCCION[paso.step_id] || (() => delPuente))();
+    const fuisteTu = ctx.red === "ig" && paso.type === "user_input" ? '<p class="pt-nota-ig">📱 Ten Instagram abierto en tu celu. Si te pregunta <b>«¿Fuiste tú?»</b> o te pide aprobar un inicio de sesión, toca <b>«Fui yo»</b>: es Aló! entrando.</p>' : "";
     const otra = ctx.otras && ctx.otras.length && paso.type !== "complete" ? `<button type="button" class="lg-modo pt-otra" data-cambiar>${esc("Otra forma: " + (NOMBRE_FLUJO[ctx.otras[0]] || ctx.otras[0]))}</button>` : "";
     if (paso.type === "user_input") {
       const campos = ((paso.user_input || {}).fields || []).map(f => {
-        const lab = esc(ETIQUETA[f.type] && !/[a-z]{3,} [a-z]/i.test(f.name || "") ? ETIQUETA[f.type] : (ETIQUETA[f.type] || f.name || f.id));
-        if (f.type === "select") return `<label class="campo">${lab}<select name="${esc(f.id)}">${(f.options || []).map(o => `<option>${esc(o)}</option>`).join("")}</select></label>`;
+        const lab = esc(tr(f.name) !== f.name ? tr(f.name) : ETIQUETA[f.type] && !/[a-z]{3,} [a-z]/i.test(f.name || "") ? ETIQUETA[f.type] : (ETIQUETA[f.type] || f.name || f.id));
+        /* elegir (dónde llega el código, qué perfil…): tarjetas grandes en vez de una lista que no da confianza */
+        if (f.type === "select") return `<fieldset class="pt-opciones"><legend>${lab}</legend>${(f.options || []).map((o, k) => `<label class="pt-op"><input type="radio" name="${esc(f.id)}" value="${esc(o)}"${k === 0 ? " checked" : ""}><span>${esc(tr(o))}</span></label>`).join("")}</fieldset>`;
         const auto = { phone_number: "tel", password: "current-password", email: "email", username: "username", "2fa_code": "one-time-code" }[f.type] || "off";
         const ph = f.type === "phone_number" ? "+56 9 1234 5678" : "";
-        return `<label class="campo">${lab}<input name="${esc(f.id)}" type="${TIPO_INPUT[f.type] || "text"}" autocomplete="${auto}" placeholder="${esc(ph)}" value="${esc(f.default_value || "")}" ${f.pattern ? `pattern="${esc(f.pattern)}"` : ""} required autocapitalize="none" spellcheck="false"${f.type === "2fa_code" ? ' inputmode="numeric"' : ""}></label>`;
+        return `<label class="campo">${lab}<input name="${esc(f.id)}" data-tipo="${esc(f.type)}" type="${TIPO_INPUT[f.type] || "text"}" autocomplete="${auto}" placeholder="${esc(ph)}" value="${esc(f.default_value || "")}" ${f.pattern ? `pattern="${esc(f.pattern)}"` : ""} required autocapitalize="none" spellcheck="false"${f.type === "2fa_code" ? ' inputmode="numeric" class="pt-codigo-in" maxlength="10"' : ""}></label>`;
       }).join("");
-      const c = pintar(ctx, `<p class="pt-instr">${esc(instr)}</p><form class="pt-form" novalidate>${campos}<div class="pt-acciones"><button class="btn-aero" type="submit">Seguir</button></div></form>${otra}`);
+      const c = pintar(ctx, `<p class="pt-instr">${esc(instr)}</p>${fuisteTu}<form class="pt-form" novalidate>${campos}<div class="pt-acciones"><button class="btn-aero" type="submit">Seguir</button></div></form>${otra}`);
       const form = $("form", c);
       form.addEventListener("submit", async e => {
         e.preventDefault();
         const datosForm = {};
         let vacio = false;
-        $$("input,select", form).forEach(i => { datosForm[i.name] = i.value.trim(); if (!i.value.trim()) vacio = true; });
+        $$("input,select", form).forEach(i => {
+          if (i.type === "radio") { if (i.checked) datosForm[i.name] = i.value; return; } // la opción tal cual la mandó el puente
+          const v = i.dataset.tipo === "2fa_code" ? i.value.replace(/\s+/g, "") : i.value.trim();
+          datosForm[i.name] = i.dataset.tipo === "phone_number" ? normalizarFono(v) : v;
+          if (!v) vacio = true;
+        });
         if (vacio) return form.animate([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }], { duration: 240 });
-        if (datosForm.phone || Object.keys(datosForm).some(k => /phone/i.test(k))) Object.keys(datosForm).forEach(k => { if (/phone/i.test(k)) datosForm[k] = normalizarFono(datosForm[k]); });
         $("button[type=submit]", form).disabled = true;
         pintar(ctx, cargandoHtml("Revisando…"));
         enviarPaso(ctx, paso, "user_input", datosForm);

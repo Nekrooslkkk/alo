@@ -1292,3 +1292,76 @@ audio.m-reproductor{width:260px;height:36px}
 .maximizada .m-borde{display:none}
 .marco-propio .barra{padding-right:120px}
 .marco-propio .barra-titulo,.marco-propio .barra{cursor:default}
+
+/* ================= 0.7.2 ================= */
+/* filtros: todos a la vista (se acomodan en dos líneas si no caben, nada queda cortado) */
+.tipos{flex-wrap:wrap;overflow:visible;row-gap:4px}
+/* la comunidad se abre: su cabecera es un botón */
+button.g-comunidad{width:calc(100% - 8px);border:1px solid transparent;border-radius:var(--r);background:none;padding:3px 4px;font:inherit;font-weight:700;color:var(--grupo-txt);text-align:left;cursor:pointer}
+button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)}
+.com-ver{margin-left:auto;font-weight:400;font-size:11px;color:var(--link)}
+.info-grupos{display:flex;flex-direction:column;padding:0 8px 8px}
+.ig-grupo{width:100%;border:1px solid transparent;background:none;color:inherit;text-align:left;cursor:pointer}
+.ig-grupo:hover{border-color:var(--hover-borde)}
+.ig-grupo .ig-nom{display:flex;flex-direction:column;flex:1;min-width:0}
+.ig-grupo .ig-nom small{color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* el botón de opciones del mensaje: un engranaje de cromo que gira */
+.b-acc svg{width:16px;height:16px;transition:transform .45s cubic-bezier(.3,1.6,.5,1),filter .2s}
+.b-acc:hover svg,.b-acc:focus-visible svg{transform:rotate(150deg) scale(1.12);filter:drop-shadow(0 0 4px rgba(var(--ac),.9))}
+/* editando: la barra brilla y el lápiz escribe */
+.c-responde.editando{position:relative;overflow:hidden;background:linear-gradient(90deg,rgba(var(--ac),.16),rgba(var(--ac),.05));border-top-color:rgba(var(--ac),.6)}
+.c-responde.editando::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent);animation:barrido 2.2s ease-in-out infinite;pointer-events:none}
+@keyframes barrido{to{left:110%}}
+.lapiz-vivo{display:inline-block;font:13px var(--emo);font-style:normal;animation:escribe 1.1s ease-in-out infinite;transform-origin:20% 80%}
+@keyframes escribe{0%,100%{transform:rotate(0) translate(0)}25%{transform:rotate(-12deg) translate(1px,-1px)}50%{transform:rotate(4deg) translate(2px,0)}75%{transform:rotate(-8deg) translate(1px,1px)}}
+/* la grabadora de los de antes (Grabadora de sonidos de Vista / clip de voz de Messenger) */
+.c-grabando.grabadora{gap:9px;padding:0 4px;border:1px solid rgba(0,0,0,.85);border-radius:3px;
+  background:linear-gradient(180deg,#4b5058 0%,#2a2d33 48%,#111316 52%,#1f2227 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.05)}
+:root[data-tema="claro"] .c-grabando.grabadora{background:linear-gradient(180deg,#fbfdff 0%,#e3ebf3 48%,#cdd9e5 52%,#e6eef6 100%);border-color:#7d8a98}
+.gr-boton{width:30px;height:30px;flex:none;display:grid;place-items:center;padding:0;border:1px solid rgba(0,0,0,.85);border-radius:3px;background:var(--cromo);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.gr-boton svg{width:12px;height:11px;fill:#ffb3a8}
+.gr-boton:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 8px rgba(255,80,60,.7)}
+.gr-orbe{position:relative;width:34px;height:34px;flex:none;border-radius:50%;border:1px solid #2a0000;
+  background:radial-gradient(circle at 50% 100%,#ffb0a0 0%,#ff2a1a 30%,#a10000 70%,#3a0000 100%);box-shadow:inset 0 0 0 1px rgba(255,200,190,.45),0 0 0 3px rgba(0,0,0,.45),0 0 14px rgba(255,40,20,.75);animation:grLatido 1.2s ease-in-out infinite}
+.gr-orbe::before{content:"";position:absolute;left:14%;right:14%;top:5%;height:44%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.05))}
+.gr-orbe i{position:absolute;inset:11px;border-radius:50%;background:#fff;opacity:.92;box-shadow:0 0 6px #fff}
+@keyframes grLatido{50%{box-shadow:inset 0 0 0 1px rgba(255,200,190,.45),0 0 0 3px rgba(0,0,0,.45),0 0 26px rgba(255,40,20,1)}}
+.gr-lcd{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-width:70px;height:34px;padding:0 9px;border-radius:2px;border:1px solid #000;
+  background:linear-gradient(180deg,#0d1a0f,#162a18);box-shadow:inset 0 2px 6px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.12);font-family:"Lucida Console","Courier New",monospace}
+.gr-rec{font-size:9px;letter-spacing:1px;color:#ff4a3a;text-shadow:0 0 5px rgba(255,60,40,.9);animation:latido 1s steps(2) infinite}
+.gr-lcd .rec-t{font-size:16px;line-height:1;color:#8dff7a;text-shadow:0 0 6px rgba(120,255,100,.8);min-width:0}
+.gr-vu{display:flex;align-items:flex-end;gap:2px;height:26px;padding:3px;border-radius:2px;border:1px solid #000;background:#0a0c0e;box-shadow:inset 0 1px 4px rgba(0,0,0,.9)}
+.gr-vu i{width:4px;height:100%;border-radius:1px;background:#1c2a1d;transition:background .08s}
+.gr-vu i:nth-child(n+11){background:#2a2814}.gr-vu i:nth-child(n+14){background:#2c1414}
+.gr-vu i.on{background:linear-gradient(180deg,#b6ff9a,#2fd42a);box-shadow:0 0 4px rgba(80,255,60,.8)}
+.gr-vu i:nth-child(n+11).on{background:linear-gradient(180deg,#fff3a0,#ffc400);box-shadow:0 0 4px rgba(255,210,0,.8)}
+.gr-vu i:nth-child(n+14).on{background:linear-gradient(180deg,#ffb0a0,#ff2a1a);box-shadow:0 0 4px rgba(255,40,20,.8)}
+.grabadora .rec-onda{min-width:40px}
+@media (max-width:760px){.grabadora .rec-onda{display:none}.gr-vu{gap:1px}.gr-vu i{width:3px}}
+/* cargando: la ventana de copiar archivos de Vista, pero con cubos rubí volando de una carpeta a la otra */
+.copia-vista{gap:12px;padding:30px 16px}
+.cv-anim{position:relative;width:230px;height:86px}
+.cv-carpeta{position:absolute;bottom:4px;width:58px;height:44px;border-radius:3px 3px 4px 4px;border:1px solid #6a4a06;
+  background:linear-gradient(180deg,#ffe58a 0%,#f4c23a 45%,#d99a10 52%,#f0bb2e 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 3px 8px rgba(0,0,0,.5)}
+.cv-carpeta::before{content:"";position:absolute;left:3px;top:-7px;width:22px;height:8px;border-radius:3px 3px 0 0;border:1px solid #6a4a06;border-bottom:0;background:#f6cd50}
+.cv-carpeta::after{content:"";position:absolute;left:4px;right:4px;top:4px;height:30%;border-radius:2px;background:linear-gradient(180deg,rgba(255,255,255,.65),rgba(255,255,255,0))}
+.cv-de{left:0}.cv-a{right:0}
+.cv-cubo{position:absolute;left:34px;bottom:30px;width:16px;height:16px;border:1px solid #2a0006;
+  background:linear-gradient(135deg,#ff8a98 0%,#e01a34 45%,#7a0012 100%);box-shadow:inset 0 0 0 1px rgba(255,180,190,.45),0 0 10px rgba(234,20,44,.65);
+  animation:cvVuela 2.7s cubic-bezier(.45,0,.55,1) infinite;opacity:0}
+.cv-cubo.c2{animation-delay:.9s}.cv-cubo.c3{animation-delay:1.8s}
+@keyframes cvVuela{0%{transform:translate(0,0) rotate(0) scale(.6);opacity:0}12%{opacity:1}50%{transform:translate(78px,-46px) rotate(200deg) scale(1.15)}88%{opacity:1}100%{transform:translate(160px,0) rotate(400deg) scale(.6);opacity:0}}
+.vista-progreso.lenta{width:200px;height:15px}
+.vista-progreso.lenta i{animation-duration:2.8s}
+.cargando-barra .vista-progreso i{animation-duration:2.6s}
+/* asistente: tarjetas para elegir, código grande, el aviso de Instagram */
+.pt-opciones{display:flex;flex-direction:column;gap:6px;margin:4px 0;padding:0;border:0}
+.pt-opciones legend{margin-bottom:6px;font-weight:700;color:var(--ink)}
+.pt-op{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--el-borde);border-radius:3px;background:var(--el);cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+.pt-op:hover{border-color:var(--hover-borde);background:var(--hover)}
+.pt-op:has(input:checked){border-color:var(--sel-borde);background:var(--sel);box-shadow:0 0 0 1px var(--sel-borde),0 0 10px rgba(var(--ac),.35)}
+.pt-op input{accent-color:rgb(var(--ac))}
+.pt-codigo-in{font:700 22px/1.2 "Lucida Console","Courier New",monospace!important;letter-spacing:6px;text-align:center}
+.pt-nota-ig{margin:6px 0 10px;padding:8px 10px;border-radius:3px;border:1px solid rgba(255,200,60,.45);background:rgba(255,200,60,.1);font-size:12px;line-height:1.45}
+.pt-detalle{margin-top:8px;font-size:11px;color:var(--ink3)}
+.pt-detalle code{display:block;margin-top:4px;white-space:pre-wrap;word-break:break-word}

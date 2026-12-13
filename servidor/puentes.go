@@ -485,8 +485,11 @@ func (s *Servidor) tsPedido(r *http.Request, ses *Sesion) int64 {
 	return ts
 }
 
-/* datos por sala (etiquetas, silenciado, no leído…): se guardan en el registro y llegan a cada equipo en /sync.
-   Así un chat archivado o silenciado en el celular sigue así en Aló!, y lo que se marque en Aló! no se pierde. */
+/*
+datos por sala (etiquetas, silenciado, no leído…): se guardan en el registro y llegan a cada equipo en /sync.
+
+	Así un chat archivado o silenciado en el celular sigue así en Aló!, y lo que se marque en Aló! no se pierde.
+*/
 func (s *Servidor) datoDeSala(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	if r.PathValue("usuario") != ses.Usuario {
 		fallo(w, 403, "M_FORBIDDEN", "Solo tus datos")

@@ -131,10 +131,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	})
 	/* "Buscar actualizaciones ahora" (solo el dueño): el servidor revisa al tiro en vez de esperar la hora */
 	m.HandleFunc("POST /_alo/actualizar", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
-		s.mu.Lock()
-		dueno := s.cfg.Dueno
-		s.mu.Unlock()
-		if dueno != "" && ses.Usuario != dueno {
+		if !s.esDueno(ses, r) {
 			fallo(w, 403, "M_FORBIDDEN", "Solo quien maneja el servidor puede buscar actualizaciones")
 			return
 		}
@@ -146,7 +143,8 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 		s.mu.Lock()
 		dueno, codigo, afuera, puerto := s.cfg.Dueno, s.cfg.Invitacion, s.direccionAfuera(), s.cfg.Puerto
 		s.mu.Unlock()
-		if ses.Usuario != dueno || ses.Puente != "" {
+		_ = dueno
+		if !s.esDueno(ses, r) {
 			fallo(w, 403, "M_FORBIDDEN", "Solo el dueño del servidor ve el código de invitación")
 			return
 		}
@@ -242,6 +240,38 @@ func leerJSON(r *http.Request, v any) error {
 }
 
 type manejador func(http.ResponseWriter, *http.Request, *Sesion)
+
+/*
+¿el pedido viene de este mismo PC? (Aló! abierto en el computador del servidor, no por la red ni por Funnel:
+
+	Funnel llega como 127.0.0.1 pero con el nombre público en Host y con X-Forwarded-For)
+*/
+func desdeEstePC(r *http.Request) bool {
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		h = r.RemoteAddr
+	}
+	ip := net.ParseIP(h)
+	if ip == nil || !ip.IsLoopback() || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "" {
+		return false
+	}
+	host := r.Host
+	if hh, _, err := net.SplitHostPort(host); err == nil {
+		host = hh
+	}
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
+/* el dueño: la primera cuenta, o quien usa Aló! desde el mismo PC del servidor (tener el PC = ser el dueño) */
+func (s *Servidor) esDueno(ses *Sesion, r *http.Request) bool {
+	if ses == nil || ses.Puente != "" {
+		return false
+	}
+	s.mu.Lock()
+	dueno := s.cfg.Dueno
+	s.mu.Unlock()
+	return ses.Usuario == dueno || desdeEstePC(r)
+}
 
 func (s *Servidor) auth(h manejador) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

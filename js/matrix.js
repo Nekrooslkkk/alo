@@ -208,6 +208,8 @@ const Matrix = (() => {
       if (s.estados) { App.quitarChat("mx:" + rid); linea.forEach(e => estadoDeWhatsApp(s, e)); return; }
       linea.forEach(e => { if (e.sender === ses.usuario && (e.type === "m.room.message" || e.type === "m.sticker")) s.mios++; });
       publicarSala(s);
+      /* llegó la comunidad: sus grupos se vuelven a pintar con su nombre y su foto */
+      if (tipoSala(s) === "comunidad" && s.puente) Object.values(salas).forEach(x => { if (x !== s && x.puente && x.puente.comunidad && x.puente.comunidad.id === s.puente.canal && !x.oculta && !x.estados) publicarSala(x); });
       const chat = "mx:" + rid, callada = callado(s);
       const nuevos = linea.map(e => aMensaje(s, e, inicial)).filter(Boolean);
       /* avisa solo lo que de verdad es nuevo: no el historial que trae el puente, ni lo archivado o silenciado */
@@ -349,9 +351,17 @@ const Matrix = (() => {
     };
     App.upsertContacto(c);
     App.upsertChat({ id: "mx:" + s.id, contacto: c.id, red: s.red, con: id, tipo, archivado: !!s.tags["m.lowpriority"], fijado: !!s.tags["m.favourite"],
-      silenciado: silenciada(s), solicitud: esSolicitud(s), comunidad: (s.puente && s.puente.comunidad) || null, bloqueado: !!(s.puente && s.puente.bloqueado),
+      silenciado: silenciada(s), solicitud: esSolicitud(s), comunidad: comunidadDe(s), bloqueado: !!(s.puente && s.puente.bloqueado),
       oculto: tipo === "comunidad", creado: s.creada || 0 });
     if (mxc && !fotos.has(mxc)) bajarFoto(mxc).then(url => { if (url) { c.foto = url; App.upsertContacto(c); } });
+  }
+
+  /* la comunidad de un grupo (WhatsApp): su nombre, su foto y su sala (para abrir la info de la comunidad) */
+  function comunidadDe(s) {
+    const c = s.puente && s.puente.comunidad;
+    if (!c || tipoSala(s) === "comunidad") return null;
+    const e = Object.values(salas).find(x => x.puente && x.puente.canal === c.id && tipoSala(x) === "comunidad");
+    return e ? { id: c.id, chat: "mx:" + e.id, nombre: nombreSala(e) !== "Sala sin nombre" ? nombreSala(e) : c.nombre, avatar: e.avatar || c.avatar } : c;
   }
 
   function hash(t) { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; }
@@ -604,7 +614,7 @@ const Matrix = (() => {
      «!wa sync appstate». Esa sala no se muestra como chat. */
   async function ordenPuente(bot, texto) {
     const gente = x => Object.keys(x.miembros).filter(u => ["join", "invite"].includes(x.miembros[u].membresia));
-    const s = Object.values(salas).find(x => { const g = gente(x); return g.length === 2 && g.includes(bot); });
+    const s = Object.values(salas).find(x => { const g = gente(x); return !x.puente && g.length === 2 && g.includes(bot); }); // nunca un chat del puente
     let rid = s && s.id;
     if (!rid) {
       rid = (await api("POST", "/_matrix/client/v3/createRoom", { preset: "private_chat", is_direct: true, invite: [bot] })).room_id;
@@ -614,7 +624,13 @@ const Matrix = (() => {
         if (x && x.miembros[bot] && x.miembros[bot].membresia === "join") break;
       }
     }
-    return enviarContenido({ id: "mx:" + rid }, { msgtype: "m.text", body: texto }, uid());
+    await enviarContenido({ id: "mx:" + rid }, { msgtype: "m.text", body: texto }, uid());
+    return rid;
+  }
+  /* lo último que dijo el bot en su sala (para mostrar la respuesta del puente) */
+  async function respuestasPuente(rid, desde) {
+    const r = await api("GET", "/_matrix/client/v3/rooms/" + encodeURIComponent(rid) + "/messages?dir=b&limit=20").catch(() => ({ chunk: [] }));
+    return (r.chunk || []).filter(e => e.sender !== ses.usuario && e.type === "m.room.message" && e.origin_server_ts >= desde).map(e => (e.content || {}).body || "").reverse();
   }
 
   /* marcar un estado de WhatsApp como visto (tu contacto ve que lo viste, como en el celu) */
@@ -667,5 +683,5 @@ const Matrix = (() => {
 
   return { id, entrar, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
-    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente };
+    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente };
 })();

@@ -184,6 +184,15 @@ async function pruebas07(a, chatAna) {
   await a.click('.menu-chat [data-accion="eliminar"]');
   revisar(await hasta(a, id => !App._S.chats[id], carla, 8000), 'eliminar el chat de Carla lo saca de Aló!');
   await a.click('[data-carpeta-chats=""]').catch(() => {});
+  /* órdenes al bot del puente (lo que usa «Ordenar como en el celu»): le tienen que llegar y contestar */
+  const orden = await a.evaluate(async () => {
+    const bot = Puentes.deRed('prueba') && Puentes.deRed('prueba').bot, desde = Date.now();
+    const sala = await Matrix.ordenPuente(bot, '!prueba help');
+    for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 500)); const d = await Matrix.respuestasPuente(sala, desde); if (d.length) return { sala, d: d.join(' ').slice(0, 120) }; }
+    return { sala, d: '' };
+  });
+  revisar(!!orden.d && !/portal room/i.test(orden.d), 'una orden al bot del puente le llega y contesta en su sala aparte (no en un chat): ' + orden.d.replace(/\s+/g, ' ').slice(0, 80));
+  revisar(await a.evaluate(s => !App._S.chats['mx:' + s], orden.sala), 'la sala con el bot no aparece como chat');
   /* Opciones ▸ Buscar actualizaciones ahora (este servidor tiene las actualizaciones apagadas) */
   await a.click('#orbe'); await a.click('.inicio [data-m="opciones"]');
   await a.click('#opBuscarAct');

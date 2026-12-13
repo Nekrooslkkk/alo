@@ -372,7 +372,12 @@ func procPrincipal(hwnd, msg, wp, lp uintptr) uintptr {
 			pMostrar.Call(hwnd, swHide)
 			c := config()
 			if !c.Avisado {
-				globoBandeja("Aló! sigue abierto aquí", "Te sigue avisando de tus mensajes. Para salir del todo: clic derecho en este ícono ▸ Salir de Aló!.")
+				/* con nuestro globito (el de Windows se ve fome); si no hay globito, el de Windows */
+				if avisoW != nil {
+					mostrarAviso(`{"titulo":"Aló! sigue abierto","quien":"","texto":"Te sigue avisando de tus mensajes. Está al lado del reloj: para salir del todo, clic derecho en su ícono ▸ Salir de Aló!.","red":"alo","inicial":"A"}`)
+				} else {
+					globoBandeja("Aló! sigue abierto aquí", "Te sigue avisando de tus mensajes. Para salir del todo: clic derecho en este ícono ▸ Salir de Aló!.")
+				}
 				cfgVentanaMu.Lock()
 				cfgVentana.Avisado = true
 				cfgVentanaMu.Unlock()
@@ -685,6 +690,7 @@ func mostrarAviso(datos string) {
 	b, _ := json.Marshal(m)
 	datos = string(b)
 	if avisoW == nil || hwndAviso == 0 || !config().Avisos {
+		anotar("globito pedido, pero no hay globito (creado: %v, encendido: %v)", avisoW != nil, config().Avisos)
 		return
 	}
 	if !avisoListo {
