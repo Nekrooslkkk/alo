@@ -49,6 +49,8 @@ appzip() {
 ficha() {
   # el .exe del servidor (con su ícono) va a descargas/servidor: de ahí se actualizan solos los ya instalados
   if [ -f dist/AloServidor.exe ]; then mkdir -p descargas/servidor && cp dist/AloServidor.exe descargas/servidor/AloServidor-windows-amd64.exe; fi
+  # Aló!.exe solo: los .exe instalados (0.7.1 o más nuevos) se cambian solos por este, sin instalador
+  if [ -f dist/Alo.exe ]; then mkdir -p descargas/escritorio && cp dist/Alo.exe descargas/escritorio/Alo-windows-amd64.exe; fi
   python3 - "$VERSION" "$NATIVO_MINIMO" <<'PY'
 import hashlib, json, os, sys, datetime
 v, minimo = sys.argv[1], sys.argv[2]
@@ -59,6 +61,8 @@ ficha = {"version": v, "fecha": datetime.date.today().isoformat(), "windows": f(
          "app": dict(version=v, nativo_minimo=minimo, **f("app.zip"))}
 if os.path.exists("descargas/servidor/AloServidor-windows-amd64.exe"):
     ficha["servidor"] = {"version": v, "archivos": {"windows-amd64": f("servidor/AloServidor-windows-amd64.exe")}}
+if os.path.exists("descargas/escritorio/Alo-windows-amd64.exe"):
+    ficha["escritorio"] = {"version": v, "archivos": {"windows-amd64": f("escritorio/Alo-windows-amd64.exe")}}
 puentes = {}
 for prog in ("mautrix-whatsapp", "mautrix-instagram", "mautrix-meta", "mautrix-telegram"):
     z = f"puentes/{prog}-windows-amd64.zip"

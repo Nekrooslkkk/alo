@@ -57,13 +57,14 @@ type Pieza struct {
 }
 
 type Ficha struct {
-	Version  string            `json:"version"`
-	Fecha    string            `json:"fecha"`
-	Windows  *Archivo          `json:"windows,omitempty"`
-	Android  *Archivo          `json:"android,omitempty"`
-	App      *App              `json:"app,omitempty"`
-	Servidor *Pieza            `json:"servidor,omitempty"`
-	Puentes  map[string]*Pieza `json:"puentes,omitempty"`
+	Version    string            `json:"version"`
+	Fecha      string            `json:"fecha"`
+	Windows    *Archivo          `json:"windows,omitempty"`
+	Android    *Archivo          `json:"android,omitempty"`
+	App        *App              `json:"app,omitempty"`
+	Servidor   *Pieza            `json:"servidor,omitempty"`
+	Escritorio *Pieza            `json:"escritorio,omitempty"` // Aló!.exe solo (se actualiza sin instalador)
+	Puentes    map[string]*Pieza `json:"puentes,omitempty"`
 }
 
 func Plataforma() string { return runtime.GOOS + "-" + runtime.GOARCH }

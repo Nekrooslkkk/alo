@@ -21,6 +21,12 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
 5. **Tu año en Aló!** (en standby por decisión del autor): `Musica.resumenAnual()` y el Reproductor ya guardan lo necesario.
 
 ## Bitácora
+### 13 dic 2026 · Claude · v0.7.1: Aló!.exe también se actualiza solo
+- La ficha trae `escritorio` (descargas/escritorio/Alo-windows-amd64.exe). El .exe lo baja a `%LOCALAPPDATA%\Alo\bin`
+  (sin permisos de administrador) y avisa «toca para reabrir»; al partir, el .exe instalado abre el más nuevo de esa
+  carpeta (si el nuevo se cae al partir, queda como `.malo` y sigue el instalado). Prueba en Wine: `escritorio/lanzar_test.go`.
+- Desde la 0.7.1 ya no hace falta volver a instalar: servidor, puentes, app web y .exe se actualizan solos.
+
 ### 12 dic 2026 · Claude · v0.7.0: tus chats ordenados como WhatsApp, estados, audios, stickers, visor, ventana Vista y logo nuevo
 Pedido de Vicente después de conectar su WhatsApp real: los avisos de los chats archivados salieron todos «volando»,
 no se separaban archivados, no se veían los estados, y quería la ventana con sus botones estilo Vista, avisos afuera de

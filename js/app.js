@@ -2673,6 +2673,9 @@ const App = (() => {
     window.AloAtras = atras;
     /* versiones nuevas: las avisa el .exe/la APK (bajaron la app nueva) o el propio servidor de Aló! */
     window.AloActualizada = v => hayVersionNueva(v);
+    /* Aló!.exe nuevo ya bajado: se estrena al reabrir (o al tiro con el aviso) */
+    window.AloExeNuevo = v => toast({ titulo: "Aló! " + v + " para Windows listo", texto: "Se bajó solo. Toca para reabrir Aló! con la versión nueva (o se estrena la próxima vez que lo abras).", dura: 30000,
+      alClick: () => { if (typeof window.aloReiniciar === "function") window.aloReiniciar(); } });
     window.AloHayInstalador = (url, v) => toast({ titulo: "Aló! " + v + " para tu equipo", texto: "Hay un instalador nuevo de Aló!. Toca para bajarlo e instalarlo encima: no se pierde nada.", dura: 30000, alClick: () => abrirFuera(url) });
     setInterval(revisarVersion, 15 * 60000);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { revisarVersion(); recargarSiConviene(); } });

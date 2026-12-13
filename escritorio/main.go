@@ -40,7 +40,7 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.7.0"
+var VERSION = "0.7.1"
 
 const puertoFijo = "47120"
 
@@ -186,6 +186,12 @@ func actualizarSolo() {
 	for {
 		ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Minute)
 		if f, err := comun.LeerFicha(ctx); err == nil {
+			/* el .exe mismo: se baja a %LOCALAPPDATA%\Alo\bin (sin permisos de administrador) y se estrena al reabrir */
+			if a := f.Escritorio.Mia(); a != nil && comun.Mayor(f.Escritorio.Version, VERSION) && comun.Mayor(f.Escritorio.Version, exeBajado()) {
+				if bajarExe(ctx, a, f.Escritorio.Version) == nil {
+					evaluar(fmt.Sprintf("window.AloExeNuevo&&window.AloExeNuevo(%q)", f.Escritorio.Version))
+				}
+			}
 			if f.App != nil && comun.Mayor(f.App.Version, versionWeb()) {
 				if f.App.NativoMinimo == "" || !comun.Mayor(f.App.NativoMinimo, VERSION) {
 					if dir, err := comun.InstalarApp(ctx, carpetaApp(), f.App); err == nil {
@@ -203,6 +209,79 @@ func actualizarSolo() {
 		case <-revisarYa:
 		}
 	}
+}
+
+/* ---------- Aló!.exe se actualiza solo (como el servidor) ---------- */
+func rutaExeBajado() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo", "bin", "Alo.exe") }
+
+/* la versión del .exe ya bajado ("" si no hay) */
+func exeBajado() string {
+	b, err := os.ReadFile(rutaExeBajado() + ".version")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func bajarExe(ctx context.Context, a *comun.Archivo, version string) error {
+	dest := rutaExeBajado()
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	if err := comun.Bajar(ctx, a, dest+".nuevo"); err != nil {
+		return err
+	}
+	os.Remove(dest + ".viejo")
+	_ = os.Rename(dest, dest+".viejo") // si el bajado está abierto, Windows deja renombrarlo pero no borrarlo
+	if err := os.Rename(dest+".nuevo", dest); err != nil {
+		return err
+	}
+	_ = os.Remove(dest + ".malo")
+	return os.WriteFile(dest+".version", []byte(version), 0o644)
+}
+
+/*
+al partir: si en %LOCALAPPDATA%\Alo\bin hay un Aló! más nuevo que este, se abre ese y este se va.
+
+	Si el nuevo se cae al partir, se aparta (.malo) y sigue este: nunca te quedas sin Aló!.
+*/
+func lanzarMasNuevo() bool {
+	if os.Getenv("ALO_LANZADO") == "1" {
+		return false
+	}
+	ruta := rutaExeBajado()
+	v := exeBajado()
+	if v == "" || !comun.Mayor(v, VERSION) {
+		return false
+	}
+	if yo, err := os.Executable(); err == nil {
+		if a, _ := filepath.Abs(yo); strings.EqualFold(a, ruta) {
+			return false
+		}
+	}
+	cmd := exec.Command(ruta, os.Args[1:]...)
+	cmd.Env = append(os.Environ(), "ALO_LANZADO=1")
+	if err := cmd.Start(); err != nil {
+		apartarMalo(ruta)
+		return false
+	}
+	fin := make(chan error, 1)
+	go func() { fin <- cmd.Wait() }()
+	select {
+	case err := <-fin:
+		if err != nil { // se cayó al partir: se aparta y sigue este
+			apartarMalo(ruta)
+			return false
+		}
+		return true
+	case <-time.After(12 * time.Second):
+		return true // ya está andando: este se va
+	}
+}
+
+func apartarMalo(ruta string) {
+	_ = os.Rename(ruta, ruta+".malo")
+	_ = os.Remove(ruta + ".version")
 }
 
 func evaluar(js string) {
@@ -244,6 +323,9 @@ func main() {
 	runtime.LockOSThread()
 	datos := filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo")
 	_ = os.MkdirAll(datos, 0o755)
+	if lanzarMasNuevo() {
+		return
+	}
 	leerConfigVentana()
 	for _, a := range os.Args[1:] {
 		if a == "--bandeja" {
@@ -437,7 +519,11 @@ func reiniciarAlo() {
 	if err != nil {
 		return
 	}
+	if v := exeBajado(); v != "" && comun.Mayor(v, VERSION) {
+		exe = rutaExeBajado()
+	}
 	cmd := exec.Command(exe, "--reinicio")
+	cmd.Env = append(os.Environ(), "ALO_LANZADO=1")
 	if cmd.Start() == nil {
 		salirDelTodo()
 	}
