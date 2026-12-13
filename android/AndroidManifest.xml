@@ -2,6 +2,8 @@
 <!-- Aló! para Android: una sola pantalla con la app adentro (WebView). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cl.nekrodeinas.alo">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- para abrir el «Instalar» de Android con la APK nueva (Android igual le pregunta a la persona) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="Aló!"
         android:icon="@mipmap/ic_launcher"

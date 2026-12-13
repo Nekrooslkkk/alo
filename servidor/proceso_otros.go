@@ -16,3 +16,7 @@ func detenerHijo(cmd *exec.Cmd) {
 		_ = cmd.Process.Signal(syscall.SIGTERM)
 	}
 }
+
+func esconderConsola() bool { return false }
+
+func sinVentanaNueva(cmd *exec.Cmd) {}

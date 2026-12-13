@@ -241,7 +241,37 @@ func ponerInicio(on bool) error {
 	if err != nil {
 		return err
 	}
+	/* mejor el Aló! instalado que la copia actualizada de bin (esa puede cambiar o apartarse) */
+	if ki, err := registry.OpenKey(registry.LOCAL_MACHINE, `Software\Alo`, registry.QUERY_VALUE); err == nil {
+		if r, _, err := ki.GetStringValue("Ruta"); err == nil {
+			if _, err := os.Stat(filepath.Join(r, "Alo.exe")); err == nil {
+				exe = filepath.Join(r, "Alo.exe")
+			}
+		}
+		ki.Close()
+	}
 	return k.SetStringValue("Alo", `"`+exe+`" --bandeja`)
+}
+
+/*
+hasta 0.7.2 el instalador encendía el servidor con Windows con un acceso directo a AloServidor.exe, y eso abría
+una ventana negra. Ahora lo enciende Aló! (en la bandeja, sin ventana): se cambia solo una vez.
+*/
+func migrarInicioServidor() {
+	lnk := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "Servidor de Aló!.lnk")
+	if _, err := os.Stat(lnk); err != nil {
+		return
+	}
+	if err := os.Remove(lnk); err != nil {
+		anotar("no se pudo quitar el acceso viejo del servidor al iniciar Windows: %v", err)
+		return
+	}
+	cfgVentanaMu.Lock()
+	cfgVentana.Inicio = true
+	cfgVentanaMu.Unlock()
+	guardarConfigVentana()
+	err := ponerInicio(true)
+	anotar("inicio con Windows: ahora parte Aló! en la bandeja (y enciende el servidor escondido) err=%v", err)
 }
 
 /* ---------- el gancho que ve nacer las ventanas ---------- */

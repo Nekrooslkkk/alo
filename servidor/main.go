@@ -34,7 +34,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-var VERSION = "0.7.2"
+var VERSION = "0.7.3"
 
 type Config struct {
 	Nombre     string `json:"nombre_servidor"`
@@ -207,6 +207,11 @@ func main() {
 		return
 	}
 
+	/* nada de ventanas negras: si la consola es solo del servidor, se esconde (todo queda en servidor.log) */
+	if esconderConsola() {
+		sinPausa = true
+		log.Printf("la ventana del servidor quedó escondida (se maneja desde Aló!; esto queda en servidor.log)")
+	}
 	/* si se bajó un servidor más nuevo, parte ese (y este espera a que termine) */
 	if !*sinActualizar && lanzarMasNuevo(*datos) {
 		return
@@ -231,6 +236,7 @@ func main() {
 		/* el nuevo parte esperando el puerto; recién entonces este se apaga y le cede todo */
 		cmd := exec.Command(ruta, append(os.Args[1:], "-esperar-puerto")...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		sinVentanaNueva(cmd)
 		cmd.Env = append(os.Environ(), "ALO_SERVIDOR_LANZADO=1")
 		if err := cmd.Start(); err != nil {
 			log.Printf("no se pudo partir el servidor nuevo (%v): se sigue con este", err)

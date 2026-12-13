@@ -216,6 +216,7 @@ func lanzarMasNuevo(datos string) bool {
 	}
 	cmd := exec.Command(ruta, os.Args[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	sinVentanaNueva(cmd)
 	cmd.Env = append(os.Environ(), "ALO_SERVIDOR_LANZADO=1")
 	inicio := time.Now()
 	if err := cmd.Run(); err != nil && time.Since(inicio) < 15*time.Second {

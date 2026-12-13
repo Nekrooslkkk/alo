@@ -74,6 +74,14 @@ const App = (() => {
   const conectorDe = ch => CONECTORES[ch.con] || Demo;
   const visibleChat = ch => ch.con !== "demo" || (S.prefs.demo && S.prefs.redesDemo[ch.red] !== false);
   const visibleContacto = c => c.con !== "demo" || (S.prefs.demo && S.prefs.redesDemo[c.red] !== false);
+  /* lo que falla mientras usas Aló! queda anotado (los últimos 60): va en «Reportar un error» */
+  const errores = [];
+  function anotarError(t) {
+    errores.push(new Date().toLocaleTimeString("es-CL") + " " + String(t).slice(0, 400));
+    if (errores.length > 60) errores.shift();
+  }
+  window.addEventListener("error", e => anotarError("error: " + (e.message || "") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")));
+  window.addEventListener("unhandledrejection", e => anotarError("promesa: " + ((e.reason && (e.reason.message || e.reason)) || "")));
   const historiasVivas = c => ((c && c.historias) || []).filter(h => Date.now() - h.t < DIA).sort((a, b) => a.t - b.t);
   const misVivas = () => S.misHistorias.filter(h => Date.now() - h.t < DIA).sort((a, b) => a.t - b.t);
   const todoVisto = c => historiasVivas(c).every(h => S.vistas[h.id]);
@@ -657,7 +665,7 @@ const App = (() => {
         if (hasta) S.silenciados[ch.id] = true; else delete S.silenciados[ch.id];
         if (real && !hasta) delete S.silenciados[ch.id];
       } else if (a === "leido") marcarLeido(ch);
-      else if (a === "noleido") ch.noLeidos = Math.max(1, ch.noLeidos || 0);
+      else if (a === "noleido") { ch.noLeidos = Math.max(1, ch.noLeidos || 0); ch.marcado = true; if (real) Matrix.marcarNoLeido(ch, true); }
       else if (a === "info") return abrirInfoChat(chatId);
       else if (a === "aceptar") { await Matrix.aceptarSolicitud(ch); toast({ titulo: "Solicitud aceptada", texto: c.nombre + " ahora está en tus chats.", dura: 3000 }); }
       else if (a === "bloquear") {
@@ -670,7 +678,7 @@ const App = (() => {
         if (!confirm(dm ? "¿Eliminar el chat con " + c.nombre + "?" + (real && ch.red !== "alo" ? " También se borra en " + red(ch.red).nombre + " (como en WhatsApp Web). Si te vuelve a escribir, el chat vuelve." : "") : "¿Salir de «" + c.nombre + "» y eliminarlo de tu lista?")) return;
         if (real) await Matrix.eliminarChat(ch); else quitarChat(chatId);
       }
-    } catch (e) { toast({ titulo: "No se pudo", texto: (e && e.message) || "Revisa la conexión con el servidor." }); }
+    } catch (e) { anotarError("chat " + a + ": " + ((e && e.message) || e)); toast({ titulo: "No se pudo", texto: (e && e.message) || "Revisa la conexión con el servidor." }); }
     guardarDatos();
     pintarLista();
     vistasDe(chatId).forEach(pintarCabecera);
@@ -731,6 +739,8 @@ const App = (() => {
         if (S.filtro !== "todo" && ch.red !== S.filtro) return false;
         /* al buscar se busca en todo (también en lo archivado); si no, cada chat vive en su carpeta */
         if (!q) {
+          /* las comunidades son su propia vista: se ven aunque sus grupos estén archivados (como en WhatsApp) */
+          if (S.tipo === "comunidades" && !S.carpeta) return !!ch.comunidad && !ch.solicitud;
           const carpeta = ch.archivado ? "archivados" : ch.solicitud ? "solicitudes" : null;
           if (carpeta !== S.carpeta) return false;
           if (!S.carpeta && !pasaTipo(ch)) return false;
@@ -764,7 +774,7 @@ const App = (() => {
     const on = S.pestana === "chats" && !esVistaCorreo() && !S.carpeta && !S.busqueda.trim();
     t.hidden = !on;
     if (!on) return;
-    const hayCom = chatsVis().some(ch => ch.comunidad);
+    const hayCom = Object.values(S.chats).some(ch => ch.comunidad || ch.tipo === "comunidad");
     if (S.tipo === "comunidades" && !hayCom) S.tipo = "todos";
     const b = (k, nom) => `<button type="button" class="chip tipo" data-tipo="${k}" aria-pressed="${S.tipo === k}">${nom}</button>`;
     ponerHtml(t, b("todos", "Todos") + b("noleidos", "No leídos") + b("contactos", "Contactos") + b("grupos", "Grupos") + (hayCom ? b("comunidades", "Comunidades") : ""));
@@ -773,15 +783,36 @@ const App = (() => {
   function pintarCargando() {
     const c = $("#cargando");
     if (!c) return;
-    const x = S.cargando;
-    c.hidden = !x || S.pestana !== "chats";
-    if (!c.hidden) ponerHtml(c, `<span class="vista-progreso"><i></i></span><span>${esc(x.texto)}…${x.n ? ` <b>${x.n}</b> chats` : ""}</span>`);
+    const x = S.cargando, ver = !!x && S.pestana === "chats";
+    if (!ver) {
+      /* se va con un fundido, no de golpe */
+      if (c.hidden || c.classList.contains("saliendo")) return;
+      c.classList.add("saliendo");
+      pintarCargando.t = setTimeout(() => { c.hidden = true; c.classList.remove("saliendo"); }, 420);
+      return;
+    }
+    clearTimeout(pintarCargando.t);
+    c.classList.remove("saliendo");
+    if (!c.hidden && $(".vista-progreso", c)) { const n = $("b", c); if (n) n.textContent = x.n || ""; return; } // ya está: solo el número (la barra no se reinicia)
+    c.hidden = false;
+    ponerHtml(c, `<span class="vista-progreso"><i></i></span><span>${esc(x.texto)}…${x.n ? ` <b>${x.n}</b> chats` : ""}</span>`);
   }
+  /*
+    «Trayendo tus chats…»: aparece solo si el puente lleva 4 s seguidos trayendo chats (un rato cortito no la prende)
+    y se va sola 4 s después de la última tanda, con fundido. Si después llega otra tandita suelta, no vuelve a saltar.
+  */
+  const carga = { desde: 0, ultimo: 0, timer: 0 };
+  function apagarCarga() { carga.desde = 0; if (S.cargando) { S.cargando = null; pintarCargando(); pintarLista(); } }
   function cargando(x) {
-    const antes = !!S.cargando;
-    S.cargando = x;
-    if (antes !== !!x || x) pintarCargando();
-    if (antes && !x) pintarLista();
+    const ahora = Date.now();
+    clearTimeout(carga.timer);
+    if (x) {
+      if (!carga.desde || ahora - carga.ultimo > 3000) carga.desde = ahora; // una tanda nueva parte de cero
+      carga.ultimo = ahora;
+      if (S.cargando) { S.cargando = x; pintarCargando(); }
+      else if (ahora - carga.desde >= 4000) { S.cargando = x; pintarCargando(); }
+    }
+    carga.timer = setTimeout(apagarCarga, x ? 4500 : 2500);
   }
 
   function pintarLista() {
@@ -816,12 +847,13 @@ const App = (() => {
       /* arriba, como en WhatsApp: Archivados y Solicitudes (o, si estás adentro de una, la vuelta) */
       const filaCarpeta = (id, ico, nom, n, nuevos, sub) => `<button type="button" class="fila fila-carpeta" data-carpeta-chats="${id}"><span class="fc-ico">${ico}</span><span class="f-nom">${nom}</span><span class="f-hora"><small class="fc-n">${n}</small></span><span class="f-msj">${sub}</span><span class="f-der">${nuevos ? `<span class="perla">${conteo(nuevos)}</span>` : ""}</span></button>`;
       const arriba = S.carpeta ? `<button type="button" class="fila fila-volver" data-carpeta-chats=""><span class="fc-ico">${glifo("g-atras", "")}</span><span class="f-nom">${S.carpeta === "archivados" ? "Archivados" : "Solicitudes de mensajes"}</span><span class="f-hora"></span><span class="f-msj">${S.carpeta === "archivados" ? "Siguen archivados aunque te escriban (como en el celu). Clic derecho para sacarlos." : "Gente que no está en tus contactos. No suenan hasta que aceptes o respondas."}</span></button>`
-        : busca ? "" : (k.arch.length ? filaCarpeta("archivados", "🗃️", "Archivados", k.arch.length, k.archNuevos, k.archNuevos ? k.archNuevos + " con mensajes nuevos" : k.arch.length + " chats") : "") +
+        : busca || S.tipo === "comunidades" ? "" : (k.arch.length ? filaCarpeta("archivados", "🗃️", "Archivados", k.arch.length, k.archNuevos, k.archNuevos ? k.archNuevos + " con mensajes nuevos" : k.arch.length + " chats") : "") +
           (k.sol.length ? filaCarpeta("solicitudes", "✉️", "Solicitudes de mensajes", k.sol.length, k.solNuevas, k.sol.length === 1 ? "1 persona que no está en tus contactos" : k.sol.length + " personas que no están en tus contactos") : "");
       const cargandoInicio = Matrix.sesion() && !Matrix.listo() && !lista.length;
       const vacio = cargandoInicio ? `<div class="cargando-lista copia-vista"><div class="cv-anim" aria-hidden="true"><span class="cv-carpeta cv-de"></span><span class="cv-cubo c1"></span><span class="cv-cubo c2"></span><span class="cv-cubo c3"></span><span class="cv-carpeta cv-a"></span></div><b>Cargando tus chats…</b><small>Trayéndolos desde tu servidor. La primera vez puede tardar un poco si tienes muchos chats.</small><span class="vista-progreso lenta"><i></i></span></div>`
         : `<div class="vacio-lista">${busca ? "Nada calza con «" + esc(S.busqueda) + "»." : S.carpeta ? "No hay nada aquí." : S.tipo !== "todos" ? "No hay chats con este filtro." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`;
-      ponerHtml(caja, (S.carpeta ? "" : puentes + nuevo) + arriba + (lista.length ? (S.tipo === "comunidades" && !S.carpeta && !busca ? porComunidad(lista) : agrupar(lista)) : vacio));
+      const comunidades = S.tipo === "comunidades" && !S.carpeta && !busca;
+      ponerHtml(caja, (S.carpeta || comunidades ? "" : puentes + nuevo) + arriba + (comunidades ? porComunidad(lista) || vacio : lista.length ? agrupar(lista) : vacio));
       if (!S.actual) pintarVacio();
     }
     actualizarTitulo();
@@ -859,11 +891,14 @@ const App = (() => {
   /* las comunidades de WhatsApp: cada una con sus grupos adentro */
   function porComunidad(lista) {
     const com = new Map();
-    lista.forEach(ch => { const k = ch.comunidad.id; if (!com.has(k)) com.set(k, { c: ch.comunidad, l: [] }); com.get(k).l.push(ch); });
-    return [...com.values()].sort((a, b) => Math.max(...b.l.map(horaChat)) - Math.max(...a.l.map(horaChat))).map(({ c, l }) => {
+    /* todas las comunidades (aunque todavía no lleguen sus grupos) */
+    Object.values(S.chats).filter(x => x.tipo === "comunidad" && visibleChat(x)).forEach(x => { const k = S.contactos[x.contacto] || {}; com.set("sala:" + x.id, { c: { id: x.id, chat: x.id, nombre: k.nombre || "Comunidad", avatar: k.mxc || "" }, l: [] }); });
+    lista.forEach(ch => { const k = ch.comunidad.chat ? "sala:" + ch.comunidad.chat : ch.comunidad.id; if (!com.has(k)) com.set(k, { c: ch.comunidad, l: [] }); com.get(k).l.push(ch); });
+    const hora = l => (l.length ? Math.max(...l.map(horaChat)) : 0);
+    return [...com.values()].sort((a, b) => hora(b.l) - hora(a.l)).map(({ c, l }) => {
       const foto = c.avatar && Matrix.foto(c.avatar, () => repintar());
       const av = foto ? `<img src="${esc(foto)}" alt="">` : `<span>${esc((c.nombre || "?").slice(0, 1).toUpperCase())}</span>`;
-      return `<button type="button" class="g-cab g-comunidad"${c.chat ? ` data-comunidad="${esc(c.chat)}" title="Ver la comunidad"` : ""}><span class="com-av">${av}</span>${esc(c.nombre)} <small>(${l.length} grupo${l.length === 1 ? "" : "s"})</small>${c.chat ? '<span class="com-ver">Ver comunidad ›</span>' : ""}</button>` + l.map(itemChat).join("");
+      return `<button type="button" class="g-cab g-comunidad"${c.chat ? ` data-comunidad="${esc(c.chat)}" title="Ver la comunidad"` : ""}><span class="com-av">${av}</span>${esc(c.nombre)} <small>(${l.length} grupo${l.length === 1 ? "" : "s"}${l.some(x => x.archivado) ? " · " + l.filter(x => x.archivado).length + " archivado" + (l.filter(x => x.archivado).length === 1 ? "" : "s") : ""})</small>${c.chat ? '<span class="com-ver">Ver comunidad ›</span>' : ""}</button>` + l.map(itemChat).join("");
     }).join("");
   }
 
@@ -959,6 +994,7 @@ const App = (() => {
     if (!sinRepintar) pintarLista();
   }
   function marcarLeido(ch) {
+    if (ch.marcado) { ch.marcado = false; if (ch.con === "matrix") Matrix.marcarNoLeido(ch, false); }
     if (!ch.noLeidos) return;
     ch.noLeidos = 0;
     const con = conectorDe(ch);
@@ -991,7 +1027,7 @@ const App = (() => {
         <button class="c-av" title="${conH ? "Ver sus estados" : "Ver perfil"}">${avatarHtml(c, 50, { historia: conH, vista: todoVisto(c), titulo: false })}</button>
         <div class="c-quien"><button class="c-nom" data-a="perfil" title="Ver perfil">${esc(c.nombre)}</button><button class="c-estado" data-a="estado">${previaHtml(c.mensaje || ESTADOS[c.estado] || "", S.prefs.atajos)}</button></div>
         <div class="c-der"><div class="c-online"><i class="punto" style="background:${col};color:${col}"></i><span>${c.grupo ? "Grupo" : esc(ESTADOS[c.estado] || "")}</span>${icoRed(ch.red)}</div>
-          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
+          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por WhatsApp" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por WhatsApp" aria-label="Videollamada">${glifo("g-video", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
       </div>
       <div class="c-solicitud"${ch.solicitud ? "" : " hidden"}><span>${glifo("g-info", "")}<b>${esc(c.nombre)}</b> no está en tus contactos. No suena hasta que lo aceptes o le respondas.</span><button type="button" class="btn" data-a="aceptar">Aceptar</button><button type="button" class="btn" data-a="bloquear">Bloquear</button><button type="button" class="btn" data-a="eliminar">Eliminar</button></div>
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
@@ -1015,6 +1051,7 @@ const App = (() => {
     q(".c-av").addEventListener("click", verAv);
     q("[data-a=estado]").addEventListener("click", verAv);
     q("[data-a=perfil]").addEventListener("click", () => (ch.con === "matrix" ? abrirInfoChat(chatId) : abrirPerfil(ch.contacto)));
+    ["llamar", "video"].forEach(a => { const b = q(`[data-a=${a}]`); if (b) b.addEventListener("click", () => llamar(chatId, a === "video")); });
     q("[data-a=menu]").addEventListener("click", e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); menuChat(chatId, r.right - 200, r.bottom + 4); });
     ["aceptar", "bloquear", "eliminar"].forEach(a => q(`.c-solicitud [data-a=${a}]`).addEventListener("click", () => accionChat(chatId, a)));
     q("[data-a=zumbido]").addEventListener("click", () => enviarZumbido(v));
@@ -1204,8 +1241,9 @@ const App = (() => {
     const cerrar = () => { if (g) { html += g.html + "</div></div>"; g = null; } };
     /* los chats largos (WhatsApp) se pintan de a 200: el resto aparece con "Ver mensajes anteriores" */
     const cuantos = v.cuantos || 200, desde = Math.max(0, ch.mensajes.length - cuantos);
-    if (desde > 0) html += `<button type="button" class="c-anteriores" data-anteriores>Ver mensajes anteriores (${desde})</button>`;
     const real = ch.con === "matrix";
+    if (desde > 0) html += `<button type="button" class="c-anteriores" data-anteriores>Ver mensajes anteriores (${desde})</button>`;
+    else if (real && Matrix.hayAnteriores(ch)) html += `<button type="button" class="c-anteriores" data-anteriores="servidor">${v.trayendo ? "Trayendo mensajes anteriores…" : "Ver mensajes anteriores"}</button>`;
     ch.mensajes.slice(desde).forEach(m => {
       if (S.ocultos.has(m.id)) return;
       const d = new Date(m.t).toDateString();
@@ -1354,7 +1392,15 @@ const App = (() => {
     const ch = S.chats[v.chatId];
     if (!ch) return;
     const t = e.target;
-    if (t.closest("[data-anteriores]")) { v.cuantos = (v.cuantos || 200) + 200; const caja = $(".c-msjs", v.cont), alto = caja.scrollHeight; pintarMensajes(v); caja.scrollTop = caja.scrollHeight - alto; return; }
+    if (t.closest("[data-anteriores]")) {
+      const caja = $(".c-msjs", v.cont), alto = caja.scrollHeight, ch = S.chats[v.chatId];
+      if (t.closest("[data-anteriores]").dataset.anteriores !== "servidor") { v.cuantos = (v.cuantos || 200) + 200; pintarMensajes(v); caja.scrollTop = caja.scrollHeight - alto; return; }
+      if (v.trayendo || !ch) return;
+      v.trayendo = true; pintarMensajes(v);
+      Matrix.anteriores(ch).then(n => { v.cuantos = (v.cuantos || 200) + n; }).catch(e => anotarError("mensajes anteriores: " + e.message))
+        .finally(() => { v.trayendo = false; const a2 = caja.scrollHeight; pintarMensajes(v); caja.scrollTop = caja.scrollHeight - a2 + caja.scrollTop; });
+      return;
+    }
     const img = t.closest(".m-img");
     if (img && !img.classList.contains("m-sticker")) { const b = img.closest(".burbuja"); return b && abrirMedioDe(v.chatId, b.dataset.id); }
     const vid = t.closest("[data-video]");
@@ -1567,6 +1613,14 @@ const App = (() => {
       <div class="ps-grilla">${S.stickers.length ? S.stickers.map((x, i) => `<button type="button" class="ps-st" data-st="${i}" title="${esc(x.nombre || "Sticker")}"><img ${Matrix.medioListo(x.mxc) ? `src="${esc(Matrix.medioListo(x.mxc))}"` : `data-mxc="${esc(x.mxc)}"`} alt="${esc(x.nombre || "Sticker")}"></button>`).join("") : '<p class="nota">Aquí van a aparecer los stickers que te manden, para que los reutilices. También puedes crear uno con cualquier foto.</p>'}</div></div>`);
     p._boton = boton;
     boton.setAttribute("aria-expanded", "true");
+    if (Matrix.sesion() && !panelStickers.traidos) {
+      panelStickers.traidos = true;
+      Matrix.stickersDelServidor().then(l => {
+        const antes = S.stickers.length;
+        l.slice().reverse().forEach(x => stickerVisto(x)); /* el más nuevo queda primero */
+        if (S.stickers.length !== antes && $(".panel-stickers", v.cont)) { cerrarStickers(); panelStickers(v, boton); }
+      });
+    }
     $(".c-barra", v.cont).appendChild(p);
     activarMedios(p);
     const inp = $("input", p);
@@ -1909,7 +1963,7 @@ const App = (() => {
             </div>
             <h2 class="sec">Publicar en</h2>
             <div class="redes-elegir" id="neRedes"><label><input type="checkbox" data-todas checked> <b>Todas</b></label>${REDES_ESTADO.map(r => `<label><input type="checkbox" data-r="${r}" checked> ${icoRed(r)} ${esc(red(r).nombre)}</label>`).join("")}</div>
-            <p class="nota">Hoy se publica en Aló!. En WhatsApp, Instagram y Telegram se publicará cuando conectes esas cuentas en Cuentas conectadas (y el puente de esa app permita estados). Dura 24 horas.</p>
+            <p class="nota">Se publica en Aló! y, si tienes WhatsApp conectado, también en tus estados de WhatsApp. Instagram y Telegram todavía no dejan publicar desde otro equipo. Dura 24 horas.</p>
             <button class="btn-aero" id="nePublicar" type="button">${glifo("g-estados")} Publicar estado</button>
           </div></div></div>`;
         const q = s => $(s, cuerpo), vista = q("#neVista"), txt = q("#neTexto"), ley = q("#neLeyenda");
@@ -1966,6 +2020,10 @@ const App = (() => {
           Ventanas.cerrar("nuevo-estado");
           irA("estados");
           toast({ titulo: "Aló!", texto: "Publicaste tu estado en " + redes.map(r => red(r).corto).join(", ") + (h.emoji ? " " + h.emoji : " 📷"), contacto: yo() });
+          /* en WhatsApp de verdad (si está conectado) */
+          if (redes.includes("wa") && Matrix.sesion() && Puentes.deRed("wa") && (Puentes.deRed("wa").cuentas || []).length)
+            Matrix.publicarEstadoWa(h).then(() => toast({ titulo: "Aló! · WhatsApp", red: "wa", texto: "Tu estado ya está en WhatsApp ✓", dura: 3500 }))
+              .catch(err => { anotarError("estado WhatsApp: " + err.message); toast({ titulo: "No se pudo subir a WhatsApp", red: "wa", texto: err.message || "Revisa la conexión." }); });
         });
       }
     });
@@ -2004,6 +2062,63 @@ const App = (() => {
         });
       }
     });
+  }
+
+  /* el número de WhatsApp de un chat de persona (sale del contacto del puente: @whatsapp_56912345678:servidor) */
+  function numeroWa(ch, c) {
+    if (!ch || ch.red !== "wa" || tipoChat(ch) !== "dm") return "";
+    return (/^@whatsapp_(\d{6,15}):/.exec((c && c.usuario) || "") || [])[1] || "";
+  }
+  /* llamar: WhatsApp no deja que un equipo vinculado (como Aló! o WhatsApp Web sin la app) haga llamadas por puente.
+     Aló! muestra la llamada con su diseño y la pasa a WhatsApp (en el celu o en WhatsApp para PC), con un toque. */
+  function llamar(chatId, video) {
+    const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], num = numeroWa(ch, c);
+    if (!num) return;
+    const url = "https://wa.me/" + num;
+    Ventanas.abrir({ id: "llamada:" + chatId, titulo: (video ? "Videollamada" : "Llamada") + " · " + c.nombre, icono: glifo("g-zumbido", ""), ancho: 360, alto: 400, clase: "v-llamada", sinMax: true, redimensionable: false,
+      contenido: cuerpo => {
+        cuerpo.innerHTML = `<div class="llamada"><div class="ll-ondas"><i></i><i></i><i></i></div>${avatarHtml(c, 96, { titulo: false, punto: false })}
+          <div class="ll-nom">${esc(c.nombre)}</div><div class="ll-sub">${icoRed("wa")} ${video ? "Videollamada" : "Llamada"} por WhatsApp</div>
+          <p class="nota">WhatsApp no deja que otros equipos vinculados hagan llamadas, así que la llamada se hace en tu WhatsApp. Toca el botón y se abre el chat: ahí toca ${video ? "🎥" : "📞"}.</p>
+          <div class="ll-botones"><button type="button" class="ll-colgar" data-ll="no" title="Cancelar">${glifo("g-x", "")}</button><button type="button" class="ll-contestar" data-ll="si">${glifo(video ? "g-video" : "g-tel", "")} Abrir en WhatsApp</button></div></div>`;
+        cuerpo.addEventListener("click", e => {
+          const b = e.target.closest("[data-ll]");
+          if (!b) return;
+          if (b.dataset.ll === "si") abrirFuera(url);
+          Ventanas.cerrar("llamada:" + chatId);
+        });
+      } });
+  }
+
+  /* ---------- «Reportar un error»: lo que pasó + lo anotado por Aló!, para que Claude y Gemini lo lean en GitHub ---------- */
+  async function reportarError() {
+    const datos = [];
+    datos.push("Aló! " + VERSION + " · " + (CFG.nativo || "web") + " · " + navigator.userAgent.replace(/^Mozilla\/5.0 /, "").slice(0, 120));
+    if (Matrix.sesion()) {
+      try { const e = await Matrix.alo("GET", "/_alo/estado"); datos.push("Servidor " + e.version + " · app " + e.app + (e.revision && e.revision.resultado ? " · última revisión: " + e.revision.resultado : "")); } catch (er) { datos.push("Servidor: no responde (" + er.message + ")"); }
+      const p = Puentes.datos();
+      if (p && p.puentes) datos.push("Apps: " + p.puentes.map(x => x.id + "=" + x.estado + (x.version ? " v" + x.version : "") + ((x.cuentas || []).length ? " (conectada)" : "") + (x.entrega_fallas ? " ⚠ " + x.entrega_fallas : "")).join(" · "));
+      try { const r = await Matrix.alo("GET", "/_alo/registros"); if (r && r.texto) datos.push("--- registros del servidor y las apps ---\n" + r.texto); } catch (er) { /* solo el dueño */ }
+    }
+    if (typeof window.aloRegistros === "function") { try { const t = await window.aloRegistros(); if (t) datos.push("--- Aló! para Windows ---\n" + t); } catch (er) { /* sin registros */ } }
+    if (errores.length) datos.push("--- errores en la app ---\n" + errores.join("\n"));
+    const anexo = datos.join("\n");
+    Ventanas.abrir({ id: "reporte", titulo: "Reportar un error", icono: glifo("g-info", ""), ancho: 520, alto: 440,
+      contenido: cuerpo => {
+        cuerpo.innerHTML = `<div class="v-scroll reporte"><p class="nota">Cuenta qué pasó (qué tocaste, qué esperabas y qué salió). Se manda con lo que Aló! anotó, para que Claude y Gemini lo lean y lo arreglen. No va tu contraseña ni tus mensajes.</p>
+          <textarea id="rpTexto" rows="5" placeholder="Ej: al tocar Archivados me sale vacío, y en el celu tengo 20 chats archivados"></textarea>
+          <details><summary>Lo que se adjunta (${anexo.split("\n").length} línea${anexo.split("\n").length === 1 ? "" : "s"})</summary><pre class="rp-anexo">${esc(anexo)}</pre></details>
+          <div class="pt-acciones"><button type="button" class="btn" id="rpCopiar">Copiar</button><button type="button" class="btn-aero" id="rpGithub">Mandar a GitHub</button></div>
+          <p class="nota" id="rpRes"></p></div>`;
+        const texto = () => "**Qué pasó:**\n" + ($("#rpTexto", cuerpo).value.trim() || "(sin descripción)") + "\n\n```\n" + anexo.slice(-5500) + "\n```";
+        $("#rpCopiar", cuerpo).onclick = () => { try { navigator.clipboard.writeText(texto()); $("#rpRes", cuerpo).textContent = "Copiado: pégaselo a Claude o a Gemini."; } catch (e) { /* sin portapapeles */ } };
+        $("#rpGithub", cuerpo).onclick = () => {
+          const t = ($("#rpTexto", cuerpo).value.trim().split("\n")[0] || "Error en Aló! " + VERSION).slice(0, 90);
+          if (Matrix.sesion()) Matrix.alo("POST", "/_alo/reporte", { titulo: t, texto: texto() }).catch(() => {});
+          abrirFuera("https://github.com/Nekrooslkkk/alo/issues/new?labels=error&title=" + encodeURIComponent("[" + VERSION + "] " + t) + "&body=" + encodeURIComponent(texto()));
+          $("#rpRes", cuerpo).textContent = "Se abrió GitHub con el reporte listo: toca «Submit new issue». (Si no tienes cuenta en GitHub, usa «Copiar».)";
+        };
+      } });
   }
 
   /* Info del chat o del grupo (chats reales): foto grande, descripción, comunidad, participantes, fotos y videos */
@@ -2451,7 +2566,7 @@ const App = (() => {
     const estados = Object.keys(ESTADOS).map(k => `<button type="button" role="menuitemradio" data-est="${k}" aria-checked="${y.estado === k}"><i class="punto" style="background:${COLOR_ESTADO[k]};color:${COLOR_ESTADO[k]}"></i>${esc(nombreEstado(k))}</button>`).join("");
     const m = nodo(`<div class="inicio" role="menu" aria-label="Menú de Aló!">
       <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}
-        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}</div>
+        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${prog("reporte", "g-info", "Reportar un error", "Lo leen Claude y Gemini para arreglarlo", "#b3261e")}</div>
       <div class="inicio-der"><div class="yo">${avatarHtml(y, 40, { punto: false })}<b>${esc(y.nombre)}</b></div>
         <div class="tit">Mi estado</div>${estados}<hr>
         <button class="apagar" data-m="salir" role="menuitem">${glifo("g-salir", "")} Cerrar sesión</button></div></div>`);
@@ -2464,7 +2579,7 @@ const App = (() => {
       const x = e.target.closest("[data-m]");
       if (!x) return;
       cerrarInicio();
-      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
+      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, reporte: reportarError, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
     });
   }
   function cerrarInicio() { $$(".inicio").forEach(m => m.remove()); const o = $("#orbe"); if (o) o.setAttribute("aria-expanded", "false"); }
@@ -2483,7 +2598,7 @@ const App = (() => {
       if (estaViendo(chatId)) marcarLeido(ch);
       else { ch.noLeidos = (ch.noLeidos || 0) + 1; if (!opc.sinAviso) avisar(ch, msg); }
     }
-    actualizar(chatId);
+    if (!opc.sinPintar) actualizar(chatId);
   }
   function estaViendo(chatId) {
     if (document.visibilityState !== "visible") return false;
@@ -2533,7 +2648,7 @@ const App = (() => {
   function stickerVisto(st) {
     if (!st || !st.mxc || S.stickers.some(x => x.mxc === st.mxc)) return;
     S.stickers.unshift({ mxc: st.mxc, w: st.w || 512, h: st.h || 512, mime: st.mime || "image/webp", tam: st.tam || 0, nombre: st.nombre || "Sticker" });
-    if (S.stickers.length > 60) S.stickers.length = 60;
+    if (S.stickers.length > 240) S.stickers.length = 240;
     clearTimeout(stickerVisto.t);
     stickerVisto.t = setTimeout(() => Almacen.escribir("stickers", S.stickers), 1500);
   }
@@ -2626,8 +2741,21 @@ const App = (() => {
     if (Date.now() - (recargarSiConviene.oculta || 0) > 30 * 60000) location.reload();
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") recargarSiConviene.oculta = Date.now(); });
+  /* la APK misma (lo nativo): la app de adentro se actualiza sola, pero la APK hay que instalarla.
+     Aló! la baja y abre el «Instalar» de Android (un toque tuyo: Android no deja instalar sin eso). Una vez al día. */
+  async function revisarApk() {
+    if (CFG.nativo !== "android" || !window.AloAndroid || !window.AloAndroid.version) return;
+    try {
+      const f = await fetch(DESCARGAS + "version.json?t=" + Date.now(), { cache: "no-store" }).then(x => x.json());
+      const v = f.android && (f.android.version || f.version), mia = window.AloAndroid.version();
+      if (!v || !esMasNueva(v, mia) || Almacen.leer("apkOfrecida", "") === v + "|" + new Date().toDateString()) return;
+      Almacen.escribir("apkOfrecida", v + "|" + new Date().toDateString());
+      window.AloHayInstalador(f.android.url || DESCARGAS + f.android.archivo, v);
+    } catch (e) { /* sin conexión: se revisa después */ }
+  }
   async function revisarVersion() {
     try {
+      if (CFG.nativo === "android") revisarApk();
       if (CFG.nativo) return; // el .exe y la APK revisan solos y avisan con AloActualizada
       if (CFG.servidorFijo) {
         const r = await fetch("/_alo/estado", { cache: "no-store" }).then(x => x.json());
@@ -2720,7 +2848,12 @@ const App = (() => {
     /* Aló!.exe nuevo ya bajado: se estrena al reabrir (o al tiro con el aviso) */
     window.AloExeNuevo = v => toast({ titulo: "Aló! " + v + " para Windows listo", texto: "Se bajó solo. Toca para reabrir Aló! con la versión nueva (o se estrena la próxima vez que lo abras).", dura: 30000,
       alClick: () => { if (typeof window.aloReiniciar === "function") window.aloReiniciar(); } });
-    window.AloHayInstalador = (url, v) => toast({ titulo: "Aló! " + v + " para tu equipo", texto: "Hay un instalador nuevo de Aló!. Toca para bajarlo e instalarlo encima: no se pierde nada.", dura: 30000, alClick: () => abrirFuera(url) });
+    window.AloHayInstalador = (url, v) => {
+      const apk = CFG.nativo === "android", sola = apk && window.AloAndroid && typeof window.AloAndroid.instalarApk === "function";
+      toast({ titulo: "Aló! " + v + (apk ? " para Android" : " para tu equipo"), dura: 30000,
+        texto: sola ? "Hay una APK nueva. Toca: se baja sola y Android te pregunta «¿Instalar?». No se pierde nada." : "Hay un instalador nuevo de Aló!. Toca para bajarlo e instalarlo encima: no se pierde nada.",
+        alClick: () => { if (sola) window.AloAndroid.instalarApk(url, v); else abrirFuera(url); } });
+    };
     setInterval(revisarVersion, 15 * 60000);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { revisarVersion(); recargarSiConviene(); } });
     setTimeout(revisarVersion, 20000);
@@ -2737,5 +2870,5 @@ const App = (() => {
   document.addEventListener("DOMContentLoaded", iniciar);
 
   return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, toast, sesionExpirada,
-    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, historiaRecibida, quitarHistoria, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
+    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, historiaRecibida, quitarHistoria, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

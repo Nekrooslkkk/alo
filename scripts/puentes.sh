@@ -6,26 +6,37 @@
 # Si la versión ya está armada, no se vuelve a armar (PUENTES_FORZAR=1 lo fuerza).
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
-MAUTRIX="${MAUTRIX:-v0.2611.0}"                       # la versión de los puentes (mautrix publica una al mes)
-VERSION_PUENTES="$(echo "$MAUTRIX" | sed -E 's/^v0\.([0-9]{2})([0-9]{2}).*/\1.\2/')"   # v0.2611.0 → 26.11
-export GOTOOLCHAIN="${GOTOOLCHAIN_PUENTES:-go1.26.12}" GOFLAGS=-mod=mod CGO_ENABLED=1 GOOS=windows GOARCH=amd64
+# 0.7.3: las versiones de cada puente (WhatsApp e Instagram/Messenger, las de desarrollo del 11 dic 2026: Instagram ya
+# muestra el número que hay que tocar en el celu) + los parches de Aló! (scripts/parchar_puentes.py).
+# VERSION_PUENTES es la que ve el servidor para saber si hay que actualizar (súbela cuando cambie algo de aquí).
+VERSION_PUENTES="${VERSION_PUENTES:-26.11.2}"
+V_WHATSAPP="v0.2611.1-0.20261211115026-48fd7c58901d"
+V_META="v0.2611.1-0.20261211142633-da2e1c8ec0a3"
+V_TELEGRAM="v0.2611.0"
+export GOTOOLCHAIN="${GOTOOLCHAIN_PUENTES:-go1.26.12}" GOFLAGS=-mod=mod CGO_ENABLED=1 GOOS=windows GOARCH=amd64 GOEXPERIMENT=jsonv2
 export CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++
 SAL="$RAIZ/descargas/puentes"; TMP="$RAIZ/dist/puentes"
-mkdir -p "$SAL" "$TMP"
+mkdir -p "$SAL" "$TMP/src"
 command -v "$CC" >/dev/null || { echo "Falta MinGW: apt-get install -y gcc-mingw-w64-x86-64"; exit 1; }
-armar() { # módulo paquete programa
-  local zip="$SAL/$3-windows-amd64.zip"
-  if [ -z "${PUENTES_FORZAR:-}" ] && [ -f "$zip" ] && [ "$(cat "$SAL/$3.version" 2>/dev/null)" = "$VERSION_PUENTES" ]; then
-    echo "$3 $VERSION_PUENTES ya está armado"; return
+dir_de() { GOOS= GOARCH= go mod download -json "$1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Dir"])'; }
+armar() { # módulo versión paquete programa
+  local zip="$SAL/$4-windows-amd64.zip"
+  if [ -z "${PUENTES_FORZAR:-}" ] && [ -f "$zip" ] && [ "$(cat "$SAL/$4.version" 2>/dev/null)" = "$VERSION_PUENTES" ]; then
+    echo "$4 $VERSION_PUENTES ya está armado"; return
   fi
-  local dir; dir="$(GOOS= GOARCH= go mod download -json "go.mau.fi/$1@$MAUTRIX" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Dir"])')"
-  echo "armando $3 $VERSION_PUENTES para Windows…"
-  (cd "$dir" && go build -trimpath -tags goolm -ldflags "-s -w -X main.Tag=$MAUTRIX" -o "$TMP/$3.exe" "$2")
-  rm -f "$zip"; (cd "$TMP" && zip -q -9 "$zip" "$3.exe")
-  echo "$VERSION_PUENTES" > "$SAL/$3.version"
+  echo "armando $4 $VERSION_PUENTES para Windows ($1@$2 + parches de Aló!)…"
+  local w="$TMP/src/$4" m="$TMP/src/mautrix-go-$4"
+  rm -rf "$w" "$m"; cp -r "$(dir_de "go.mau.fi/$1@$2")" "$w"; chmod -R u+w "$w"
+  local vm; vm="$(cd "$w" && GOOS= GOARCH= go list -m -f '{{.Version}}' maunium.net/go/mautrix)"
+  cp -r "$(dir_de "maunium.net/go/mautrix@$vm")" "$m"; chmod -R u+w "$m"
+  python3 "$RAIZ/scripts/parchar_puentes.py" mautrix-go "$m"
+  if [ "$1" = mautrix-whatsapp ]; then python3 "$RAIZ/scripts/parchar_puentes.py" whatsapp "$w"; fi
+  (cd "$w" && go mod edit -replace "maunium.net/go/mautrix=$m" && go build -trimpath -tags goolm -ldflags "-s -w -X main.Tag=$2" -o "$TMP/$4.exe" "$3")
+  rm -f "$zip"; (cd "$TMP" && zip -q -9 "$zip" "$4.exe")
+  echo "$VERSION_PUENTES" > "$SAL/$4.version"
   ls -la "$zip"
 }
-armar mautrix-whatsapp ./cmd/mautrix-whatsapp mautrix-whatsapp
-armar mautrix-meta ./cmd/mautrix-instagram mautrix-instagram
-armar mautrix-meta ./cmd/mautrix-meta mautrix-meta
-armar mautrix-telegram ./cmd/mautrix-telegram mautrix-telegram
+armar mautrix-whatsapp "$V_WHATSAPP" ./cmd/mautrix-whatsapp mautrix-whatsapp
+armar mautrix-meta "$V_META" ./cmd/mautrix-instagram mautrix-instagram
+armar mautrix-meta "$V_META" ./cmd/mautrix-meta mautrix-meta
+armar mautrix-telegram "$V_TELEGRAM" ./cmd/mautrix-telegram mautrix-telegram

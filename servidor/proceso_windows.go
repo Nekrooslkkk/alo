@@ -49,3 +49,44 @@ func detenerHijo(cmd *exec.Cmd) {
 		_ = cmd.Process.Kill()
 	}
 }
+
+var (
+	kernel32          = windows.NewLazySystemDLL("kernel32.dll")
+	pGetConsoleWindow = kernel32.NewProc("GetConsoleWindow")
+	pGetConsoleProcs  = kernel32.NewProc("GetConsoleProcessList")
+	pShowWindow       = windows.NewLazySystemDLL("user32.dll").NewProc("ShowWindow")
+)
+
+func ventanaConsola() uintptr {
+	h, _, _ := pGetConsoleWindow.Call()
+	return h
+}
+
+/*
+esconderConsola: si la ventana negra es solo del servidor (lo abrió un acceso directo, el inicio de Windows o un
+doble clic), se esconde: todo queda en servidor.log y se maneja desde Aló!. Si lo corriste desde una consola
+tuya (cmd, los .cmd del menú Inicio), se queda visible. Devuelve true si la escondió.
+*/
+func esconderConsola() bool {
+	h := ventanaConsola()
+	if h == 0 {
+		return false
+	}
+	var ids [4]uint32
+	n, _, _ := pGetConsoleProcs.Call(uintptr(unsafe.Pointer(&ids[0])), uintptr(len(ids)))
+	if n != 1 {
+		return false
+	}
+	pShowWindow.Call(h, 0) // SW_HIDE
+	return true
+}
+
+/*
+el servidor nuevo (cuando se actualiza solo) no puede abrir una ventana negra: si este no tiene consola (lo
+encendió Aló! escondido), el hijo tampoco; si tiene una (visible o escondida), la comparten.
+*/
+func sinVentanaNueva(cmd *exec.Cmd) {
+	if ventanaConsola() == 0 {
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	}
+}

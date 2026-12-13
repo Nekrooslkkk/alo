@@ -40,7 +40,7 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.7.2"
+var VERSION = "0.7.3"
 
 const puertoFijo = "47120"
 
@@ -200,6 +200,26 @@ func vigilarServidor() {
 		}
 		time.Sleep(20 * time.Second)
 	}
+}
+
+/* para «Reportar un error»: lo último de ventana.log y servidor.log (así nadie tiene que ir a buscarlos a LOCALAPPDATA) */
+func registrosDeWindows() string {
+	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo")
+	out := []string{"Aló! para Windows " + VERSION}
+	for _, n := range []string{"ventana.log", "servidor.log"} {
+		b, err := os.ReadFile(filepath.Join(dir, n))
+		if err != nil || len(b) == 0 {
+			continue
+		}
+		if len(b) > 2500 {
+			b = b[len(b)-2500:]
+			if i := strings.IndexByte(string(b), '\n'); i >= 0 {
+				b = b[i+1:]
+			}
+		}
+		out = append(out, "["+n+"]\n"+strings.TrimSpace(string(b)))
+	}
+	return strings.Join(out, "\n\n")
 }
 
 /* un registro chico de lo que hace la ventana (%LOCALAPPDATA%\Alo\ventana.log), para saber qué pasó si algo falla */
@@ -406,6 +426,8 @@ func main() {
 		return
 	}
 	leerConfigVentana()
+	/* el servidor parte primero (escondido), así la app no abre con «sin conexión» */
+	go vigilarServidor()
 	for _, a := range os.Args[1:] {
 		if a == "--bandeja" {
 			arrancarOcu = true // se abrió con Windows: parte en la bandeja, sin ventana
@@ -496,6 +518,7 @@ func main() {
 	_ = w.Bind("aloAbrirFuera", func(url string) { abrirFuera(url) })
 	_ = w.Bind("aloParpadear", func() { parpadear() })
 	_ = w.Bind("aloEncenderServidor", func() bool { return encenderServidor() })
+	_ = w.Bind("aloRegistros", func() string { return registrosDeWindows() })
 	_ = w.Bind("aloVentana", func(a string) string { return accionVentana(a) })
 	_ = w.Bind("aloTemblar", func() { temblarVentana() })
 	_ = w.Bind("aloAviso", func(datos string) { mostrarAviso(datos) })
@@ -516,7 +539,7 @@ func main() {
 		crearAviso(datos, base)
 	}
 	go actualizarSolo()
-	go vigilarServidor()
+	migrarInicioServidor()
 	w.Run()
 }
 

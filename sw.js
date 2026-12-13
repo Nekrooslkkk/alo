@@ -1,9 +1,9 @@
 /* ALÓ! · sw.js — guarda la app para que abra sin internet (se degrada, no se rompe). */
 "use strict";
-const CACHE = "alo-0.7.2";
-const ARCHIVOS = ["./", "index.html", "alo-config.js?v=0.7.2", "css/alo.css?v=0.7.2", "img/logo.svg", "img/logo-chico.svg", "img/alo-letras.svg", "manifest.webmanifest",
-  "js/util.js?v=0.7.2", "js/qr.js?v=0.7.2", "js/emoji.js?v=0.7.2", "js/fondo-hilo.js?v=0.7.2", "js/fondo.js?v=0.7.2", "js/ventanas.js?v=0.7.2", "js/redes.js?v=0.7.2",
-  "js/demo.js?v=0.7.2", "js/matrix.js?v=0.7.2", "js/puentes.js?v=0.7.2", "js/musica.js?v=0.7.2", "js/reproductor.js?v=0.7.2", "js/medios.js?v=0.7.2", "js/visor.js?v=0.7.2", "js/app.js?v=0.7.2",
+const CACHE = "alo-0.7.3";
+const ARCHIVOS = ["./", "index.html", "alo-config.js?v=0.7.3", "css/alo.css?v=0.7.3", "img/logo.svg", "img/logo-chico.svg", "img/alo-letras.svg", "manifest.webmanifest",
+  "js/util.js?v=0.7.3", "js/qr.js?v=0.7.3", "js/emoji.js?v=0.7.3", "js/fondo-hilo.js?v=0.7.3", "js/fondo.js?v=0.7.3", "js/ventanas.js?v=0.7.3", "js/redes.js?v=0.7.3",
+  "js/demo.js?v=0.7.3", "js/matrix.js?v=0.7.3", "js/puentes.js?v=0.7.3", "js/musica.js?v=0.7.3", "js/reproductor.js?v=0.7.3", "js/medios.js?v=0.7.3", "js/visor.js?v=0.7.3", "js/app.js?v=0.7.3",
   "fonts/alo-sans.woff2", "fonts/alo-sans-bold.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

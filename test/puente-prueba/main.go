@@ -269,6 +269,21 @@ func ondaWav(seg float64) []byte {
 	return b.Bytes()
 }
 
+/* 0.7.3: archivar, fijar y silenciar en Aló! le llegan a la red (con el parche de Aló! a mautrix-go): Ana avisa */
+func (c *Cliente) HandleRoomTag(ctx context.Context, msg *bridgev2.MatrixRoomTag) error {
+	_, arch := msg.Content.Tags[event.RoomTagLowPriority]
+	_, fij := msg.Content.Tags[event.RoomTagFavourite]
+	sala := string(msg.Portal.ID)
+	go c.mensaje(sala, "ana", fmt.Sprintf("tag%d", time.Now().UnixNano()), fmt.Sprintf("la red vio: archivado=%v fijado=%v", arch, fij), time.Now())
+	return nil
+}
+
+func (c *Cliente) HandleMute(ctx context.Context, msg *bridgev2.MatrixMute) error {
+	sala := string(msg.Portal.ID)
+	go c.mensaje(sala, "ana", fmt.Sprintf("mute%d", time.Now().UnixNano()), fmt.Sprintf("la red vio: silenciado=%v", msg.Content.GetMutedUntilTime().After(time.Now())), time.Now())
+	return nil
+}
+
 /* aceptar una solicitud: la red avisa que ya no es solicitud */
 func (c *Cliente) HandleMatrixAcceptMessageRequest(ctx context.Context, msg *bridgev2.MatrixAcceptMessageRequest) error {
 	no := false

@@ -1,81 +1,82 @@
 {
-  "version": "0.7.2",
+  "version": "0.7.3",
   "fecha": "2026-12-13",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 8873107,
-    "sha256": "7d50085dc343a5ed70cd76bdc72529f6508b51ed922c4e7cbfe618b45842a8f7"
+    "bytes": 8895991,
+    "sha256": "0d5636dd2cffa4241089a5252c4c994e587e4724283d4171231b90710a0e0235"
   },
   "android": {
+    "version": "0.7.3",
     "archivo": "Alo.apk",
-    "bytes": 745192,
-    "sha256": "336424c54aadceded844fa2cdf01f33a1db85f4bd1dd10f0d26c88acec0f2853"
+    "bytes": 757480,
+    "sha256": "c52fd3ba781fe8eb40e18d1f99a68e7311c70c920936a87615c67e491693898a"
   },
   "app": {
-    "version": "0.7.2",
+    "version": "0.7.3",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 583102,
-    "sha256": "65556d2411db2de59dfaf97dae4dad4f00c60a3626b0215b02ae556ac2ea35f2"
+    "bytes": 590232,
+    "sha256": "9fc9e03253e9789b81bd3ef95a44feea2da99baf64df95371da3b5bbf87b4c05"
   },
   "servidor": {
-    "version": "0.7.2",
+    "version": "0.7.3",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 9072640,
-        "sha256": "659dc53e65bd9af18adadab613d4db2d22c29020e7d5d261b9c68e306d8fdd85"
+        "bytes": 9135616,
+        "sha256": "a924f464206878c4589b0b68823e5dc59237257a3d50862d458939fc5fe13a74"
       }
     }
   },
   "escritorio": {
-    "version": "0.7.2",
+    "version": "0.7.3",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 8636416,
-        "sha256": "5cea2a7447d4e2f74d827dd99fb8e79053b60cf9f8bd3a431e4ba22515662a7c"
+        "bytes": 8666624,
+        "sha256": "ebd55baa047c8a2d91a4c698ca91695408b444c4b0a703a2e22084504445069b"
       }
     }
   },
   "puentes": {
     "mautrix-whatsapp": {
-      "version": "26.11",
+      "version": "26.11.2",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-whatsapp-windows-amd64.zip",
-          "bytes": 11849691,
-          "sha256": "f2fc3a75c9c9880799db2a146d7d8d289a2d6bd83f5a4655eb39f677addf8f89"
+          "bytes": 12149030,
+          "sha256": "982df07b3845889574329d2d67eed1585d18b55e3235b647eed10bda3e401fc4"
         }
       }
     },
     "mautrix-instagram": {
-      "version": "26.11",
+      "version": "26.11.2",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-instagram-windows-amd64.zip",
-          "bytes": 13294025,
-          "sha256": "cbc7037ded8f0325af489af0e50c095587755da50072707a0f237a48a8497f19"
+          "bytes": 14435365,
+          "sha256": "02b828063273da39fc33085fae5859cbf919cac2f23c597e7b730b27cf303ac1"
         }
       }
     },
     "mautrix-meta": {
-      "version": "26.11",
+      "version": "26.11.2",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-meta-windows-amd64.zip",
-          "bytes": 14621608,
-          "sha256": "7e8969151c351c4e51e7a1df6c5670982af05cb5d86793d82a75a4287ab839ab"
+          "bytes": 15148432,
+          "sha256": "891da500260595764d752fa8e0f7250b3b4f38cc810f58ae7bf3f79e00c80018"
         }
       }
     },
     "mautrix-telegram": {
-      "version": "26.11",
+      "version": "26.11.2",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-telegram-windows-amd64.zip",
-          "bytes": 17893129,
-          "sha256": "74417d37ef891a2548114e922a9f4d408104153fd61f9c89e2eef0f97475c28c"
+          "bytes": 18106340,
+          "sha256": "82636e4ca9ae0ab6af209a408025e172c2e26560ddffe8d91cebe8acdc1621ae"
         }
       }
     }

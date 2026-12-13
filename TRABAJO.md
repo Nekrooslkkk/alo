@@ -22,10 +22,45 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
 6. **Ayuda = un «Paseo por Aló!»** como el Paseo por Windows XP: tutorial animado con voz (pedido del autor, 13 dic).
 7. **Logo y letras «como las marcas antiguas»:** más detalle y personalidad (el autor siente que el de la 0.7 se parece
    mucho al anterior). Próxima pasada de diseño, junto con más animación Dark Aero y mensajes más lindos.
-8. **Archivar/fijar/silenciar desde Aló! hacia el celu:** parchar el puente al armarlo (el appservice no recibe esos datos).
-9. **APK:** que avise y baje la APK nueva cuando cambie lo nativo (hoy solo se actualiza sola la app de adentro).
+8. **Llamadas de verdad dentro de Aló!** (WebRTC entre cuentas de Aló!, con el formato «épico» de llamada que ya tiene
+   la ventana de 0.7.3). Las de WhatsApp no se pueden por el puente: WhatsApp no deja llamar desde equipos vinculados
+   que no sean su app; hoy Aló! las pasa a WhatsApp con un toque.
+9. **Mapa con las micros de Santiago** (Vicente tiene un proyecto de recorridos que se puede reusar): una pestaña
+   «Mapa» que use esos datos (sin internet también). Standby hasta que Vicente pase el proyecto.
+10. **«Aló! edición sistema operativo»** (visión a largo plazo de Vicente): el escritorio de Aló! como shell completo.
+11. **Revisión de seguridad** (pedido explícito para una pasada aparte): llave de firma privada de la APK, ficha firmada,
+    límites del servidor, qué ve el dueño. Hoy lo usa solo Vicente.
+12. **Windows Vista/7:** el diseño es Vista/7, pero WebView2 y Go ≥ 1.21 piden Windows 10 o más nuevo. Para correr en
+    Vista/7 haría falta otra cáscara (por ejemplo, la app web en un navegador viejo compatible + el servidor armado con
+    Go 1.20). Medir primero si vale la pena.
+13. **Para el Opus en Antigravity (dónde puede ser creativo):** el Paseo por Aló! (ítem 6), el logo «marca antigua»
+    (ítem 7), los sonidos y la ventana de llamada, los globitos de aviso de afuera (`aviso.html`), y la vista de
+    Comunidades (hoy es una lista: podría ser como la de WhatsApp, con la foto grande y los avisos de la comunidad).
+    Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 13 dic 2026 · Claude · v0.7.3: que todo funcione de verdad
+Lo que Vicente pidió después de probar la 0.7.2 (detalle de cada error con su causa en `ERRORES.md`):
+- **Archivar, fijar, silenciar y marcar como no leído desde Aló! llegan a la red** (WhatsApp: al celu). El servidor
+  reenvía esos datos a los puentes; mautrix-go y mautrix-whatsapp se arman parchados (`scripts/parchar_puentes.py`,
+  versiones de desarrollo con el flujo nuevo de Instagram «toca el número»; necesitan `GOEXPERIMENT=jsonv2`). Prueba:
+  el puente de prueba contesta «la red vio: archivado=…» (`test/prueba_puentes.js`).
+- **Botón «Reportar un error»** (orbe): junta versión, estado de cada app, errores anotados por la app y los registros
+  del servidor y de los puentes (sin tokens); lo manda como issue a GitHub o lo copia. `ERRORES.md` es el registro.
+- **Barra «Trayendo tus chats»** calmada (sin el brillo suelto, no vuelve después de cargar, sin lag).
+- **Servidor siempre encendido y sin ventanas negras:** parte antes que la ventana; esconde su consola; al
+  actualizarse no abre otra; el inicio con Windows abre Aló! en la bandeja.
+- **Comunidades** con sus grupos aunque estén archivados. **Ver mensajes anteriores** trae la historia del servidor.
+- **Estados:** el tuyo se sube también a WhatsApp (config `disable_status_broadcast_send: false`). Los de tus
+  contactos ya llegaban por la sala de estados (probado con el puente de prueba; con WhatsApp real falta confirmar).
+- **Stickers:** el servidor junta los de todos tus chats (hasta 240) para el panel.
+- **Llamar / videollamada** en chats de WhatsApp: ventana de llamada con ondas que pasa la llamada a WhatsApp.
+- **Instagram:** el código ya no se autocompleta con el anterior; si repites uno que falló, avisa. Más textos traducidos.
+- **Engranaje del mensaje:** la línea del mensaje se ilumina y el engranaje queda en su línea.
+- **APK:** se ofrece sola cuando hay una nueva; la baja y abre el «Instalar» de Android.
+- Media animación (la otra mitad es de Gemini): brillo que cruza la barra de arriba, botones Aero con reflejo.
+- Pruebas: `prueba_ui`, `prueba_servidor`, `prueba_musica`, `prueba_puentes` (con los chequeos nuevos), `prueba_actualizar`,
+  Go (`servidor`, `comun`) y Wine (`escritorio`).
 ### 13 dic 2026 · Claude · v0.7.2: lo que Vicente probó con su WhatsApp de verdad
 - **Archivados que no se separaban:** «!wa sync appstate» solo pone al día la memoria del puente (whatsmeow no avisa
   nada en una sincronización completa); lo que les pone la etiqueta a los chats que ya existen es «!wa sync groups».

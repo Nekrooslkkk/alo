@@ -5,5 +5,13 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$RAIZ/test/puente-prueba"
 export GOTOOLCHAIN="${GOTOOLCHAIN_PUENTES:-go1.26.12}" GOFLAGS=-mod=mod CGO_ENABLED=1
-go build -trimpath -tags goolm -ldflags "-s -w" -o bin/puente-prueba .
+# la misma base parchada que los puentes de verdad (scripts/parchar_puentes.py): así se prueba lo de Aló!
+M="$RAIZ/dist/puentes/src/mautrix-go-prueba"; mkdir -p "$(dirname "$M")"; rm -rf "$M"
+VM="$(go list -m -f '{{.Version}}' maunium.net/go/mautrix)"
+cp -r "$(go mod download -json "maunium.net/go/mautrix@$VM" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Dir"])')" "$M"; chmod -R u+w "$M"
+python3 "$RAIZ/scripts/parchar_puentes.py" mautrix-go "$M"
+cp go.mod go.mod.orig; cp go.sum go.sum.orig
+go mod edit -replace "maunium.net/go/mautrix=$M"
+go build -trimpath -tags goolm -ldflags "-s -w" -o bin/puente-prueba . || { mv go.mod.orig go.mod; mv go.sum.orig go.sum; exit 1; }
+mv go.mod.orig go.mod; mv go.sum.orig go.sum
 echo "listo: test/puente-prueba/bin/puente-prueba"

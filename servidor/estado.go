@@ -67,8 +67,10 @@ type Recibo struct {
 }
 
 type Dato struct {
-	C   json.RawMessage
-	Pos int64
+	C      json.RawMessage
+	Pos    int64
+	Prev   json.RawMessage // lo que había antes (los puentes ven qué cambió)
+	Puente string          // si lo puso un puente (eso no se le devuelve al puente)
 }
 
 type Presencia struct {
@@ -97,6 +99,7 @@ type Registro struct {
 	Dato  json.RawMessage `json:"dato,omitempty"`
 	Pres  *Presencia      `json:"pres,omitempty"`
 	Clave string          `json:"clave,omitempty"`
+	Desde string          `json:"desde,omitempty"` // dato_sala: el puente que lo puso ("" = la persona)
 }
 
 type Servidor struct {
@@ -217,7 +220,7 @@ func (s *Servidor) aplicar(r *Registro) {
 		}
 		s.datos[r.Usr][r.Tipo] = &Dato{C: r.Dato, Pos: r.Pos}
 	case "dato_sala":
-		s.ponerDatoSala(r.Usr, r.Sala, r.Tipo, r.Dato, r.Pos)
+		s.ponerDatoSala(r.Usr, r.Sala, r.Tipo, r.Dato, r.Pos, r.Desde)
 	case "presencia":
 		p := r.Pres
 		p.Pos, p.Ahora = r.Pos, p.Elegida
@@ -233,14 +236,18 @@ func (s *Servidor) aplicar(r *Registro) {
 	}
 }
 
-func (s *Servidor) ponerDatoSala(u, sala, tipo string, c json.RawMessage, pos int64) {
+func (s *Servidor) ponerDatoSala(u, sala, tipo string, c json.RawMessage, pos int64, desde string) {
 	if s.datosSala[u] == nil {
 		s.datosSala[u] = map[string]map[string]*Dato{}
 	}
 	if s.datosSala[u][sala] == nil {
 		s.datosSala[u][sala] = map[string]*Dato{}
 	}
-	s.datosSala[u][sala][tipo] = &Dato{C: c, Pos: pos}
+	var prev json.RawMessage
+	if d := s.datosSala[u][sala][tipo]; d != nil {
+		prev = d.C
+	}
+	s.datosSala[u][sala][tipo] = &Dato{C: c, Pos: pos, Prev: prev, Puente: desde}
 }
 
 /* el contenido de un dato de sala (nil si no hay) */

@@ -190,6 +190,9 @@ func (s *Servidor) leInteresa(a *Appservice, sala *Sala) bool {
 }
 
 /* lo que le falta recibir al puente (máximo n eventos); con s.mu tomado */
+/* lo que la persona cambió en un chat y la app de verdad tiene que saber: archivar/fijar (m.tag), silenciar y «no leído» */
+var datosParaPuentes = map[string]bool{"m.tag": true, "com.beeper.mute": true, "m.marked_unread": true}
+
 func (s *Servidor) pendientes(a *Appservice, n int) (eventos []*Evento, efimeros []any, hasta int64) {
 	hasta = s.pos
 	salas := []*Sala{}
@@ -245,6 +248,25 @@ func (s *Servidor) pendientes(a *Appservice, n int) (eventos []*Evento, efimeros
 			efimeros = append(efimeros, map[string]any{"type": "m.receipt", "room_id": sala.ID, "content": rec})
 		}
 	}
+	/* los cambios de la persona en los chats de este puente (archivar, fijar, silenciar): van como eventos */
+	for _, sala := range salas {
+		for u, porSala := range s.datosSala {
+			if s.esFantasma(u) {
+				continue
+			}
+			for tipo, d := range porSala[sala.ID] {
+				if !datosParaPuentes[tipo] || d.Puente != "" || d.Pos <= a.hecho || d.Pos > hasta {
+					continue
+				}
+				ev := map[string]any{"type": tipo, "room_id": sala.ID, "sender": u, "content": d.C,
+					"origin_server_ts": ahoraMs(), "event_id": fmt.Sprintf("$alo_dato_%d", d.Pos)}
+				if len(d.Prev) > 0 {
+					ev["unsigned"] = map[string]any{"prev_content": d.Prev}
+				}
+				efimeros = append(efimeros, map[string]any{"cl.alo.dato": ev})
+			}
+		}
+	}
 	return
 }
 
@@ -260,6 +282,15 @@ func (s *Servidor) repartir(a *Appservice) {
 		for _, e := range eventos {
 			listos = append(listos, s.paraCliente(e, nil))
 		}
+		efi := efimeros[:0:0]
+		for _, x := range efimeros {
+			if m, ok := x.(map[string]any); ok && m["cl.alo.dato"] != nil {
+				listos = append(listos, m["cl.alo.dato"])
+				continue
+			}
+			efi = append(efi, x)
+		}
+		efimeros = efi
 		s.mu.Unlock()
 		if len(listos) == 0 && len(efimeros) == 0 {
 			s.mu.Lock()
@@ -516,7 +547,7 @@ func (s *Servidor) datoDeSala(w http.ResponseWriter, r *http.Request, ses *Sesio
 		fallo(w, 404, "M_NOT_FOUND", "No existe esa sala")
 		return
 	}
-	s.guardar(&Registro{K: "dato_sala", Usr: ses.Usuario, Sala: sala, Tipo: tipo, Dato: c})
+	s.guardar(&Registro{K: "dato_sala", Usr: ses.Usuario, Sala: sala, Tipo: tipo, Dato: c, Desde: ses.Puente})
 	responder(w, 200, map[string]any{})
 }
 
@@ -566,7 +597,7 @@ func (s *Servidor) etiquetas(w http.ResponseWriter, r *http.Request, ses *Sesion
 		return
 	}
 	b, _ := json.Marshal(map[string]any{"tags": tags})
-	s.guardar(&Registro{K: "dato_sala", Usr: ses.Usuario, Sala: sala, Tipo: "m.tag", Dato: b})
+	s.guardar(&Registro{K: "dato_sala", Usr: ses.Usuario, Sala: sala, Tipo: "m.tag", Dato: b, Desde: ses.Puente})
 	responder(w, 200, map[string]any{})
 }
 

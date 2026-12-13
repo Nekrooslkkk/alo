@@ -57,7 +57,7 @@ v, minimo = sys.argv[1], sys.argv[2]
 def f(n):
     p = os.path.join("descargas", n)
     return {"archivo": n, "bytes": os.path.getsize(p), "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()}
-ficha = {"version": v, "fecha": datetime.date.today().isoformat(), "windows": f("Alo-Instalador.exe"), "android": f("Alo.apk"),
+ficha = {"version": v, "fecha": datetime.date.today().isoformat(), "windows": f("Alo-Instalador.exe"), "android": dict(version=v, **f("Alo.apk")),
          "app": dict(version=v, nativo_minimo=minimo, **f("app.zip"))}
 if os.path.exists("descargas/servidor/AloServidor-windows-amd64.exe"):
     ficha["servidor"] = {"version": v, "archivos": {"windows-amd64": f("servidor/AloServidor-windows-amd64.exe")}}

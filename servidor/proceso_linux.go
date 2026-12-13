@@ -25,3 +25,7 @@ func detenerHijo(cmd *exec.Cmd) {
 		_ = p.Process.Kill()
 	}(cmd)
 }
+
+func esconderConsola() bool { return false }
+
+func sinVentanaNueva(cmd *exec.Cmd) {}

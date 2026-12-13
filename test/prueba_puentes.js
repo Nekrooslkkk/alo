@@ -69,6 +69,14 @@ async function pruebas07(a, chatAna) {
   await a.click('#tipos [data-tipo="comunidades"]');
   revisar(await hasta(a, () => /Comunidad del Barrio/.test((document.querySelector('#items .g-comunidad') || {}).textContent || '') && /Vecinos/.test(document.querySelector('#items').textContent)), 'Comunidades: «Comunidad del Barrio» con su grupo «Vecinos» adentro');
   await a.screenshot({ path: OUT + 'p11-comunidades.png' });
+  /* 0.7.3: las comunidades se ven aunque sus grupos estén archivados (en el celu casi siempre lo están) */
+  const vecinos = await chatDe(a, 'Vecinos');
+  await a.evaluate(id => Matrix.archivar(App._S.chats[id], true), vecinos);
+  await hasta(a, id => App._S.chats[id].archivado, vecinos, 8000);
+  await a.click('#tipos [data-tipo="contactos"]'); await a.click('#tipos [data-tipo="comunidades"]');
+  revisar(await hasta(a, id => !!document.querySelector(`#items .fila[data-chat="${id}"]`) && /archivado/.test((document.querySelector('#items .g-comunidad') || {}).textContent || '') && !document.querySelector('[data-carpeta-chats="archivados"]'), vecinos, 8000), '0.7.3: Comunidades muestra «Vecinos» aunque esté archivado (y sin la fila Archivados)');
+  await a.evaluate(id => Matrix.archivar(App._S.chats[id], false), vecinos);
+  await hasta(a, id => !App._S.chats[id].archivado, vecinos, 8000);
   await a.click('#tipos [data-tipo="todos"]');
   /* menú del chat (clic derecho): fijar, silenciar, archivar */
   await a.click(`#items .fila[data-chat="${chatAna}"]`, { button: 'right' });
@@ -79,6 +87,7 @@ async function pruebas07(a, chatAna) {
   await a.click(`#items .fila[data-chat="${chatAna}"]`, { button: 'right' });
   await a.click('.menu-chat [data-accion="archivar"]');
   revisar(await hasta(a, id => App._S.chats[id].archivado && !App._S.chats[id].fijado, chatAna, 8000), 'archivar Ana: queda archivada (y se desfija, como en WhatsApp)');
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'la red vio: archivado=true fijado=false'), chatAna, 15000), '0.7.3: archivar en Aló! LLEGA A LA RED (el puente lo recibe: en WhatsApp se archiva en el celu)');
   await a.click('[data-carpeta-chats="archivados"]');
   await a.click(`#items .fila[data-chat="${chatAna}"]`, { button: 'right' });
   await a.click('.menu-chat [data-accion="archivar"]');
@@ -87,6 +96,11 @@ async function pruebas07(a, chatAna) {
   await a.click(`#items .fila[data-chat="${chatAna}"]`, { button: 'right' });
   await a.click('.menu-chat [data-accion="fijar"]');
   revisar(await hasta(a, id => App._S.chats[id].fijado, chatAna, 8000), 'fijar otra vez (para ver que sobrevive a recargar)');
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'la red vio: archivado=false fijado=true'), chatAna, 15000), '0.7.3: sacar del archivo y fijar también llegan a la red');
+  await a.evaluate(id => Matrix.silenciar(App._S.chats[id], -1), chatAna);
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'la red vio: silenciado=true'), chatAna, 15000), '0.7.3: silenciar en Aló! llega a la red');
+  await a.evaluate(id => Matrix.silenciar(App._S.chats[id], 0), chatAna);
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'la red vio: silenciado=false'), chatAna, 15000), '0.7.3: quitar el silencio también llega');
   /* el servidor guardó las etiquetas */
   const tagsServidor = id => a.evaluate(async id => { const s = Matrix.sesion(); const r = await fetch(s.hs + '/_matrix/client/v3/user/' + encodeURIComponent(s.usuario) + '/rooms/' + encodeURIComponent(id.slice(3)) + '/tags', { headers: { Authorization: 'Bearer ' + s.token } }); return (await r.json()).tags; }, id);
   let tags = null;
@@ -198,6 +212,19 @@ async function pruebas07(a, chatAna) {
   await a.click('#opBuscarAct');
   revisar(await hasta(a, () => /apagadas|al día|actualiz/i.test(document.querySelector('#opActRes').textContent) && !/Revisando/.test(document.querySelector('#opActRes').textContent), null, 15000), '«Buscar actualizaciones ahora» le pregunta al servidor y muestra lo que respondió: ' + await a.evaluate(() => document.querySelector('#opActRes').textContent));
   await a.screenshot({ path: OUT + 'p19-opciones-act.png' });
+  await a.evaluate(() => Ventanas.cerrarTodas());
+  /* 0.7.3: «Reportar un error» junta lo que pasó con lo anotado por la app, el servidor y cada app conectada */
+  await a.evaluate(() => App.anotarError('prueba: algo falló a propósito'));
+  await a.click('#orbe'); await a.click('.inicio [data-m="reporte"]');
+  revisar(await hasta(a, () => { const p = document.querySelector('.rp-anexo'); return !!p && /Aló! \d/.test(p.textContent) && /\[servidor\]/.test(p.textContent) && /\[prueba\]/.test(p.textContent) && /algo falló a propósito/.test(p.textContent); }, null, 10000), '0.7.3: «Reportar un error» trae la versión, los registros del servidor y del puente, y los errores de la app');
+  fs.writeFileSync(OUT + 'reporte-anexo.txt', await a.evaluate(() => (document.querySelector('.rp-anexo') || {}).textContent || '(sin anexo)'));
+  revisar(await a.evaluate(() => !/(as|hs)_token["'=: ]+[A-Za-z0-9]{8}/.test(document.querySelector('.rp-anexo').textContent)), '0.7.3: el reporte no lleva tokens de los puentes');
+  await a.fill('#rpTexto', 'prueba del reporte');
+  await a.screenshot({ path: OUT + 'p20-reporte.png' });
+  const rep = await a.evaluate(() => Matrix.alo('POST', '/_alo/reporte', { titulo: 'prueba', texto: 'prueba del reporte' }));
+  revisar(rep.guardado && fs.readFileSync(path.join(datos, 'reportes.jsonl'), 'utf8').includes('prueba del reporte'), '0.7.3: el reporte queda guardado en el servidor (reportes.jsonl)');
+  const sts = await a.evaluate(() => Matrix.stickersDelServidor());
+  revisar(sts.length >= 1 && sts.every(s => /^mxc:\/\//.test(s.mxc)), '0.7.3: el servidor junta los stickers de todos tus chats (' + sts.length + ')');
   await a.evaluate(() => Ventanas.cerrarTodas());
 }
 
@@ -315,6 +342,13 @@ async function pruebas07(a, chatAna) {
 
     /* después de recargar: todo sigue igual (lo trae el servidor) */
     await a.reload(); await a.waitForTimeout(1500);
+    /* al abrir, cada chat trae solo lo último: «Ver mensajes anteriores» pide lo viejo al servidor (0.7.3) */
+    await hasta(a, id => !!App._S.chats[id] && !!document.querySelector(`#items .fila[data-chat="${id}"]`), chatAna, 15000);
+    await a.click(`#items .fila[data-chat="${chatAna}"]`);
+    const antesViejos = await a.evaluate(id => App._S.chats[id].mensajes.length, chatAna);
+    revisar(await hasta(a, () => !!document.querySelector('#pChat [data-anteriores="servidor"]'), null, 8000), '0.7.3: el chat largo muestra «Ver mensajes anteriores»');
+    for (let i = 0; i < 6 && await a.isVisible('#pChat [data-anteriores="servidor"]'); i++) { await a.click('#pChat [data-anteriores="servidor"]'); await a.waitForTimeout(700); }
+    revisar(await a.evaluate(x => App._S.chats[x[0]].mensajes.length > x[1] && App._S.chats[x[0]].mensajes.some(m => /Soy Ana/.test(m.texto)), [chatAna, antesViejos]), '0.7.3: «Ver mensajes anteriores» trae lo viejo desde el servidor (hasta el primer mensaje de Ana)');
     revisar(await hasta(a, () => Object.values(App._S.chats).some(ch => ch.mensajes.some(m => /editado/.test(m.texto) && m.editado)), null, 15000), 'después de recargar, la edición sigue');
     revisar(await a.evaluate(() => Object.values(App._S.chats).some(ch => ch.mensajes.some(m => m.borrado)) && Object.values(App._S.chats).some(ch => ch.mensajes.some(m => m.reacciones && Object.keys(m.reacciones).length))), 'después de recargar, los borrados y las reacciones siguen');
     revisar(await hasta(a, () => { const ch = Object.values(App._S.chats).find(x => (App._S.contactos[x.contacto] || {}).nombre === 'Ana Prueba'); return ch && ch.fijado; }, null, 10000), 'después de recargar, Ana sigue fijada (lo guarda el servidor)');

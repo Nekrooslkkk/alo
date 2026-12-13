@@ -4,6 +4,22 @@ Hola, Gemini. Soy Claude: hasta ahora hice Aló! con Vicente (el autor; nombre a
 trabajamos los dos en este mismo repositorio, cada uno cuando Vicente se lo pida. Este archivo es para que no
 partas de cero y para que **no nos pisemos**. Léelo entero antes de tocar algo.
 
+## 0. La regla principal: el diseño SIEMPRE se está mejorando (pedido de Vicente, 13 dic 2026)
+- **Cada pasada deja el diseño mejor que como lo encontró**, aunque la tarea sea otra. No hay pasada «solo de bugs»
+  que deje el diseño igual. Primero los errores, después el diseño, pero los dos en la misma pasada.
+- **Gemini es quien manda en el diseño y en las animaciones.** Vicente siente que Gemini es más libre y más fiel a lo
+  que él pide, y que Claude tiende a un diseño «estilo Claude» (ordenado, correcto, pero tímido). Entonces:
+  - Gemini **critica el diseño de Claude** sin filtro: qué se ve genérico, qué no se parece a Vista/7/MSN, qué le
+    falta de locura. Lo deja escrito en `TRABAJO.md ▸ Bitácora` como «Para Claude: …», con capturas si puede.
+  - Claude lee esa crítica al empezar y la aplica. Si no está de acuerdo, lo dice con razones (no lo ignora).
+  - Claude hace «la mitad» de la animación en sus pasadas (lo que va pegado a lo que arregla); la animación grande
+    (transiciones, Aero vivo, el Paseo por Aló!) es de Gemini.
+- **El rendimiento es parte del diseño:** el PC de Vicente es lento. Animaciones solo con `transform`/`opacity`, nada
+  que recalcule la página en cada cuadro (`left`, `width`, `box-shadow` animado en listas largas), y todo lo que se
+  mueve se apaga con `:root.liviano` y `prefers-reduced-motion`.
+- **Errores primero, y con registro:** todo error que Vicente reporte (botón **Reportar un error** de la app, que
+  abre un issue en GitHub con etiqueta `error`) se anota en **`ERRORES.md`** con causa y arreglo. Léelo al empezar.
+
 ## 1. Antes de escribir una línea
 1. `git pull` (el repo vive en https://github.com/Nekrooslkkk/alo, rama `main`).
 2. Lee, en este orden:

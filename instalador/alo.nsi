@@ -140,7 +140,9 @@ SectionGroup /e "Servidor de Aló! (este PC como servidor)" GrpServidor
   Section "Encender el servidor al iniciar Windows" SecInicio
     SectionIn 1
     SetShellVarContext current
-    CreateShortCut "$SMSTARTUP\Servidor de Aló!.lnk" "$INSTDIR\AloServidor.exe" "" "$INSTDIR\AloServidor.exe" 0 SW_SHOWMINIMIZED
+    Delete "$SMSTARTUP\Servidor de Aló!.lnk"
+    ; Aló! parte en la bandeja y enciende el servidor escondido (sin ventana negra)
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Alo" '"$INSTDIR\Alo.exe" --bandeja'
     SetShellVarContext all
   SectionEnd
 SectionGroupEnd
@@ -257,6 +259,7 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${DESINSTALAR}"
   DeleteRegKey HKLM "Software\Alo"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Alo"
   SetShellVarContext current
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "¿Borrar también tus datos de Aló! en este PC?$\r$\n$\r$\nIncluye las cuentas y los chats del servidor (si lo usabas). Si dices que no, quedan guardados por si vuelves a instalarlo." IDNO fin
     RMDir /r "$APPDATA\Alo"

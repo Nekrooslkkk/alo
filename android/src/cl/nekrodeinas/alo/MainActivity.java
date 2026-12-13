@@ -10,7 +10,11 @@ package cl.nekrodeinas.alo;
    - Se actualiza sola (Actualizador.java): si se bajó una app más nueva, se sirve esa en vez de la de la APK. */
 
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.content.ClipData;
+import android.content.Context;
+import android.database.Cursor;
+import android.os.Environment;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -39,6 +43,7 @@ public class MainActivity extends Activity {
        "contenido mixto". Los archivos igual salen de adentro de la APK: nada viaja por internet. */
     static final String BASE = "http://" + HOST + "/";
     static final int ELEGIR = 7;
+    static final String BASE_DESCARGAS = "https://nekrooslkkk.github.io/alo/descargas/";
 
     WebView web;
     ValueCallback<Uri[]> alElegir;
@@ -267,6 +272,76 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String version() {
             return VERSION;
+        }
+
+        /* APK nueva: se baja con el gestor de descargas del celu y se abre el «Instalar» de Android */
+        @JavascriptInterface
+        public void instalarApk(final String url, final String version) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.instalarApk(url, version);
+                }
+            });
+        }
+    }
+
+    void instalarApk(String url, String version) {
+        if (!url.startsWith("https://")) return;
+        final DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        if (dm == null) {
+            abrirFuera(url);
+            return;
+        }
+        try {
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+            r.setTitle("Aló! " + version);
+            r.setDescription("Bajando la versión nueva de Aló!");
+            r.setMimeType("application/vnd.android.package-archive");
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "Alo-" + version.replaceAll("[^0-9.]", "") + ".apk");
+            final long id = dm.enqueue(r);
+            avisar("window.App&&App.toast({titulo:'Aló! " + version.replaceAll("[^0-9.]", "") + "',texto:'Bajando la APK nueva… cuando termine, Android te pregunta si instalarla.',dura:6000})");
+            /* se espera a que termine (sin permisos extra): luego se abre el instalador del sistema */
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    for (int i = 0; i < 1200; i++) {
+                        try {
+                            Thread.sleep(1000);
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                        Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
+                        if (c == null) return;
+                        try {
+                            if (!c.moveToFirst()) return;
+                            int estado = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                            if (estado == DownloadManager.STATUS_FAILED) return;
+                            if (estado != DownloadManager.STATUS_SUCCESSFUL) continue;
+                        } finally {
+                            c.close();
+                        }
+                        final Uri apk = dm.getUriForDownloadedFile(id);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    Intent i = new Intent(Intent.ACTION_VIEW);
+                                    i.setDataAndType(apk, "application/vnd.android.package-archive");
+                                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    startActivity(i);
+                                } catch (Exception e) {
+                                    abrirFuera(BASE_DESCARGAS + "Alo.apk");
+                                }
+                            }
+                        });
+                        return;
+                    }
+                }
+            }).start();
+        } catch (Exception e) {
+            abrirFuera(url);
         }
     }
 }

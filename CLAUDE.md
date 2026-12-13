@@ -8,6 +8,12 @@
 > y vale igual para Claude: anótate en `TRABAJO.md ▸ En curso` antes de empezar, no toques lo que la otra IA tiene
 > anotado, trabaja en una rama propia (`claude/<tema>`) y junta a `main` (el sitio publicado) solo con las pruebas en
 > verde. Al terminar, escribe en la bitácora de `TRABAJO.md`.
+>
+> **Regla principal desde la 0.7.3 (pedido del autor): el diseño SIEMPRE se está mejorando.** Cada pasada deja el
+> diseño mejor (después de arreglar los errores, pero en la misma pasada). Gemini manda en diseño y animación y
+> critica el diseño de Claude: lee sus «Para Claude: …» en `TRABAJO.md` y aplícalos. Detalle en `GEMINI.md ▸ 0`.
+> **Errores:** lee `ERRORES.md` y los issues con etiqueta `error` (los crea el botón «Reportar un error» de la app).
+> Todo arreglo deja su prueba y su línea en `ERRORES.md`.
 
 ## Qué es
 **Aló!** es un mensajero que junta en una sola bandeja los chats de WhatsApp, Instagram, Telegram (y después correo),
@@ -60,6 +66,12 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   `windows` y `android` con su sha256. Para probar: `ALO_DESCARGAS` (otra página de descargas),
   `ALO_ACTUALIZAR_ESPERA` y `ALO_ACTUALIZAR_CADA` (segundos). Si cambia la cáscara (.exe/APK) sube `NATIVO_MINIMO` en
   `scripts/empaquetar.sh`.
+- **Puentes parchados (0.7.3):** `scripts/puentes.sh` arma cada puente con su mautrix-go parchado por
+  `scripts/parchar_puentes.py` (el appservice recibe `m.tag`, `com.beeper.mute`, `m.marked_unread`; mautrix-whatsapp
+  archiva/fija en el celu). El servidor reenvía esos datos de sala a los puentes (`servidor/puentes.go ▸ pendientes`).
+  Si al subir de versión un parche no calza, el script falla fuerte: hay que ajustar el texto del parche.
+- **APK (0.7.3):** la app de adentro revisa la ficha (`android.version`) y ofrece la APK nueva; `AloAndroid.instalarApk`
+  la baja con el gestor de descargas y abre el «Instalar» de Android.
 - GitHub Releases no se pueden crear desde la sesión en la nube: lo grande va en `descargas/` (Pages, < 100 MB por archivo).
 - El servidor, el .exe y la APK entregan su propio `alo-config.js` (`servidor`, `servidorFijo`, `servidorLocal`, `nativo`).
   En la APK la app se sirve por **http** a propósito (para hablar con el servidor http de la casa sin contenido mixto).

@@ -162,9 +162,12 @@ const Matrix = (() => {
       } catch (e) {
         if (!corriendo) return;
         if (e.codigo === "M_UNKNOWN_TOKEN") { App.conector(id, { ok: false, texto: "La sesión expiró: vuelve a entrar." }); corriendo = false; Almacen.escribir("matrix", null); if (App.sesionExpirada) App.sesionExpirada(); return; }
-        App.conector(id, { ok: false, texto: "Sin conexión con el servidor (" + (e.message || "error") + "). Reintentando…" });
-        await new Promise(r => setTimeout(r, espera));
-        espera = Math.min(espera * 2, 30000);
+        /* Aló! para Windows con el servidor en el mismo PC: si no responde es que está partiendo; se enciende y se reintenta al tiro */
+        const local = (window.ALO_CONFIG || {}).servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(ses.hs);
+        if (local && typeof window.aloEncenderServidor === "function" && Date.now() - (bucle.encendido || 0) > 15000) { bucle.encendido = Date.now(); try { window.aloEncenderServidor(); } catch (er) { /* sin .exe */ } }
+        App.conector(id, { ok: false, cargando: true, texto: local ? "Encendiendo el servidor de este PC…" : "Buscando tu servidor… (se reintenta solo)" });
+        await new Promise(r => setTimeout(r, local ? Math.min(espera, 1500) : espera));
+        espera = Math.min(espera * 2, local ? 4000 : 30000);
       }
     }
   }
@@ -193,6 +196,8 @@ const Matrix = (() => {
         tags: {}, mute: 0, puente: null, creada: 0, espacio: false, aceptada: false, mios: 0, tema: "", estados: false });
       const linea = (r.timeline && r.timeline.events) || [];
       mensajes += linea.length;
+      /* desde dónde pedir lo más viejo («Ver mensajes anteriores»): se anota la primera vez que se ve la sala */
+      if (s.previo === undefined && r.timeline) s.previo = r.timeline.limited && r.timeline.prev_batch ? r.timeline.prev_batch : null;
       const estado = (r.state && r.state.events || []).concat(linea.filter(e => e.state_key !== undefined));
       estado.forEach(e => aplicarEstado(s, e));
       ((r.account_data && r.account_data.events) || []).forEach(e => datoSala(s, e));
@@ -233,9 +238,9 @@ const Matrix = (() => {
     /* ¿el puente está trayendo muchos chats? (la primera vez que conectas una app): se muestra "Trayendo tus chats…" */
     const ahora = Date.now();
     actividad.push([ahora, salasNuevas, inicial ? 0 : mensajes]);
-    while (actividad.length && ahora - actividad[0][0] > 20000) actividad.shift();
+    while (actividad.length && ahora - actividad[0][0] > 8000) actividad.shift(); /* lo de los últimos 8 s (no se queda pegada) */
     const sn = actividad.reduce((n, a) => n + a[1], 0), ms = actividad.reduce((n, a) => n + a[2], 0);
-    App.cargando(sn >= 3 || ms >= 120 ? { texto: "Trayendo tus chats", n: Object.values(salas).filter(x => !x.oculta && !x.estados).length } : null);
+    App.cargando(sn >= 3 || ms >= 80 ? { texto: "Trayendo tus chats", n: Object.values(salas).filter(x => !x.oculta && !x.estados).length } : null);
     if (inicial) { cargado = true; App.cargando(null); }
   }
 
@@ -559,6 +564,9 @@ const Matrix = (() => {
     if (!hasta && s && reglasSilencio[s.id]) pasos.push(api("DELETE", "/_matrix/client/v3/pushrules/global/room/" + encodeURIComponent(s.id)).catch(() => {}));
     return Promise.all(pasos);
   }
+  function marcarNoLeido(chat, on) {
+    return api("PUT", rutaYo() + "/rooms/" + salaDe(chat) + "/account_data/m.marked_unread", { unread: !!on }).catch(() => {});
+  }
   function enviarEvento(chat, tipo, contenido) {
     const txn = uid();
     txnPropias.add(txn);
@@ -633,6 +641,41 @@ const Matrix = (() => {
     return (r.chunk || []).filter(e => e.sender !== ses.usuario && e.type === "m.room.message" && e.origin_server_ts >= desde).map(e => (e.content || {}).body || "").reverse();
   }
 
+  /* lo más viejo de un chat, desde el servidor (al abrir Aló! cada chat trae solo lo último) */
+  const hayAnteriores = chat => { const s = salas[String(chat.id).slice(3)]; return !!(s && s.previo); };
+  async function anteriores(chat, cuantos = 60) {
+    const s = salas[String(chat.id).slice(3)];
+    if (!s || !s.previo) return 0;
+    const r = await api("GET", "/_matrix/client/v3/rooms/" + encodeURIComponent(s.id) + "/messages?dir=b&limit=" + cuantos + "&from=" + encodeURIComponent(s.previo));
+    const chunk = r.chunk || [];
+    s.previo = chunk.length && r.end ? r.end : null;
+    let n = 0;
+    /* del más viejo al más nuevo: así las ediciones y reacciones encuentran su mensaje */
+    chunk.slice().reverse().forEach(e => {
+      if (e.state_key !== undefined) return;
+      const m = aMensaje(s, e, true);
+      if (m) { App.recibir("mx:" + s.id, m, { silencioso: true, sinAviso: true, sinPintar: true }); n++; }
+    });
+    return n;
+  }
+
+  /* publicar tu estado en WhatsApp (va a la sala «status@broadcast»; existe desde que llega el primer estado) */
+  async function publicarEstadoWa(h) {
+    const s = Object.values(salas).find(x => x.estados && x.red === "wa");
+    if (!s) throw new Error("Todavía no llega ningún estado de WhatsApp a Aló! (la sala de estados se crea con el primero que veas). Vuelve a intentar en un rato.");
+    const chat = { id: "mx:" + s.id };
+    if (h.foto) {
+      const b = await (await fetch(h.foto)).blob();
+      return enviarArchivo(chat, new File([b], "estado.jpg", { type: b.type || "image/jpeg" }), uid(), h.texto || "");
+    }
+    return enviarContenido(chat, { msgtype: "m.text", body: ((h.emoji ? h.emoji + " " : "") + (h.texto || "")).trim() }, uid());
+  }
+  /* todos los stickers de tus chats (los busca el servidor en la historia completa, no solo en lo cargado) */
+  async function stickersDelServidor() {
+    const r = await api("GET", "/_alo/stickers").catch(() => null);
+    return (r && r.stickers) || [];
+  }
+
   /* marcar un estado de WhatsApp como visto (tu contacto ve que lo viste, como en el celu) */
   function leerEvento(sala, evento) {
     if (!ses || !sala || !evento) return;
@@ -683,5 +726,5 @@ const Matrix = (() => {
 
   return { id, entrar, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
-    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente };
+    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

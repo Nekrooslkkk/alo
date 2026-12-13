@@ -156,6 +156,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	}))
 	m.HandleFunc("POST /_alo/admin/clave", s.admin(s.adminClave))
 	m.HandleFunc("POST /_alo/admin/invitacion", s.admin(s.adminInvitacion))
+	s.rutasExtra(m)
 	if s.gestor != nil {
 		s.gestor.rutas(m)
 	}
