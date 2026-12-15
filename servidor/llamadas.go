@@ -89,6 +89,12 @@ func (l *Llamadas) cuidar() {
 		_ = os.MkdirAll(l.vivo.carpeta, 0o700)
 		cmd := exec.Command(prog, "-datos", l.vivo.carpeta, "-puerto", strconv.Itoa(l.puerto))
 		cmd.Env = append(os.Environ(), "ALO_LLAMADAS_CLAVE="+l.clave) // la clave no va en la línea de comandos
+		/* Telegram: la misma clave de la app (api_id/api_hash) que usa el puente de Telegram */
+		l.s.mu.Lock()
+		if l.s.cfg.Telegram.APIID != 0 && l.s.cfg.Telegram.APIHash != "" {
+			cmd.Env = append(cmd.Env, "ALO_TELEGRAM_API_ID="+strconv.Itoa(l.s.cfg.Telegram.APIID), "ALO_TELEGRAM_API_HASH="+l.s.cfg.Telegram.APIHash)
+		}
+		l.s.mu.Unlock()
 		cmd.Dir = l.vivo.carpeta
 		prepararHijo(cmd)
 		g.poner(l.vivo, "encendiendo", "")
@@ -171,7 +177,12 @@ func (l *Llamadas) rutas(m *http.ServeMux) {
 		l.activar()
 		responder(w, 200, map[string]any{"activo": true})
 	}))
-	for _, a := range []string{"llamar", "contestar", "colgar", "silencio", "desvincular", "prueba/entrante", "video/camara", "video/aceptar"} {
+	m.HandleFunc("GET /_alo/llamadas/tg/estado", soloDueno(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = "/tg/estado"
+		l.proxy.ServeHTTP(w, r)
+	}))
+	for _, a := range []string{"llamar", "contestar", "colgar", "silencio", "desvincular", "prueba/entrante", "video/camara", "video/aceptar",
+		"tg/llamar", "tg/contestar", "tg/colgar", "tg/clave", "tg/prueba/entrante"} {
 		a := a
 		m.HandleFunc("POST /_alo/llamadas/"+a, soloDueno(func(w http.ResponseWriter, r *http.Request) {
 			r.URL.Path = "/" + a
@@ -183,10 +194,13 @@ func (l *Llamadas) rutas(m *http.ServeMux) {
 		r.URL.Path = "/audio"
 		l.proxy.ServeHTTP(w, r)
 	}))
-	m.HandleFunc("GET /_alo/llamadas/video", soloDueno(func(w http.ResponseWriter, r *http.Request) {
-		r.URL.Path = "/video"
-		l.proxy.ServeHTTP(w, r)
-	}))
+	for _, ws := range []string{"video", "tg/audio", "tg/video"} {
+		ws := ws
+		m.HandleFunc("GET /_alo/llamadas/"+ws, soloDueno(func(w http.ResponseWriter, r *http.Request) {
+			r.URL.Path = "/" + ws
+			l.proxy.ServeHTTP(w, r)
+		}))
+	}
 }
 
 /* si el dueño ya las había activado, se encienden solas al partir el servidor */

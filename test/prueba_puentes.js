@@ -260,6 +260,18 @@ async function pruebas07(a, chatAna) {
     revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || '') && Llamadas.enCurso() && Llamadas.enCurso().recibidos > 5, null, 10000), '0.7.4: contestar conecta el audio');
     await a.click('.llamada [data-ll="colgar"]');
     await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]'), null, 8000);
+    /* 0.7.5: Telegram (alo-llamadas en prueba: voz en Opus y video en VP8, de ida y vuelta) */
+    await a.evaluate(() => {
+      App.upsertContacto({ id: 'mx:@telegram_123456789:alo', nombre: 'Pepa Telegram', usuario: '@telegram_123456789:alo', red: 'tg' });
+      App.upsertChat({ id: 'mx:!tg:alo', contacto: 'mx:@telegram_123456789:alo', red: 'tg', con: 'matrix', tipo: 'dm', mensajes: [{ id: '$tg1', de: 'mx:@telegram_123456789:alo', t: Date.now(), texto: 'llámame por Telegram' }] });
+    });
+    await a.click('#items .fila[data-chat="mx:!tg:alo"]');
+    await a.click('#pChat [data-a="video"]');
+    revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || ''), null, 15000), '0.7.5: llamada de TELEGRAM dentro de Aló!');
+    revisar(await hasta(a, () => { const l = Llamadas.enCurso(), v = Llamadas.videoEnCurso(); return !!l && l.opus && l.enviados > 10 && l.recibidos > 10 && !!v && v.recibidos > 3; }, null, 15000), '0.7.5: Telegram: la voz (Opus) y el video (VP8) van y vuelven');
+    await a.screenshot({ path: OUT + 'p21c-telegram.png' });
+    await a.click('.llamada [data-ll="colgar"]');
+    revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.enCurso(), null, 8000), '0.7.5: colgar la de Telegram');
   } else revisar(false, '0.7.4: falta alo-llamadas (cd llamadas && go build -o bin/alo-llamadas .)');
   const sts = await a.evaluate(() => Matrix.stickersDelServidor());
   revisar(sts.length >= 1 && sts.every(s => /^mxc:\/\//.test(s.mxc)), '0.7.3: el servidor junta los stickers de todos tus chats (' + sts.length + ')');

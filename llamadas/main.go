@@ -92,7 +92,15 @@ type Llamadas struct {
 	ojos    map[*websocket.Conn]bool // los que ven el video (H.264 Annex B, un cuadro por mensaje)
 	clave   string
 	carpeta string
+	tg      *Telegram
 	prueba  bool // ALO_LLAMADAS_PRUEBA=1: una llamada de mentira que devuelve tu voz (para las pruebas de Aló!)
+}
+
+/* ¿hay una llamada de WhatsApp andando? (para no juntar dos llamadas) */
+func (l *Llamadas) ocupado() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.llamada != nil
 }
 
 /* la llamada de prueba: suena, se contesta y devuelve lo que entra por el micrófono (eco) */
@@ -408,6 +416,9 @@ func (l *Llamadas) rutas() http.Handler {
 		responder(w, 200, map[string]any{"desvinculado": err == nil})
 		go func() { time.Sleep(time.Second); os.Exit(0) }() // el servidor lo vuelve a encender (y pide QR nuevo)
 	})
+	if l.tg != nil {
+		l.tg.rutas(m)
+	}
 	m.HandleFunc("GET /audio", l.audio)
 	m.HandleFunc("GET /video", l.videoWS)
 	/* prender/apagar tu cámara (si la llamada era de voz, le pide a WhatsApp pasar a video) y aceptar el video del otro */
@@ -518,6 +529,7 @@ func main() {
 			}
 		}()
 	}
+	l.tg = nuevoTelegram(l, *datos)
 	if l.prueba {
 		log.Printf("modo prueba: sin WhatsApp de verdad")
 	} else if err := l.wa.Connect(); err != nil {

@@ -1214,7 +1214,7 @@ const App = (() => {
         <button class="c-av" title="${conH ? "Ver sus estados" : "Ver perfil"}">${avatarHtml(c, 50, { historia: conH, vista: todoVisto(c), titulo: false })}</button>
         <div class="c-quien"><button class="c-nom" data-a="perfil" title="Ver perfil">${esc(c.nombre)}</button><button class="c-estado" data-a="estado">${previaHtml(c.mensaje || ESTADOS[c.estado] || "", S.prefs.atajos)}</button></div>
         <div class="c-der"><div class="c-online"><i class="punto" style="background:${col};color:${col}"></i><span>${c.grupo ? "Grupo" : esc(ESTADOS[c.estado] || "")}</span>${icoRed(ch.red)}</div>
-          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) || esAloDm(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por WhatsApp" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por WhatsApp" aria-label="Videollamada">${glifo("g-video", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
+          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) || numeroTg(ch, c) || esAloDm(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por WhatsApp" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por WhatsApp" aria-label="Videollamada">${glifo("g-video", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
       </div>
       <div class="c-solicitud"${ch.solicitud ? "" : " hidden"}><span>${glifo("g-info", "")}<b>${esc(c.nombre)}</b> no está en tus contactos. No suena hasta que lo aceptes o le respondas.</span><button type="button" class="btn" data-a="aceptar">Aceptar</button><button type="button" class="btn" data-a="bloquear">Bloquear</button><button type="button" class="btn" data-a="eliminar">Eliminar</button></div>
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
@@ -2328,19 +2328,23 @@ const App = (() => {
      (es SU WhatsApp). Si algo no se puede (otro equipo, sin micrófono), queda el plan B: abrirla en WhatsApp. */
   const LL = { ventana: null, estado: null, sondeo: 0, vista: null };
   const nombrePorNumero = num => { const c = Object.values(S.contactos).find(x => new RegExp("^@whatsapp_" + num + ":").test(x.usuario || "")); return c ? c.nombre : "+" + num; };
-  const contactoPorNumero = num => Object.values(S.contactos).find(x => new RegExp("^@whatsapp_" + num + ":").test(x.usuario || "")) || { nombre: "+" + num, emoji: "📞", fondo: "f1" };
-  async function estadoLlamadas() { try { return await Matrix.alo("GET", "/_alo/llamadas/estado"); } catch (e) { return null; } }
+  const contactoPorNumero = (num, red = "wa") => Object.values(S.contactos).find(x => new RegExp("^@" + (red === "tg" ? "telegram" : "whatsapp") + "_" + num + ":").test(x.usuario || "")) || { nombre: red === "tg" ? "Alguien de Telegram" : "+" + num, emoji: "📞", fondo: "f1" };
+  /* WhatsApp y Telegram hablan con el mismo programa (alo-llamadas): Telegram va bajo /tg/ */
+  const rutaLl = (x, red = LL.red) => "/_alo/llamadas/" + (red === "tg" ? "tg/" : "") + x;
+  async function estadoLlamadas(red = "wa") { try { return await Matrix.alo("GET", rutaLl("estado", red)); } catch (e) { return null; } }
+  const numeroTg = (ch, c) => (!ch || ch.red !== "tg" || tipoChat(ch) !== "dm") ? "" : ((/^@telegram_(\d{3,20}):/.exec((c && c.usuario) || "") || [])[1] || "");
   const esAloDm = ch => !!ch && ch.con === "matrix" && ch.red === "alo" && tipoChat(ch) === "dm";
   async function llamar(chatId, video) {
     if (esAloDm(S.chats[chatId])) return llamarAlo(chatId, video);
+    { const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], id = numeroTg(ch, c); if (id) return llamarTg(id, video); }
     const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], num = numeroWa(ch, c);
     if (!num) return;
     if (!(await soyDueno()) || !Llamadas.disponible()) return planB(c, num, video, !Llamadas.disponible() ? "Las llamadas dentro de Aló! funcionan en Aló! para Windows (el PC del servidor): en este equipo el navegador no deja usar el micrófono." : "Las llamadas dentro de Aló! usan el WhatsApp de quien maneja el servidor.");
     let e = await estadoLlamadas();
     if (!e || e.activo === false || !e.vinculado) return activarLlamadas(() => llamar(chatId, video)); /* encendidas, el programa responde sin «activo» */
     const conVideo = !!video && Llamadas.hayVideo();
-    abrirVentanaLlamada({ num, saliente: true, video: conVideo });
-    try { await Matrix.alo("POST", "/_alo/llamadas/llamar", { numero: num, video: conVideo }); }
+    abrirVentanaLlamada({ num, saliente: true, video: conVideo, red: "wa" });
+    try { await Matrix.alo("POST", rutaLl("llamar"), { numero: num, video: conVideo }); }
     catch (er) { anotarError("llamar: " + er.message); actualizarVentanaLlamada({ estado: "terminada", motivo: er.message }); }
   }
   /* plan B: la ventana de siempre, que la pasa a WhatsApp */
@@ -2382,7 +2386,8 @@ const App = (() => {
       } });
   }
   function abrirVentanaLlamada(e) {
-    const c = contactoPorNumero(e.num);
+    LL.red = e.red || "wa";
+    const c = contactoPorNumero(e.num, LL.red);
     LL.estado = { estado: e.saliente ? "llamando" : "sonando", entrante: !e.saliente, con: e.num, video: !!e.video };
     LL.videoVivo = false;
     Ventanas.cerrar("llamada");
@@ -2390,7 +2395,7 @@ const App = (() => {
       contenido: cuerpo => {
         cuerpo.innerHTML = `<div class="llamada en-curso${e.video ? " con-video" : ""}"><div class="ll-video" id="llVideo"${e.video ? "" : " hidden"}><canvas id="llRemoto"></canvas><video id="llLocal" autoplay muted playsinline></video></div>
           <div class="ll-ondas"><i></i><i></i><i></i></div>${avatarHtml(c, 96, { titulo: false, punto: false })}
-          <div class="ll-nom">${esc(c.nombre)}</div><div class="ll-sub">${icoRed("wa")} <span id="llEstado">${e.saliente ? "Llamando…" : e.video ? "Videollamada de WhatsApp" : "Te está llamando por WhatsApp"}</span></div>
+          <div class="ll-nom">${esc(c.nombre)}</div><div class="ll-sub">${icoRed(LL.red)} <span id="llEstado">${e.saliente ? "Llamando…" : (e.video ? "Videollamada de " : "Te está llamando por ") + red(LL.red).nombre}</span></div>
           <div class="ll-niveles"><span title="Tu micrófono"><i id="llYo"></i></span><span title="Su voz"><i id="llEl"></i></span></div>
           <div class="ll-botones" id="llBotones"></div></div>`;
         LL.vista = cuerpo;
@@ -2401,18 +2406,18 @@ const App = (() => {
           const a = b.dataset.ll;
           if (a === "contestar") contestarLlamada();
           else if (a === "colgar") colgarLlamada();
-          else if (a === "mudo") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); Llamadas.silenciar(on); Matrix.alo("POST", "/_alo/llamadas/silencio", { on }).catch(() => {}); }
+          else if (a === "mudo") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); Llamadas.silenciar(on); if (LL.red !== "tg") Matrix.alo("POST", rutaLl("silencio"), { on }).catch(() => {}); }
           else if (a === "camara") {
             const on = b.getAttribute("aria-pressed") !== "true";
             b.setAttribute("aria-pressed", on);
-            Matrix.alo("POST", "/_alo/llamadas/video/camara", { on }).catch(er => anotarError("cámara: " + er.message));
+            if (LL.red !== "tg") Matrix.alo("POST", rutaLl("video/camara"), { on }).catch(er => anotarError("cámara: " + er.message));
             if (on && !LL.videoVivo) empezarVideoLlamada(); else Llamadas.camara(on);
           }
         });
       } });
     if (e.saliente) empezarAudioLlamada();
     clearInterval(LL.sondeo);
-    LL.sondeo = setInterval(async () => { const s = await estadoLlamadas(); if (s) actualizarVentanaLlamada(s.llamada || { estado: "terminada" }); }, 1000);
+    LL.sondeo = setInterval(async () => { const s = await estadoLlamadas(LL.red); if (s) actualizarVentanaLlamada(s.llamada || { estado: "terminada" }); }, 1000);
   }
   function pintarBotonesLlamada() {
     const b = LL.vista && $("#llBotones", LL.vista);
@@ -2432,7 +2437,7 @@ const App = (() => {
     if (est === "en-llamada") { const s = Math.floor((Date.now() - (info.activa || Date.now())) / 1000); t.textContent = "En llamada · " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
     /* video: el otro prendió su cámara, pidió pasar a video, o la llamada ya era con video */
     if (est === "en-llamada" && Llamadas.hayVideo()) {
-      if (info.quiere_video) Matrix.alo("POST", "/_alo/llamadas/video/aceptar", {}).catch(() => {});
+      if (info.quiere_video && LL.red !== "tg") Matrix.alo("POST", rutaLl("video/aceptar"), {}).catch(() => {});
       if ((LL.estado.video || info.video_suyo || info.quiere_video) && !LL.videoVivo) empezarVideoLlamada();
       if (info.orientacion != null) Llamadas.girar(info.orientacion);
     }
@@ -2446,13 +2451,13 @@ const App = (() => {
   }
   async function empezarAudioLlamada() {
     const s = Matrix.sesion();
-    const url = s.hs.replace(/^http/, "ws").replace(/\/$/, "") + "/_alo/llamadas/audio?access_token=" + encodeURIComponent(s.token);
+    const url = s.hs.replace(/^http/, "ws").replace(/\/$/, "") + rutaLl("audio") + "?access_token=" + encodeURIComponent(s.token);
     try {
       await Llamadas.empezarAudio(url, (yo, el) => {
         if (!LL.vista) return;
         if (yo != null) { const i = $("#llYo", LL.vista); if (i) i.style.transform = "scaleX(" + Math.min(1, yo * 3) + ")"; }
         if (el != null) { const i = $("#llEl", LL.vista); if (i) i.style.transform = "scaleX(" + Math.min(1, el * 3) + ")"; }
-      });
+      }, { opus: LL.red === "tg" });
     } catch (e) { anotarError("audio de la llamada: " + e.message); toast({ titulo: "Sin micrófono", texto: "Aló! no pudo usar tu micrófono: " + e.message }); }
   }
   /* la videollamada: tu cámara chica en la esquina y su video grande */
@@ -2462,9 +2467,9 @@ const App = (() => {
     const s = Matrix.sesion(), caja = $("#llVideo", LL.vista);
     caja.hidden = false;
     LL.vista.querySelector(".llamada").classList.add("con-video");
-    const url = s.hs.replace(/^http/, "ws").replace(/\/$/, "") + "/_alo/llamadas/video?access_token=" + encodeURIComponent(s.token);
+    const url = s.hs.replace(/^http/, "ws").replace(/\/$/, "") + rutaLl("video") + "?access_token=" + encodeURIComponent(s.token);
     try {
-      await Llamadas.empezarVideo(url, $("#llLocal", caja), $("#llRemoto", caja), { alError: t => anotarError("video de la llamada: " + t), alVer: () => caja.classList.add("viendo") });
+      await Llamadas.empezarVideo(url, $("#llLocal", caja), $("#llRemoto", caja), { vp8: LL.red === "tg", alError: t => anotarError("video de la llamada: " + t), alVer: () => caja.classList.add("viendo") });
       const b = $('[data-ll="camara"]', LL.vista); if (b) b.setAttribute("aria-pressed", "true");
     } catch (e) { LL.videoVivo = false; anotarError("cámara: " + e.message); toast({ titulo: "Sin cámara", texto: "Aló! no pudo usar tu cámara: " + e.message }); }
   }
@@ -2472,13 +2477,49 @@ const App = (() => {
     Llamadas.sonar(false);
     await empezarAudioLlamada();
     if (LL.estado.video) empezarVideoLlamada();
-    try { await Matrix.alo("POST", "/_alo/llamadas/contestar", {}); } catch (e) { toast({ titulo: "No se pudo contestar", texto: e.message }); }
+    try { await Matrix.alo("POST", rutaLl("contestar"), {}); } catch (e) { toast({ titulo: "No se pudo contestar", texto: e.message }); }
   }
   async function colgarLlamada() {
     Llamadas.sonar(false); Llamadas.pararVideo();
-    try { await Matrix.alo("POST", "/_alo/llamadas/colgar", {}); } catch (e) { /* igual se cierra */ }
+    try { await Matrix.alo("POST", rutaLl("colgar"), {}); } catch (e) { /* igual se cierra */ }
     actualizarVentanaLlamada({ estado: "terminada" });
   }
+  /* ---------- TELEGRAM: alo-llamadas con su propia sesión de Telegram (QR una vez) ---------- */
+  async function llamarTg(id, video) {
+    if (!(await soyDueno()) || !Llamadas.disponible()) return toast({ titulo: "Telegram", texto: "Las llamadas de Telegram en Aló! son de quien maneja el servidor, desde Aló! para Windows o la APK." });
+    const e = await estadoLlamadas("tg");
+    if (!e || e.activo === false || !e.vinculado) return activarTelegram(() => llamarTg(id, video));
+    const conVideo = !!video && Llamadas.hayVideo();
+    abrirVentanaLlamada({ num: id, saliente: true, video: conVideo, red: "tg" });
+    empezarAudioLlamada();
+    try { await Matrix.alo("POST", rutaLl("llamar", "tg"), { usuario: id, video: conVideo }); }
+    catch (er) { anotarError("llamar por Telegram: " + er.message); actualizarVentanaLlamada({ estado: "terminada", motivo: er.message }); }
+  }
+  function activarTelegram(despues) {
+    Ventanas.abrir({ id: "activar-telegram", titulo: "Llamadas de Telegram en Aló!", icono: icoRed("tg", false), ancho: 460, alto: 600, sinMax: true,
+      contenido: async cuerpo => {
+        cuerpo.innerHTML = `<div class="v-scroll act-llamadas"><div class="al-cab tg">${icoRed("tg", false)}<b>Llama por Telegram sin salir de Aló!</b></div>
+          <p>Aló! abre su propia sesión de Telegram solo para las llamadas (como Telegram para PC). Se hace <b>una sola vez</b>.</p>
+          <ol><li>Abre Telegram en tu celu ▸ <b>Ajustes</b> ▸ <b>Dispositivos</b> ▸ <b>Vincular dispositivo de escritorio</b>.</li><li>Escanea este código:</li></ol>
+          <div class="al-qr" id="tgQr"><span class="vista-progreso lenta"><i></i></span><small>Encendiendo…</small></div>
+          <form class="tg-clave" id="tgClave" hidden><label class="campo">Tu contraseña de Telegram (verificación en dos pasos)<input type="password" id="tgClaveIn" autocomplete="current-password"></label><button class="btn-aero" type="submit">Seguir</button></form>
+          <p class="nota" id="tgNota">Llamadas de voz y video 1 a 1. Como los puentes, es una forma no oficial: Telegram la permite con tu propia clave de app.</p></div>`;
+        const qr = $("#tgQr", cuerpo), form = $("#tgClave", cuerpo);
+        try { await Matrix.alo("POST", "/_alo/llamadas/activar", {}); } catch (er) { qr.innerHTML = `<small>No se pudo: ${esc(er.message)}</small>`; return; }
+        form.onsubmit = ev => { ev.preventDefault(); Matrix.alo("POST", rutaLl("clave", "tg"), { clave: $("#tgClaveIn", cuerpo).value }).catch(() => {}); form.hidden = true; qr.innerHTML = '<small>Revisando…</small>'; };
+        let ultimo = "";
+        const t = setInterval(async () => {
+          if (!cuerpo.isConnected) return clearInterval(t);
+          const e = await estadoLlamadas("tg");
+          if (!e) return;
+          if (e.vinculado) { clearInterval(t); qr.innerHTML = '<b class="al-listo">✓ ¡Listo! Telegram vinculado.</b>'; setTimeout(() => { Ventanas.cerrar("activar-telegram"); if (despues) despues(); }, 1200); }
+          else if (e.falla && !e.qr) qr.innerHTML = `<small>${esc(e.falla)}</small>`;
+          else if (e.pide_clave) { form.hidden = false; qr.innerHTML = "<small>Telegram pide tu contraseña de dos pasos (abajo).</small>"; }
+          else if (e.qr && e.qr !== ultimo) { ultimo = e.qr; try { qr.innerHTML = QR.svg(e.qr, { nivel: "L", tam: 236, etiqueta: "Código QR para vincular Telegram" }); } catch (er) { qr.textContent = "No se pudo dibujar el código."; } }
+        }, 1500);
+      } });
+  }
+
   /* ---------- Aló! a Aló!: WebRTC directo (voz y video), señales por el chat ---------- */
   const AL = { vista: null, reloj: 0, chat: null };
   function uiAlo() {
@@ -2559,15 +2600,19 @@ const App = (() => {
   /* las que te llegan: Aló! suena y te muestra quién llama (cada 3 s mira si hay una) */
   async function vigilarLlamadas() {
     if (!Matrix.sesion() || !Llamadas.disponible() || !(await soyDueno())) return;
-    const e = await estadoLlamadas();
-    if (!e || e.activo === false || !e.llamada) return;
-    const l = e.llamada;
+    for (const redL of ["wa", "tg"]) {
+      const e = await estadoLlamadas(redL);
+      if (!e || e.activo === false || !e.llamada) continue;
+      sonarSiLlaman(e.llamada, redL);
+    }
+  }
+  function sonarSiLlaman(l, redL) {
     if (l.entrante && l.estado === "sonando" && LL.ultima !== l.id) {
       LL.ultima = l.id;
-      abrirVentanaLlamada({ num: l.con, saliente: false, video: !!l.video && Llamadas.hayVideo() });
+      abrirVentanaLlamada({ num: l.con, saliente: false, video: !!l.video && Llamadas.hayVideo(), red: redL });
       Llamadas.sonar(true);
-      const c = contactoPorNumero(l.con);
-      toast({ titulo: (l.video ? "🎥 " : "📞 ") + c.nombre, texto: l.video ? "Videollamada de WhatsApp" : "Te está llamando por WhatsApp", dura: 20000, red: "wa", alClick: () => contestarLlamada() });
+      const c = contactoPorNumero(l.con, redL);
+      toast({ titulo: (l.video ? "🎥 " : "📞 ") + c.nombre, texto: (l.video ? "Videollamada de " : "Te está llamando por ") + red(redL).nombre, dura: 20000, red: redL, alClick: () => contestarLlamada() });
       if (typeof window.aloParpadear === "function") try { window.aloParpadear(); } catch (er) { /* sin parpadeo */ }
     }
   }

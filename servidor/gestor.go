@@ -635,6 +635,9 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 		g.apagar("telegram")
 		time.Sleep(200 * time.Millisecond)
 		_ = g.encender("telegram")
+		if g.s.llamadas != nil {
+			g.s.llamadas.apagar() // las llamadas se encienden de nuevo con la clave de Telegram
+		}
 		responder(w, 200, g.estado("telegram", ses.Usuario, true, false))
 	}))
 	/* el inicio de sesión: la app le habla al puente a través del servidor, siempre a nombre de quien pide */

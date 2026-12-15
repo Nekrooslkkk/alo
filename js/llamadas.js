@@ -41,9 +41,11 @@ class Salida extends AudioWorkletProcessor {
 registerProcessor("alo-captura", Captura);
 registerProcessor("alo-salida", Salida);`;
 
-  /* url: ws(s)://…/_alo/llamadas/audio?access_token=… · nivel(mio, suyo): para la luz del micrófono */
-  async function empezarAudio(url, nivel = () => {}) {
+  /* url: ws(s)://…/_alo/llamadas/audio?access_token=… · nivel(mio, suyo): para la luz del micrófono
+     opc.opus: Telegram (48 kHz, el navegador codifica y decodifica Opus con WebCodecs); si no, WhatsApp (PCM 16 kHz) */
+  async function empezarAudio(url, nivel = () => {}, opc = {}) {
     pararAudio();
+    if (opc.opus) return empezarAudioOpus(url, nivel);
     const ctx = new AudioContext({ sampleRate: 16000, latencyHint: "interactive" });
     const mod = URL.createObjectURL(new Blob([PROCESADORES], { type: "text/javascript" }));
     await ctx.audioWorklet.addModule(mod);
@@ -77,9 +79,52 @@ registerProcessor("alo-salida", Salida);`;
     audio = a;
     return a;
   }
+  /* Telegram: Opus de 20 ms (960 muestras a 48 kHz) */
+  async function empezarAudioOpus(url, nivel) {
+    const ctx = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
+    const mod = URL.createObjectURL(new Blob([PROCESADORES], { type: "text/javascript" }));
+    await ctx.audioWorklet.addModule(mod);
+    URL.revokeObjectURL(mod);
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    const fuente = ctx.createMediaStreamSource(stream);
+    const cap = new AudioWorkletNode(ctx, "alo-captura");
+    const sal = new AudioWorkletNode(ctx, "alo-salida", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    const cero = ctx.createGain(); cero.gain.value = 0;
+    fuente.connect(cap); cap.connect(cero); cero.connect(ctx.destination); sal.connect(ctx.destination);
+    const ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    const a = { ctx, ws, stream, mudo: false, recibidos: 0, enviados: 0, opus: true };
+    const enc = new AudioEncoder({
+      output: chunk => { if (ws.readyState === 1 && !a.mudo) { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); ws.send(b.buffer); a.enviados++; } },
+      error: () => {}
+    });
+    enc.configure({ codec: "opus", sampleRate: 48000, numberOfChannels: 1, bitrate: 32000, opus: { frameDuration: 20000 } });
+    const dec = new AudioDecoder({
+      output: d => { const f = new Float32Array(d.numberOfFrames); d.copyTo(f, { planeIndex: 0, format: "f32-planar" }); d.close(); sal.port.postMessage(f, [f.buffer]); let p = 0; for (let k = 0; k < f.length; k += 16) p = Math.max(p, Math.abs(f[k])); nivel(null, p); },
+      error: () => {}
+    });
+    dec.configure({ codec: "opus", sampleRate: 48000, numberOfChannels: 1 });
+    let t = 0, tr = 0;
+    cap.port.onmessage = e => { /* 960 muestras a 48 kHz = 20 ms: un paquete Opus */
+      nivel(a.mudo ? 0 : e.data.p, null);
+      if (enc.state !== "configured") return;
+      enc.encode(new AudioData({ format: "f32", sampleRate: 48000, numberOfFrames: e.data.f.length, numberOfChannels: 1, timestamp: t, data: e.data.f }));
+      t += 20000;
+    };
+    ws.onmessage = e => {
+      if (!(e.data instanceof ArrayBuffer) || !e.data.byteLength || dec.state !== "configured") return;
+      dec.decode(new EncodedAudioChunk({ type: "key", timestamp: tr, data: e.data })); tr += 20000; a.recibidos++;
+    };
+    a.enc = enc; a.dec = dec;
+    if (ctx.state === "suspended") await ctx.resume();
+    if (window.AloAndroid && window.AloAndroid.enLlamada) try { window.AloAndroid.enLlamada(true); } catch (e) { /* APK vieja */ }
+    audio = a;
+    return a;
+  }
   function pararAudio() {
     if (!audio) return;
     const a = audio; audio = null;
+    try { if (a.enc && a.enc.state !== "closed") a.enc.close(); if (a.dec && a.dec.state !== "closed") a.dec.close(); } catch (e) { /* nada */ }
     if (window.AloAndroid && window.AloAndroid.enLlamada) try { window.AloAndroid.enLlamada(false); } catch (e) { /* APK vieja */ }
     try { a.ws.close(); } catch (e) { /* ya cerrado */ }
     a.stream.getTracks().forEach(t => t.stop());
@@ -124,6 +169,7 @@ registerProcessor("alo-salida", Salida);`;
   /* url: ws(s)://…/_alo/llamadas/video?access_token=… · local: <video> (tu cámara) · lienzo: <canvas> (su video) */
   async function empezarVideo(url, local, lienzo, opc = {}) {
     pararVideo();
+    const vp8 = !!opc.vp8, codec = vp8 ? "vp8" : CODEC, clave = vp8 ? (au => (au[0] & 1) === 0) : esClave; // Telegram: VP8
     const v = { ws: null, stream: null, enc: null, dec: null, t: 0, n: 0, clave: true, recibidos: 0, enviados: 0, camara: true, giro: 0 };
     video = v;
     const ws = new WebSocket(url);
@@ -138,16 +184,16 @@ registerProcessor("alo-salida", Salida);`;
         lienzo.style.transform = v.giro ? "rotate(" + v.giro * 90 + "deg)" : "";
         if (opc.alVer) opc.alVer();
       },
-      error: e => { if (opc.alError) opc.alError("decodificar: " + e.message); v.esperaClave = true; try { v.dec.reset(); v.dec.configure({ codec: CODEC, optimizeForLatency: true }); } catch (er) { /* nada */ } }
+      error: e => { if (opc.alError) opc.alError("decodificar: " + e.message); v.esperaClave = true; try { v.dec.reset(); v.dec.configure({ codec, optimizeForLatency: true }); } catch (er) { /* nada */ } }
     });
-    v.dec.configure({ codec: CODEC, optimizeForLatency: true });
+    v.dec.configure({ codec, optimizeForLatency: true });
     v.esperaClave = true;
     ws.onmessage = e => {
       if (typeof e.data === "string") { try { const m = JSON.parse(e.data); if (m.keyframe) v.clave = true; } catch (er) { /* nada */ } return; }
-      const au = new Uint8Array(e.data), clave = esClave(au);
-      if (v.esperaClave && !clave) return; // el decodificador parte con un cuadro completo
+      const au = new Uint8Array(e.data), esK = clave(au);
+      if (v.esperaClave && !esK) return; // el decodificador parte con un cuadro completo
       v.esperaClave = false;
-      try { v.dec.decode(new EncodedVideoChunk({ type: clave ? "key" : "delta", timestamp: v.recibidos * 66666, data: au })); v.recibidos++; } catch (er) { v.esperaClave = true; }
+      try { v.dec.decode(new EncodedVideoChunk({ type: esK ? "key" : "delta", timestamp: v.recibidos * 66666, data: au })); v.recibidos++; } catch (er) { v.esperaClave = true; }
     };
     /* tu cámara */
     v.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" } });
@@ -162,7 +208,7 @@ registerProcessor("alo-salida", Salida);`;
       error: e => { if (opc.alError) opc.alError("codificar: " + e.message); }
     });
     const ancho = local.videoWidth || 640, alto = local.videoHeight || 480;
-    v.enc.configure({ codec: CODEC, width: ancho - (ancho % 2), height: alto - (alto % 2), bitrate: 600000, framerate: 15, latencyMode: "realtime", avc: { format: "annexb" } });
+    v.enc.configure(Object.assign({ codec, width: ancho - (ancho % 2), height: alto - (alto % 2), bitrate: 600000, framerate: 15, latencyMode: "realtime" }, vp8 ? {} : { avc: { format: "annexb" } }));
     /* 15 cuadros por segundo desde el <video> (anda igual en el PC y en el celu) */
     v.t = setInterval(() => {
       if (!v.camara || local.readyState < 2 || v.enc.encodeQueueSize > 2) return;
