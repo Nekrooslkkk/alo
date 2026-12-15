@@ -1499,3 +1499,16 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .rg-origen{display:inline-block;padding:0 6px;border-radius:2px;background:#555;color:#fff;font-size:10.5px;font-weight:700}
 .rg-origen.o-app{background:#2a6fb3}.rg-origen.o-servidor{background:#7a4fb5}.rg-origen.o-whatsapp{background:#1d9c50}
 .rg-origen.o-instagram{background:#c13584}.rg-origen.o-messenger{background:#1877f2}.rg-origen.o-telegram{background:#2aa0d8}
+/* entrar en otro equipo con un código */
+.vincular{display:flex;flex-direction:column;gap:8px;padding:14px;text-align:center}
+.vc-codigo{display:flex;justify-content:center;align-items:center;gap:6px;margin:6px auto;padding:10px 18px;border:1px solid rgba(0,0,0,.7);border-radius:4px;
+  font:700 40px/1 "Lucida Console","Courier New",monospace;letter-spacing:8px;color:#eaffea;text-shadow:0 0 10px rgba(80,255,120,.6);
+  background:linear-gradient(180deg,#102414,#06120a);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 18px rgba(40,200,90,.25)}
+.vc-codigo span{width:12px}
+.vc-reloj{display:flex;flex-direction:column;align-items:center;gap:4px}
+.vc-reloj .vista-progreso{width:220px}
+.vc-reloj .vista-progreso.det i{transition:width 1s linear}
+.vc-dirs{margin:0 auto;padding:0;list-style:none;font-size:12px}
+.vc-dirs code{user-select:all}
+.lg-codigo{font:700 24px/1.2 "Lucida Console","Courier New",monospace!important;letter-spacing:6px;text-align:center}
+.lg-pista-codigo{display:block;margin:2px 0 6px;max-width:300px;font-size:11px;line-height:1.4;color:#d8e6f0;text-shadow:0 1px 2px #000}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -25,5 +26,30 @@ texto suelto`
 	}
 	if n := len(strings.Split(legible(en, 2), "\n")); n != 2 {
 		t.Fatalf("debía cortar a 2 líneas, quedaron %d", n)
+	}
+}
+
+func TestAleatorioN(t *testing.T) {
+	vistos := map[int]bool{}
+	for i := 0; i < 2000; i++ {
+		n := aleatorioN(10)
+		if n < 0 || n > 9 {
+			t.Fatal(n)
+		}
+		vistos[n] = true
+	}
+	if len(vistos) != 10 {
+		t.Fatalf("no salen todos los dígitos: %v", vistos)
+	}
+}
+
+func TestVigiaLog(t *testing.T) {
+	dir := t.TempDir()
+	erroresRuta = dir + "/errores.jsonl"
+	defer func() { erroresRuta = "" }()
+	_, _ = vigiaLog{}.Write([]byte("2026/12/13 04:12:14 puente prueba: listo\n2026/12/13 04:12:15 no se pudo encender el puente whatsapp: sin red\n"))
+	b, _ := os.ReadFile(erroresRuta)
+	if !strings.Contains(string(b), "no se pudo encender") || strings.Contains(string(b), "puente prueba: listo") {
+		t.Fatal(string(b))
 	}
 }

@@ -98,6 +98,16 @@ const Matrix = (() => {
     return Object.assign({ nombre: await nombrePropio() }, ses);
   }
 
+  /* entrar con el código que mostró otro equipo donde ya entraste (sin usuario ni contraseña) */
+  async function entrarConCodigo(servidor, codigo) {
+    const hs = await descubrir(servidor);
+    if (bloqueadoPorHttps(hs)) throw Object.assign(new Error("https"), { codigo: "ALO_HTTPS" });
+    const datos = await api("POST", "/_alo/vincular/entrar", { codigo, equipo: dispositivo() }, { hs });
+    guardarSesion(datos, hs);
+    arrancar();
+    return Object.assign({ nombre: await nombrePropio() }, ses);
+  }
+
   /* crear cuenta: primero pregunta qué pide el servidor (invitación o nada) y después la crea */
   async function crearCuenta(servidor, usuario, clave, invitacion) {
     const hs = await descubrir(servidor);
@@ -730,7 +740,7 @@ const Matrix = (() => {
     return api(metodo, ruta, cuerpo, opc);
   }
 
-  return { id, entrar, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+  return { id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

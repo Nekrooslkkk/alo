@@ -216,16 +216,18 @@ async function pruebas07(a, chatAna) {
   revisar(await hasta(a, () => /apagadas|al día|actualiz/i.test(document.querySelector('#opActRes').textContent) && !/Revisando/.test(document.querySelector('#opActRes').textContent), null, 15000), '«Buscar actualizaciones ahora» le pregunta al servidor y muestra lo que respondió: ' + await a.evaluate(() => document.querySelector('#opActRes').textContent));
   await a.screenshot({ path: OUT + 'p19-opciones-act.png' });
   await a.evaluate(() => Ventanas.cerrarTodas());
-  /* 0.7.3: «Reportar un error» junta lo que pasó con lo anotado por la app, el servidor y cada app conectada */
+  /* 0.7.4: los errores se anotan SOLOS en el servidor (errores.jsonl) y el dueño los ve en «Errores y problemas» */
   await a.evaluate(() => App.anotarError('prueba: algo falló a propósito'));
+  let anotado = false;
+  for (let i = 0; i < 40 && !anotado; i++) { await espera(250); anotado = fs.existsSync(path.join(datos, 'errores.jsonl')) && fs.readFileSync(path.join(datos, 'errores.jsonl'), 'utf8').includes('algo falló a propósito'); }
+  revisar(anotado, '0.7.4: un error de la app queda anotado solo en el servidor (errores.jsonl), sin apretar nada');
+  const rep = await a.evaluate(() => Matrix.alo('POST', '/_alo/reporte', { titulo: 'prueba', texto: 'prueba del reporte de un amigo' }));
+  revisar(rep.guardado && fs.readFileSync(path.join(datos, 'reportes.jsonl'), 'utf8').includes('prueba del reporte'), '0.7.4: «Contar un problema» queda guardado en el servidor (reportes.jsonl)');
   await a.click('#orbe'); await a.click('.inicio [data-m="reporte"]');
-  revisar(await hasta(a, () => { const p = document.querySelector('.rp-anexo'); return !!p && /Aló! \d/.test(p.textContent) && /\[servidor\]/.test(p.textContent) && /\[prueba\]/.test(p.textContent) && /algo falló a propósito/.test(p.textContent); }, null, 10000), '0.7.3: «Reportar un error» trae la versión, los registros del servidor y del puente, y los errores de la app');
-  fs.writeFileSync(OUT + 'reporte-anexo.txt', await a.evaluate(() => (document.querySelector('.rp-anexo') || {}).textContent || '(sin anexo)'));
-  revisar(await a.evaluate(() => !/(as|hs)_token["'=: ]+[A-Za-z0-9]{8}/.test(document.querySelector('.rp-anexo').textContent)), '0.7.3: el reporte no lleva tokens de los puentes');
-  await a.fill('#rpTexto', 'prueba del reporte');
-  await a.screenshot({ path: OUT + 'p20-reporte.png' });
-  const rep = await a.evaluate(() => Matrix.alo('POST', '/_alo/reporte', { titulo: 'prueba', texto: 'prueba del reporte' }));
-  revisar(rep.guardado && fs.readFileSync(path.join(datos, 'reportes.jsonl'), 'utf8').includes('prueba del reporte'), '0.7.3: el reporte queda guardado en el servidor (reportes.jsonl)');
+  revisar(await hasta(a, () => { const r = document.querySelector('.registro'); return !!r && /algo falló a propósito/.test(r.textContent) && /prueba del reporte de un amigo/.test(r.textContent) && !!document.querySelector('#rgCopiar'); }, null, 10000), '0.7.4: el dueño ve el registro (errores solos + lo que le contaron) con «Copiar todo»');
+  revisar(await a.evaluate(() => !/(as|hs)_token["'=: ]+[A-Za-z0-9]{8}/.test(document.querySelector('.registro').textContent) && !/github\.com\/.*issues/.test(document.body.innerHTML)), '0.7.4: sin tokens y sin mandar nada a GitHub');
+  await a.screenshot({ path: OUT + 'p20-registro.png' });
+  await a.evaluate(() => Ventanas.cerrarTodas());
   const sts = await a.evaluate(() => Matrix.stickersDelServidor());
   revisar(sts.length >= 1 && sts.every(s => /^mxc:\/\//.test(s.mxc)), '0.7.3: el servidor junta los stickers de todos tus chats (' + sts.length + ')');
   await a.evaluate(() => Ventanas.cerrarTodas());

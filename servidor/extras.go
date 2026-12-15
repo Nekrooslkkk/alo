@@ -4,13 +4,16 @@ package main
 // y los reportes guardados (para que Claude y Gemini los lean después).
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +25,7 @@ func (s *Servidor) rutasExtra(m *http.ServeMux) {
 	m.HandleFunc("POST /_alo/reporte", s.auth(s.reporte))
 	m.HandleFunc("POST /_alo/errores", s.auth(s.erroresApp))
 	m.HandleFunc("GET /_alo/errores", s.auth(s.verErrores))
+	s.rutasVincular(m)
 	m.HandleFunc("GET /_alo/yo", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		responder(w, 200, map[string]any{"usuario": ses.Usuario, "dueno": s.esDueno(ses, r)})
 	}))
@@ -363,4 +367,109 @@ type salidaSegura struct{}
 func (salidaSegura) Write(b []byte) (int, error) {
 	_, _ = os.Stdout.Write(b)
 	return len(b), nil
+}
+
+/*
+---------- entrar en otro equipo con un código (el celu, sin escribir la contraseña) ----------
+El equipo donde ya entraste pide un código de 6 números: dura 5 minutos y sirve una sola vez. En el otro equipo se
+escribe el código y queda adentro con la MISMA cuenta (y con su WhatsApp, Instagram… porque los puentes son de la
+cuenta, no del equipo). Contra el que quiera adivinar: 6 intentos fallidos por dirección cada 10 minutos.
+*/
+type codigoVincular struct {
+	usuario string
+	vence   time.Time
+}
+
+var (
+	vincularMu    sync.Mutex
+	codigosVinc   = map[string]codigoVincular{}
+	intentosVinc  = map[string][]time.Time{}
+	digitosVincul = "0123456789"
+)
+
+func (s *Servidor) rutasVincular(m *http.ServeMux) {
+	m.HandleFunc("POST /_alo/vincular", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		if ses.Puente != "" || s.esFantasma(ses.Usuario) {
+			fallo(w, 403, "M_FORBIDDEN", "Solo personas")
+			return
+		}
+		codigo := ""
+		for i := 0; i < 6; i++ {
+			codigo += string(digitosVincul[aleatorioN(10)])
+		}
+		vincularMu.Lock()
+		for k, c := range codigosVinc { // un código vivo por persona, y se barren los vencidos
+			if c.usuario == ses.Usuario || time.Now().After(c.vence) {
+				delete(codigosVinc, k)
+			}
+		}
+		codigosVinc[codigo] = codigoVincular{usuario: ses.Usuario, vence: time.Now().Add(5 * time.Minute)}
+		vincularMu.Unlock()
+		dirs := []string{}
+		s.mu.Lock()
+		puerto, afuera := s.cfg.Puerto, s.direccionAfuera()
+		s.mu.Unlock()
+		if afuera != "" {
+			dirs = append(dirs, afuera)
+		}
+		for _, d := range direcciones() {
+			dirs = append(dirs, "http://"+d[0]+":"+strconv.Itoa(puerto))
+		}
+		responder(w, 200, map[string]any{"codigo": codigo, "segundos": 300, "direcciones": dirs})
+	}))
+	m.HandleFunc("POST /_alo/vincular/entrar", func(w http.ResponseWriter, r *http.Request) {
+		var c struct {
+			Codigo string `json:"codigo"`
+			Equipo string `json:"equipo"`
+		}
+		_ = leerJSON(r, &c)
+		ip := ipDe(r)
+		vincularMu.Lock()
+		l := intentosVinc[ip]
+		hace := time.Now().Add(-10 * time.Minute)
+		for len(l) > 0 && l[0].Before(hace) {
+			l = l[1:]
+		}
+		intentosVinc[ip] = l
+		if len(l) >= 6 {
+			vincularMu.Unlock()
+			fallo(w, 429, "M_LIMIT_EXCEEDED", "Demasiados intentos: espera unos minutos y pide un código nuevo")
+			return
+		}
+		codigo := strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' {
+				return r
+			}
+			return -1
+		}, c.Codigo)
+		v, ok := codigosVinc[codigo]
+		if !ok || time.Now().After(v.vence) {
+			intentosVinc[ip] = append(l, time.Now())
+			vincularMu.Unlock()
+			fallo(w, 403, "M_FORBIDDEN", "Ese código no sirve (o ya venció): pide uno nuevo en el equipo donde ya entraste")
+			return
+		}
+		delete(codigosVinc, codigo) // sirve una sola vez
+		vincularMu.Unlock()
+		equipo := strings.TrimSpace(c.Equipo)
+		if equipo == "" {
+			equipo = "Equipo con código"
+		}
+		s.mu.Lock()
+		ses := s.nuevaSesion(v.usuario, limitar(equipo, 60))
+		s.mu.Unlock()
+		log.Printf("entraron con código a la cuenta %s (%s)", v.usuario, limitar(equipo, 60))
+		responder(w, 200, map[string]any{"user_id": v.usuario, "access_token": ses.Token, "device_id": ses.Dispositivo, "home_server": s.cfg.Nombre})
+	})
+}
+
+/* un número al azar en [0, n) con crypto/rand */
+func aleatorioN(n int) int {
+	var b [1]byte
+	for {
+		_, _ = rand.Read(b[:])
+		if int(b[0]) < 256-256%n {
+			return int(b[0]) % n
+		}
+	}
 }

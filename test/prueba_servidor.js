@@ -145,6 +145,27 @@ async function cerrarBienvenida(p, quien) {
     await b2.close();
   } else revisar(false, 'APK: no hay una IP de red para probar');
 
+  /* 0.7.4: entrar en otro equipo (el celu) con un código del PC, sin contraseña, y con los mismos chats */
+  await a.click('#orbe'); await a.click('.inicio [data-m="vincular"]');
+  revisar(await hasta(a, () => /^\d{3}\d{3}$/.test((document.querySelector('.vc-codigo') || {}).textContent || ''), null, 8000), '0.7.4: «Entrar en otro equipo» muestra un código de 6 números');
+  const codigoPc = await a.evaluate(() => document.querySelector('.vc-codigo').textContent);
+  await a.screenshot({ path: OUT + 's8-codigo.png' });
+  const b3 = await chromium.launch(), y = await (await b3.newContext({ ...devices['Pixel 7'] })).newPage(); hook(y, 'Celu2');
+  await y.goto(APP); await y.waitForTimeout(500);
+  await y.click('#lgSrvCambiar'); await y.fill('#lgSrvInput', 'localhost:' + PUERTO); await y.click('#lgSrvForm button[type=submit]');
+  await hasta(y, () => document.querySelector('#lgLuz').dataset.luz === 'ok');
+  await y.click('#lgCodigoBtn');
+  await y.fill('#lgCodigo', '000000'); await y.click('.lg-fila-codigo .flecha');
+  revisar(await hasta(y, () => /código no sirve|vencido|venció/i.test(document.querySelector('.lg-error').textContent), null, 6000), '0.7.4: un código malo no entra (y lo dice)');
+  await y.fill('#lgCodigo', codigoPc); await y.click('.lg-fila-codigo .flecha');
+  revisar(await hasta(y, () => !document.querySelector('#app').hidden, null, 10000), '0.7.4: con el código del PC entra sin contraseña');
+  revisar(await y.evaluate(() => /^@vicente:/.test(Matrix.sesion().usuario)), '0.7.4: entra con la MISMA cuenta del PC');
+  revisar(await hasta(y, () => Object.values(App._S.chats).some(ch => ch.mensajes.some(m => m.texto === 'Hola desde la APK')), null, 10000), '0.7.4: y ve los mismos chats');
+  const reuso = await y.evaluate(async c => { try { await fetch(Matrix.sesion().hs + '/_alo/vincular/entrar', { method: 'POST', body: JSON.stringify({ codigo: c }) }).then(r => { if (!r.ok) throw new Error(r.status); }); return 'entró'; } catch (e) { return 'no'; } }, codigoPc);
+  revisar(reuso === 'no', '0.7.4: el código sirve una sola vez');
+  await y.screenshot({ path: OUT + 's9-celu-con-codigo.png' });
+  await b3.close();
+
   revisar(!errores.length, 'sin errores de consola' + (errores.length ? ':\n  ' + errores.join('\n  ') : ''));
   await b.close();
   await apagar();

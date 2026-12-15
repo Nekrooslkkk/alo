@@ -184,7 +184,7 @@ const App = (() => {
           ${crear ? "" : `<button class="flecha" type="submit" aria-label="Entrar" title="Entrar">${glifo("g-flecha", "")}</button>`}</div>
         ${crear ? `<div class="lg-fila"><input type="password" id="lgClave2" placeholder="Repite la contraseña" aria-label="Repite la contraseña" autocomplete="new-password"></div>
           <div class="lg-inv"${pide ? "" : " hidden"}><div class="lg-fila"><input type="text" id="lgInvitacion" placeholder="Código de invitación (ALO-XXXX-XXXX)" aria-label="Código de invitación" autocomplete="off" autocapitalize="characters" maxlength="20"></div>
-            <small class="lg-pista" id="lgPistaInv">El código te lo da quien tiene el servidor. En el PC del servidor está en su ventana negra, o en Inicio ▸ Aló! ▸ Código de invitación.</small></div>
+            <small class="lg-pista" id="lgPistaInv">El código te lo da quien tiene el servidor (en su Aló!: Cuentas conectadas ▸ Invita a tus amigos).</small></div>
           <button class="btn-aero lg-crear" type="submit">Crear cuenta</button>` : `<button type="button" class="lg-olvide" id="lgOlvide">¿Olvidaste tu contraseña?</button>`}
         <div class="lg-como">Entrar como: <select id="lgEstado" aria-label="Estado al entrar">${estados}</select></div>
         <label class="lg-recordar"><input type="checkbox" id="lgRecordar"${recordar ? " checked" : ""}> Recordarme en este equipo</label>
@@ -207,7 +207,21 @@ const App = (() => {
     $("[data-tema-btn]", L).addEventListener("click", () => ponerTema(S.prefs.tema === "oscuro" ? "claro" : "oscuro"));
     if ($("#lgOlvide")) $("#lgOlvide").addEventListener("click", olvideClave);
     $("#lgAyuda").addEventListener("click", mostrarAyudaEnLogin);
-    if ($("#lgModo")) $("#lgModo").addEventListener("click", () => { modoLogin = modoLogin === "crear" ? "entrar" : "crear"; pintarLogin(); });
+    if ($("#lgModo")) $("#lgModo").addEventListener("click", () => { modoLogin = modoLogin === "entrar" ? "crear" : "entrar"; pintarLogin(); });
+    /* entrar con un código de otro equipo (el celu: sin escribir usuario ni contraseña) */
+    if (servidorActual() && modoLogin !== "crear") {
+      const f = $(".lg-form", L);
+      if (modoLogin === "codigo") {
+        $$(".lg-fila", f).forEach(x => { x.hidden = true; });
+        if ($("#lgOlvide", f)) $("#lgOlvide", f).hidden = true;
+        f.insertAdjacentHTML("afterbegin", `<div class="lg-fila lg-fila-codigo"><input type="text" id="lgCodigo" class="lg-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="Código de 6 números"><button class="flecha" type="submit" aria-label="Entrar" title="Entrar">${glifo("g-flecha", "")}</button></div>
+          <small class="lg-pista lg-pista-codigo">En el equipo donde ya entraste: orbe de Aló! ▸ <b>Entrar en otro equipo</b>. Te da un código de 6 números (dura 5 minutos). Entras con tu misma cuenta y con tu WhatsApp, Instagram y todo lo conectado.</small>`);
+        if ($("#lgModo")) $("#lgModo").textContent = "Entrar con usuario y contraseña";
+        setTimeout(() => { const c = $("#lgCodigo"); if (c) c.focus(); }, 50);
+      } else f.insertAdjacentHTML("beforeend", '<button type="button" class="lg-modo" id="lgCodigoBtn">Entrar con un código de otro equipo</button>');
+      const cb = $("#lgCodigoBtn", f);
+      if (cb) cb.addEventListener("click", () => { modoLogin = "codigo"; pintarLogin(); });
+    }
     $$(".lg-red", L).forEach(b => b.addEventListener("click", () => {
       const r = b.dataset.red, on = b.getAttribute("aria-pressed") !== "true";
       b.setAttribute("aria-pressed", on); S.prefs.redesDemo[r] = on; guardarPrefs();
@@ -282,10 +296,12 @@ const App = (() => {
     Sonido.despertar();
     const hs = servidorActual();
     if (!hs) return entrarLocal();
-    const nombre = $("#lgNombre").value.trim(), clave = $("#lgClave").value, err = $(".lg-error"), crear = modoLogin === "crear";
+    const conCodigo = modoLogin === "codigo", codigo = conCodigo ? ($("#lgCodigo").value || "").replace(/\D/g, "") : "";
+    const nombre = conCodigo ? "" : $("#lgNombre").value.trim(), clave = $("#lgClave").value, err = $(".lg-error"), crear = modoLogin === "crear";
     const fallar = t => { err.textContent = t; err.classList.add("mal"); $(".lg-logo").classList.remove("marcando"); $(".lg-form").animate([{ transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "translateX(-5px)" }, { transform: "none" }], { duration: 320 }); };
-    if (!nombre) return fallar("Escribe tu nombre de usuario.");
-    if (crear) {
+    if (conCodigo && codigo.length !== 6) return fallar("El código tiene 6 números.");
+    if (!conCodigo && !nombre) return fallar("Escribe tu nombre de usuario.");
+    if (conCodigo) { /* nada más que revisar */ } else if (crear) {
       if (!/^[a-zA-Z0-9._=-]{2,32}$/.test(nombre)) return fallar("El usuario solo puede tener letras sin tilde, números, punto, guion y guion bajo (2 a 32), sin espacios.");
       if (clave.length < 6) return fallar("La contraseña necesita al menos 6 caracteres.");
       if (clave !== $("#lgClave2").value) return fallar("Las dos contraseñas no son iguales.");
@@ -294,12 +310,12 @@ const App = (() => {
     err.classList.remove("mal");
     err.textContent = crear ? "Creando tu cuenta…" : "Entrando…";
     try {
-      const ses = crear ? await Matrix.crearCuenta(hs, nombre, clave, ($("#lgInvitacion") || {}).value) : await Matrix.entrar(hs, nombre, clave);
+      const ses = conCodigo ? await Matrix.entrarConCodigo(hs, codigo) : crear ? await Matrix.crearCuenta(hs, nombre, clave, ($("#lgInvitacion") || {}).value) : await Matrix.entrar(hs, nombre, clave);
       const previa = S.cuenta && S.cuenta.usuario === ses.usuario ? S.cuenta : null;
       /* primera vez de esta cuenta en este equipo: sin chats de muestra (se prenden en Cuentas conectadas) */
       if (!previa) { S.prefs.demo = false; guardarPrefs(); Demo.detener(); }
       S.cuenta = Object.assign({ emoji: "😎", fondo: "f1", mensaje: "" }, previa || {}, {
-        nombre: ses.nombre || (previa && previa.nombre) || nombre, usuario: ses.usuario, servidor: ses.hs, modo: "servidor",
+        nombre: ses.nombre || (previa && previa.nombre) || nombre || ses.usuario.replace(/^@/, "").split(":")[0], usuario: ses.usuario, servidor: ses.hs, modo: "servidor",
         estado: $("#lgEstado").value, creada: (previa && previa.creada) || Date.now()
       });
       delete S.cuenta.clave; delete S.cuenta.sal;
@@ -315,6 +331,7 @@ const App = (() => {
   function mensajeError(e, hs, crear) {
     if (e.codigo === "ALO_HTTPS") return "Esta página es segura (https) y el navegador no la deja hablar con un servidor de la casa (http). Abre Aló! desde " + mostrarServidor(hs) + " o usa la app para Windows o Android.";
     if (e instanceof TypeError) return "No responde el servidor " + mostrarServidor(hs) + ". ¿Está encendido? ¿Estás en la misma red WiFi?";
+    if (e.codigo === "M_FORBIDDEN" && modoLogin === "codigo") return e.message || "Ese código no sirve: pide uno nuevo.";
     if (e.codigo === "M_FORBIDDEN" && !crear) return "Usuario o contraseña incorrectos.";
     if (e.codigo === "M_LIMIT_EXCEEDED") return "Demasiados intentos. Espera un minuto y prueba de nuevo.";
     return e.message || "Algo salió mal.";
@@ -2238,6 +2255,38 @@ const App = (() => {
         $("#rgContar", cuerpo).onclick = () => { soyDueno.v = false; reportarError().finally(() => { soyDueno.v = true; }); };
       } });
   }
+  /* «Entrar en otro equipo»: un código de 6 números (5 minutos, una vez) para entrar en el celu sin contraseña */
+  function abrirVincular() {
+    Ventanas.abrir({ id: "vincular", titulo: "Entrar en otro equipo", icono: glifo("g-cuentas", ""), ancho: 440, alto: 470, sinMax: true,
+      contenido: cuerpo => {
+        let reloj = 0;
+        const pedir = async () => {
+          clearInterval(reloj);
+          cuerpo.innerHTML = '<div class="v-scroll vincular"><p class="nota">Pidiendo un código…</p></div>';
+          let r;
+          try { r = await Matrix.alo("POST", "/_alo/vincular", {}); } catch (e) { cuerpo.innerHTML = `<div class="v-scroll vincular"><p class="nota">No se pudo: ${esc(e.message)}</p></div>`; return; }
+          const fin = Date.now() + r.segundos * 1000;
+          cuerpo.innerHTML = `<div class="v-scroll vincular">
+            <p>En tu celu abre Aló!, toca <b>«Entrar con un código de otro equipo»</b> y escribe:</p>
+            <div class="vc-codigo" aria-label="Código">${esc(r.codigo.slice(0, 3))}<span></span>${esc(r.codigo.slice(3))}</div>
+            <div class="vc-reloj"><span class="vista-progreso det"><i style="width:100%"></i></span><small id="vcQueda"></small></div>
+            <p class="nota">Entras con <b>tu misma cuenta</b>: tus chats de WhatsApp, Instagram y todo lo que conectaste ya están ahí (viven en tu servidor, no en el equipo). El código sirve una sola vez.</p>
+            ${(r.direcciones || []).length ? `<p class="nota">Si el celu te pregunta el servidor, usa ${r.direcciones.length > 1 ? "una de estas (la primera si estás fuera de la casa)" : "esta"}:</p><ul class="vc-dirs">${r.direcciones.map(d => `<li><code>${esc(d)}</code></li>`).join("")}</ul>` : ""}
+            <div class="pt-acciones"><button type="button" class="btn" id="vcOtro">Otro código</button></div></div>`;
+          $("#vcOtro", cuerpo).onclick = pedir;
+          const i = $(".vista-progreso i", cuerpo), q = $("#vcQueda", cuerpo);
+          const tic = () => {
+            const s = Math.max(0, Math.round((fin - Date.now()) / 1000));
+            if (!cuerpo.isConnected) return clearInterval(reloj);
+            i.style.width = (s * 100 / r.segundos) + "%";
+            q.textContent = s ? "Vence en " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : "Venció: pide otro código";
+            if (!s) clearInterval(reloj);
+          };
+          tic(); reloj = setInterval(tic, 1000);
+        };
+        pedir();
+      } });
+  }
   /* al abrir: si un amigo te contó algo nuevo, te avisa */
   async function revisarReportes() {
     if (!Matrix.sesion() || !(await soyDueno())) return;
@@ -2706,7 +2755,7 @@ const App = (() => {
     const estados = Object.keys(ESTADOS).map(k => `<button type="button" role="menuitemradio" data-est="${k}" aria-checked="${y.estado === k}"><i class="punto" style="background:${COLOR_ESTADO[k]};color:${COLOR_ESTADO[k]}"></i>${esc(nombreEstado(k))}</button>`).join("");
     const m = nodo(`<div class="inicio" role="menu" aria-label="Menú de Aló!">
       <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}
-        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
+        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${enServidor() ? prog("vincular", "g-cuentas", "Entrar en otro equipo", "Tu celu, con un código (sin contraseña)", "#1f7a3a") : ""}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
       <div class="inicio-der"><div class="yo">${avatarHtml(y, 40, { punto: false })}<b>${esc(y.nombre)}</b></div>
         <div class="tit">Mi estado</div>${estados}<hr>
         <button class="apagar" data-m="salir" role="menuitem">${glifo("g-salir", "")} Cerrar sesión</button></div></div>`);
@@ -2719,7 +2768,7 @@ const App = (() => {
       const x = e.target.closest("[data-m]");
       if (!x) return;
       cerrarInicio();
-      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, reporte: reportarError, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
+      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, reporte: reportarError, vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
     });
   }
   function cerrarInicio() { $$(".inicio").forEach(m => m.remove()); const o = $("#orbe"); if (o) o.setAttribute("aria-expanded", "false"); }
