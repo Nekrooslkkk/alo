@@ -1512,3 +1512,22 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .vc-dirs code{user-select:all}
 .lg-codigo{font:700 24px/1.2 "Lucida Console","Courier New",monospace!important;letter-spacing:6px;text-align:center}
 .lg-pista-codigo{display:block;margin:2px 0 6px;max-width:300px;font-size:11px;line-height:1.4;color:#d8e6f0;text-shadow:0 1px 2px #000}
+/* correo de verdad: cuentas */
+.cuentas-correo{display:flex;flex-direction:column;gap:7px;padding:12px}
+.cc-fila{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:9px;padding:7px 9px;border:1px solid var(--linea);border-radius:var(--r);background:rgba(255,255,255,.03)}
+.cc-ico{width:32px;height:32px;display:grid;place-items:center;border-radius:3px;font:700 16px "Segoe UI",Tahoma,sans-serif;color:#fff;background:linear-gradient(180deg,#5aa0e6,#1d5fa8);border:1px solid rgba(0,0,0,.5)}
+.cc-txt{min-width:0;display:flex;flex-direction:column;gap:2px}
+.cc-txt b{font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+.cc-txt small{font-size:11px;color:var(--ink3)}
+.cc-mal{color:#ff8f7a!important}
+.cc-ms{font-size:11.5px;color:var(--ink2)}
+.cc-ms b{display:block;margin:4px 0;font:700 22px/1 "Lucida Console","Courier New",monospace;letter-spacing:3px;color:var(--ink)}
+.cc-form{display:flex;flex-direction:column;gap:6px}
+.cc-ayuda{font-size:11.5px;line-height:1.45;color:var(--ink2)}
+.cc-ayuda:empty{display:none}
+.correo-cuentas .c-fbtn{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-cuenta{display:inline-block;margin-right:5px;padding:0 4px;border-radius:2px;background:rgba(var(--ac),.18);color:var(--ink2);font-style:normal;font-size:10px}
+/* barra del correo: los botones no se montan (y la marca baja a su propia línea si no cabe) */
+.correo-bar-top{flex-wrap:wrap;row-gap:4px}
+.correo-bar-top .btn{min-height:26px;padding:3px 9px;white-space:nowrap}
+.correo-bar-top .correo-marca{margin-left:auto;white-space:nowrap}

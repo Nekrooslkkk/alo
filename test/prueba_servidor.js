@@ -17,8 +17,12 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 const datos = fs.mkdtempSync(path.join(os.tmpdir(), 'alo-srv-'));
 fs.writeFileSync(path.join(datos, 'config.json'), JSON.stringify({ nombre_servidor: 'alo', puerto: PUERTO, invitacion: CODIGO }));
 let proceso = null;
+/* el correo de prueba (IMAP + SMTP con su propio certificado): test/correo-prueba */
+const CORREO_BIN = path.join(__dirname, 'correo-prueba', 'bin', 'correo-prueba'), correoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alo-correo-'));
+let correoProc = null;
+if (fs.existsSync(CORREO_BIN)) correoProc = spawn(CORREO_BIN, [correoDir], { stdio: 'ignore' });
 async function encender() {
-  proceso = spawn(BIN, ['-datos', datos], { stdio: ['ignore', 'pipe', 'pipe'] });
+  proceso = spawn(BIN, ['-datos', datos], { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { ALO_CORREO_CA: path.join(correoDir, 'ca.pem') }) });
   for (let i = 0; i < 50; i++) { try { if ((await fetch(SRV + '_matrix/client/versions')).ok) return; } catch (e) { /* todavía no */ } await espera(100); }
   throw new Error('el servidor no encendió');
 }
@@ -166,8 +170,38 @@ async function cerrarBienvenida(p, quien) {
   await y.screenshot({ path: OUT + 's9-celu-con-codigo.png' });
   await b3.close();
 
+  /* 0.7.4: correo de verdad (IMAP/SMTP): agregar la cuenta, leer, bajar el adjunto y responder */
+  if (correoProc && fs.existsSync(path.join(correoDir, 'puertos.json'))) {
+    const pc = JSON.parse(fs.readFileSync(path.join(correoDir, 'puertos.json'), 'utf8'));
+    await a.evaluate(() => { Ventanas.cerrarTodas(); });
+    await a.click('.a-item[data-f="mail"]');
+    revisar(await hasta(a, () => !!document.querySelector('[data-correo="cuentas"]'), null, 6000), '0.7.4: el Correo está a mano aunque no haya correos, con «Cuentas de correo»');
+    await a.click('[data-correo="cuentas"]');
+    await a.fill('#ccCorreo', 'username@localhost'); await a.fill('#ccClave', 'password');
+    await a.click('.cc-form details summary');
+    await a.fill('#ccImap', 'localhost:' + pc.imap); await a.fill('#ccSmtp', 'localhost:' + pc.smtp); await a.fill('#ccLogin', 'username');
+    await a.click('#ccAgregar');
+    revisar(await hasta(a, () => Object.values(App._S.chats).some(ch => ch.con === 'correo' && /crónica/.test((ch.mensajes[0] || {}).asunto || '')), null, 20000), '0.7.4: agrega la cuenta y llegan los correos de verdad (asunto con tilde)');
+    await a.screenshot({ path: OUT + 's10-cuentas-correo.png' });
+    await a.evaluate(() => Ventanas.cerrarTodas());
+    const idPauta = await a.evaluate(() => Object.values(App._S.chats).find(ch => ch.con === 'correo' && /crónica/.test(ch.mensajes[0].asunto)).id);
+    await a.click(`#items [data-chat="${idPauta}"]`);
+    revisar(await hasta(a, () => /se entrega el viernes/.test((document.querySelector('.hm-cuerpo') || {}).textContent || '') && /pauta\.txt/.test(document.querySelector('.hm-adjuntos').textContent), null, 8000), '0.7.4: se lee el correo con su adjunto');
+    const [bajada] = await Promise.all([a.waitForEvent('download', { timeout: 10000 }).catch(() => null), a.click('.hm-adjuntos [data-adj]')]);
+    revisar(!!bajada && bajada.suggestedFilename() === 'pauta.txt', '0.7.4: el adjunto se baja de verdad');
+    await a.screenshot({ path: OUT + 's11-correo.png' });
+    await a.click('[data-hm="responder"]');
+    await a.waitForSelector('#hmDe');
+    await a.fill('#hmTexto', 'Gracias profe, el viernes la mando.');
+    await a.click('#hmEnviar');
+    let mandado = '';
+    for (let i = 0; i < 40 && !/Re:[ _]Pauta/.test(mandado); i++) { await espera(250); try { mandado = fs.readFileSync(path.join(correoDir, 'enviados.txt'), 'utf8'); } catch (e) { /* todavía no */ } }
+    revisar(/Re:[ _]Pauta/.test(mandado) && /In-Reply-To: <pauta@uc\.cl>/.test(mandado) && /el viernes la mando/.test(mandado), '0.7.4: la respuesta sale de verdad por SMTP (con In-Reply-To)');
+  } else revisar(false, '0.7.4: falta el correo de prueba (cd test/correo-prueba && go build -o bin/correo-prueba .)');
+
   revisar(!errores.length, 'sin errores de consola' + (errores.length ? ':\n  ' + errores.join('\n  ') : ''));
   await b.close();
+  if (correoProc) correoProc.kill();
   await apagar();
   fs.rmSync(datos, { recursive: true, force: true });
   console.log(fallas.length ? `\n${fallas.length} falla(s).` : '\nTodo verde.');

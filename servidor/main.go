@@ -236,6 +236,7 @@ func main() {
 	}
 	s.prepararWeb()
 	s.gestor = nuevoGestor(s, filepath.Join(*datos, "puentes"), *dirPuentes)
+	s.correo = nuevoCorreo(s, *datos)
 	cartel(s.cfg, *datos)
 	srv := &http.Server{Handler: s.rutas(s.manejadorWeb()), ReadHeaderTimeout: 15 * time.Second}
 	reiniciar := func(ruta string) {
@@ -258,6 +259,7 @@ func main() {
 	}
 	go s.gestor.arrancar()
 	go s.vigilarErroresPuentes()
+	go s.correo.andar()
 	go s.actualizarSolo(reiniciar)
 	go s.vigilarAfuera()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

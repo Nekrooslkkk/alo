@@ -128,6 +128,7 @@ type Servidor struct {
 	porToken    map[string]*Appservice                 // puente por su as_token
 	datosSala   map[string]map[string]map[string]*Dato // datos por sala: persona → sala → tipo (archivado, silenciado…)
 	gestor      *Gestor                                // enciende y apaga los puentes (gestor.go)
+	correo      *Correo                                // las cuentas de correo de cada persona (correo.go)
 	web         *WebActual                             // la app web que se sirve (actualizar.go)
 	afuera      string                                 // la dirección de Tailscale Funnel, si está encendido (afuera.go)
 	revisarYa   chan struct{}                          // "Buscar actualizaciones ahora" (actualizar.go)

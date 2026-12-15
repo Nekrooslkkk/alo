@@ -15,3 +15,4 @@ node_modules/
 /instalador/recursos/MicrosoftEdgeWebview2Setup.exe
 /test/puente-prueba/bin/
 servidor/servidor
+/test/correo-prueba/bin/
