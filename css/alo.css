@@ -1439,3 +1439,63 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .c-llamar:hover svg{color:#7df0a4}
 .ll-contestar svg{width:17px;height:17px;fill:#fff}
 .pt-aviso-codigo{margin:4px 0 8px;padding:7px 9px;border-radius:3px;border:1px solid rgba(255,110,90,.55);background:rgba(255,90,60,.12);font-size:12px;color:var(--ink)}
+
+/* ================= 0.7.4 ================= */
+/* Comunidades: tarjeta de dos líneas (antes «Ver comunidad ›» quedaba apretado en la misma línea) */
+button.g-comunidad{display:flex;align-items:center;gap:9px;width:calc(100% - 8px);margin:10px 4px 2px;padding:6px 8px;border:1px solid var(--linea);border-radius:var(--r);
+  background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,0));font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)}
+.g-comunidad .com-av{width:30px;height:30px;font-size:14px}
+.com-txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.com-txt b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--grupo-txt)}
+.com-txt small{font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-comunidad .com-ver{margin-left:0;flex:none;font-size:20px;line-height:1;color:var(--ink3);transition:transform .15s,color .15s}
+.g-comunidad:hover .com-ver{transform:translateX(2px);color:rgb(var(--ac))}
+/* «Nuevo chat»: una fila chica debajo de Archivados (ya no la tarjeta grande arriba de todo) */
+.fila.fila-carpeta.nuevo-chat{border:1px dashed rgba(var(--ac),.55);margin:2px 0 6px;background:rgba(var(--ac),.06)}
+.fila-carpeta .nc-mas{grid-row:auto;width:auto;height:auto;font-size:20px;border:0;background:none}
+/* la carga de mensajes con progreso de verdad (barra que se llena, como copiar archivos en Vista) */
+.vista-progreso.det i{left:0;transform:none;animation:none;-webkit-mask-image:none;mask-image:none;transition:width .6s ease;overflow:hidden}
+.vista-progreso.det i::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.55),rgba(255,255,255,0));
+  transform:translateX(-120%);animation:brilloLleno 2.2s ease-in-out infinite}
+@keyframes brilloLleno{0%{transform:translateX(-120%)}70%,100%{transform:translateX(320%)}}
+.vista-progreso.det.grande{width:min(320px,80%);height:16px}
+.cargando-barra .cg-txt b{color:var(--ink)}
+.c-carga-grande .cg-grande{margin:2px 0 8px;font-size:14px}
+.c-carga-grande .cg-grande b{font-size:18px;color:var(--ink)}
+.c-carga-grande .copia-vista{padding:0 0 4px}
+.c-carga-grande .btn-aero{margin-top:10px}
+.f-cargando{color:var(--ink3);animation:latido 1.6s ease-in-out infinite}
+@keyframes latido{50%{opacity:.45}}
+.c-cargando-chat{display:flex;flex-direction:column;align-items:center;gap:8px;margin:40px auto;max-width:330px;text-align:center;color:var(--ink2);font-size:12.5px}
+.c-cargando-chat b{color:var(--ink);font-size:14px}
+:root.liviano .f-cargando{animation:none}
+/* info del chat: enlaces */
+.info-enlaces{display:flex;flex-direction:column;gap:3px;margin:0 0 8px}
+.ie-fila{display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:8px;padding:5px 7px;border:1px solid transparent;border-radius:var(--r);color:var(--ink);text-decoration:none}
+.ie-fila:hover{background:var(--hover);border-color:var(--hover-borde)}
+.ie-ico{font:16px var(--emo);text-align:center}
+.ie-txt{min-width:0;display:flex;flex-direction:column}
+.ie-txt b{font-size:12.5px;color:var(--link)}
+.ie-txt small,.ie-de{font-size:10.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* stickers: pestañas (Mis stickers / Instagram) y paquetes */
+.ps-tabs{display:flex;gap:2px;padding:5px 6px 0;border-bottom:1px solid var(--linea)}
+.ps-tabs button{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid transparent;border-bottom:0;border-radius:3px 3px 0 0;background:none;color:var(--ink2);font-size:11.5px;cursor:pointer}
+.ps-tabs button .red-ico{width:13px;height:13px}
+.ps-tabs button[aria-pressed="true"]{background:var(--cliente2);border-color:var(--linea);color:var(--ink);font-weight:700}
+.ps-paquete{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px;border:1px solid transparent;border-radius:var(--r);background:none;color:var(--ink2);cursor:pointer}
+.ps-paquete:hover{background:var(--hover);border-color:var(--hover-borde)}
+.ps-paquete img,.ps-paquete span{width:44px;height:44px;object-fit:contain;font:30px/44px var(--emo);text-align:center}
+.ps-paquete small{font-size:10.5px;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-volver{grid-column:1/-1;justify-self:start;padding:2px 8px;border:0;background:none;color:var(--link);font-size:11.5px;cursor:pointer}
+/* registro de errores (lo ve el dueño del servidor) */
+.registro{display:flex;flex-direction:column;gap:6px;padding:12px}
+.registro .sec{margin:10px 0 2px;font-size:13px}
+.rg-item{padding:6px 8px;border:1px solid var(--linea);border-radius:var(--r);background:rgba(0,0,0,.12);font-size:11.5px}
+.rg-item small{color:var(--ink3)}
+.rg-item code{display:block;margin-top:3px;white-space:pre-wrap;word-break:break-word;font:11px/1.4 "Lucida Console","Courier New",monospace;color:var(--ink2)}
+.rg-item p{margin:4px 0 0;white-space:pre-wrap}
+.rg-reporte{border-color:rgba(var(--ac),.45);background:rgba(var(--ac),.08)}
+.rg-origen{display:inline-block;padding:0 6px;border-radius:2px;background:#555;color:#fff;font-size:10.5px;font-weight:700}
+.rg-origen.o-app{background:#2a6fb3}.rg-origen.o-servidor{background:#7a4fb5}.rg-origen.o-whatsapp{background:#1d9c50}
+.rg-origen.o-instagram{background:#c13584}.rg-origen.o-messenger{background:#1877f2}.rg-origen.o-telegram{background:#2aa0d8}

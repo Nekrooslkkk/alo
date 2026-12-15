@@ -30,7 +30,7 @@ servidor() {
   copiar_app servidor/web
   echo "Aquí va la app web al empaquetar (scripts/empaquetar.sh). No se edita a mano." > servidor/web/LEEME.txt
   (cd servidor && go build -trimpath -ldflags "-s -w -X main.VERSION=$VERSION" -o AloServidor .)
-  (cd servidor && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.VERSION=$VERSION" -o ../dist/AloServidor.exe .)
+  (cd servidor && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.VERSION=$VERSION" -o ../dist/AloServidor.exe .)
   echo "servidor $VERSION listo: servidor/AloServidor (Linux) y dist/AloServidor.exe"
 }
 

@@ -17,9 +17,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -75,6 +78,8 @@ const (
 	tpmRightButton   = 0x0002
 	mfString         = 0x0000
 	mfSeparator      = 0x0800
+	mfChecked        = 0x0008
+	mfPopup          = 0x0010
 	nimAdd           = 0
 	nimModify        = 1
 	nimDelete        = 2
@@ -612,30 +617,125 @@ func copiar(dst []uint16, s string) {
 	copy(dst, u)
 }
 
+/*
+el menú de la bandeja (la flechita de al lado del reloj): lo útil sin abrir la ventana entera.
+Lo de la app (nuevo chat, ir a…, tu estado, errores) se le pide a la app con window.AloBandeja(acción).
+*/
+var silencioHasta time.Time // «No molestar 1 hora»: sin globitos ni sonidos hasta esa hora
+
 func menuBandeja(h uintptr) {
 	m, _, _ := pCreatePopupMenu.Call()
 	if m == 0 {
 		return
 	}
 	defer pDestroyMenu.Call(m)
-	agregar := func(id uintptr, t string) {
+	en := func(menu, id uintptr, t string, marcado bool) {
 		p, _ := windows.UTF16PtrFromString(t)
-		pAppendMenu.Call(m, mfString, id, uintptr(unsafe.Pointer(p)))
+		f := uintptr(mfString)
+		if marcado {
+			f |= mfChecked
+		}
+		pAppendMenu.Call(menu, f, id, uintptr(unsafe.Pointer(p)))
+	}
+	agregar := func(id uintptr, t string) { en(m, id, t, false) }
+	raya := func() { pAppendMenu.Call(m, mfSeparator, 0, 0) }
+	sub := func(t string) uintptr {
+		s, _, _ := pCreatePopupMenu.Call()
+		p, _ := windows.UTF16PtrFromString(t)
+		pAppendMenu.Call(m, mfPopup, s, uintptr(unsafe.Pointer(p)))
+		return s
 	}
 	agregar(1, "Abrir Aló!")
-	pAppendMenu.Call(m, mfSeparator, 0, 0)
+	agregar(10, "Nuevo chat…")
+	ir := sub("Ir a")
+	en(ir, 11, "Chats", false)
+	en(ir, 12, "Estados", false)
+	en(ir, 13, "Correo", false)
+	raya()
+	est := sub("Mi estado")
+	for i, e := range []string{"Disponible", "Ocupado", "Ausente", "Aparecer desconectado"} {
+		en(est, uintptr(20+i), e, false)
+	}
+	callado := time.Now().Before(silencioHasta)
+	if callado {
+		en(m, 30, "No molestar (hasta las "+silencioHasta.Format("15:04")+")", true)
+	} else {
+		agregar(30, "No molestar 1 hora")
+	}
+	raya()
+	agregar(40, "Errores y problemas…")
+	agregar(41, "Buscar actualizaciones")
+	agregar(42, "Reiniciar el servidor")
+	agregar(43, "Abrir la carpeta de Aló!")
+	raya()
+	en(m, 50, "Abrir Aló! al encender el PC", config().Inicio)
 	agregar(2, "Salir de Aló!")
 	var p punto
 	pGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
 	pFrente.Call(h) // sin esto el menú no se cierra al hacer clic afuera
 	cmd, _, _ := pTrackPopupMenu.Call(m, tpmReturnCmd|tpmRightButton, uintptr(p.X), uintptr(p.Y), 0, h, 0)
 	pPostMessage.Call(h, wmNull, 0, 0)
+	app := func(accion string, alFrente bool) {
+		if alFrente {
+			traerAlFrente()
+		}
+		evaluar(fmt.Sprintf("window.AloBandeja&&window.AloBandeja(%q)", accion))
+	}
 	switch cmd {
 	case 1:
 		traerAlFrente()
 	case 2:
 		salirDelTodo()
+	case 10:
+		app("nuevo", true)
+	case 11, 12, 13:
+		app([]string{"chats", "estados", "correo"}[cmd-11], true)
+	case 20, 21, 22, 23:
+		app("estado:"+[]string{"en_linea", "ocupado", "ausente", "desconectado"}[cmd-20], false)
+	case 30:
+		if callado {
+			silencioHasta = time.Time{}
+		} else {
+			silencioHasta = time.Now().Add(time.Hour)
+		}
+		app(fmt.Sprintf("silencio:%d", silencioHasta.UnixMilli()), false)
+	case 40:
+		app("errores", true)
+	case 41:
+		select {
+		case revisarYa <- struct{}{}:
+		default:
+		}
+		app("actualizar", false)
+	case 42:
+		go reiniciarServidor()
+	case 43:
+		abrirCarpeta(filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo"))
+	case 50:
+		cfgVentanaMu.Lock()
+		cfgVentana.Inicio = !cfgVentana.Inicio
+		on := cfgVentana.Inicio
+		cfgVentanaMu.Unlock()
+		guardarConfigVentana()
+		_ = ponerInicio(on)
 	}
+}
+
+/* «Reiniciar el servidor»: se cierra el que está y Aló! enciende uno nuevo (sin ventanas) */
+func reiniciarServidor() {
+	k := exec.Command("taskkill", "/f", "/im", "AloServidor.exe")
+	k.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	_ = k.Run()
+	time.Sleep(1500 * time.Millisecond)
+	ok := encenderServidor()
+	anotar("servidor reiniciado desde la bandeja: %v", ok)
+	evaluar(fmt.Sprintf("window.AloBandeja&&window.AloBandeja(%q)", map[bool]string{true: "servidor:ok", false: "servidor:no"}[ok]))
+}
+
+func abrirCarpeta(dir string) {
+	verbo, _ := windows.UTF16PtrFromString("open")
+	d, _ := windows.UTF16PtrFromString(dir)
+	windows.ShellExecute(0, verbo, d, nil, nil, windows.SW_SHOWNORMAL)
 }
 
 func salirDelTodo() {
@@ -719,6 +819,9 @@ func mostrarAviso(datos string) {
 	}
 	b, _ := json.Marshal(m)
 	datos = string(b)
+	if time.Now().Before(silencioHasta) {
+		return // «No molestar» desde la bandeja
+	}
 	if avisoW == nil || hwndAviso == 0 || !config().Avisos {
 		anotar("globito pedido, pero no hay globito (creado: %v, encendido: %v)", avisoW != nil, config().Avisos)
 		return

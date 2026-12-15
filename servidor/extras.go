@@ -5,12 +5,14 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,6 +20,176 @@ func (s *Servidor) rutasExtra(m *http.ServeMux) {
 	m.HandleFunc("GET /_alo/stickers", s.auth(s.stickers))
 	m.HandleFunc("GET /_alo/registros", s.auth(s.registros))
 	m.HandleFunc("POST /_alo/reporte", s.auth(s.reporte))
+	m.HandleFunc("POST /_alo/errores", s.auth(s.erroresApp))
+	m.HandleFunc("GET /_alo/errores", s.auth(s.verErrores))
+	m.HandleFunc("GET /_alo/yo", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		responder(w, 200, map[string]any{"usuario": ses.Usuario, "dueno": s.esDueno(ses, r)})
+	}))
+}
+
+/*
+---------- el registro de errores (solo, sin apretar nada) ----------
+errores.jsonl junta, en una línea por error: lo que falla en la app de cada persona (la app lo manda sola), lo que
+el servidor anota como problema y los errores de cada puente. Lo lee el dueño en Aló! y lo leen las IA.
+*/
+var (
+	erroresMu     sync.Mutex
+	erroresRuta   string
+	erroresVistos = map[string]time.Time{} // lo mismo repetido no se anota de nuevo antes de 10 minutos
+	erroresCupo   = map[string][]time.Time{}
+)
+
+func anotarErrorEn(origen, usuario, equipo, version, texto string) {
+	texto = strings.TrimSpace(taparSecretos(texto))
+	if texto == "" || erroresRuta == "" {
+		return
+	}
+	if len(texto) > 2000 {
+		texto = texto[:2000]
+	}
+	erroresMu.Lock()
+	defer erroresMu.Unlock()
+	clave := origen + "|" + usuario + "|" + texto
+	if t, ok := erroresVistos[clave]; ok && time.Since(t) < 10*time.Minute {
+		return
+	}
+	erroresVistos[clave] = time.Now()
+	if len(erroresVistos) > 2000 {
+		erroresVistos = map[string]time.Time{}
+	}
+	if fi, err := os.Stat(erroresRuta); err == nil && fi.Size() > 2<<20 {
+		_ = os.Rename(erroresRuta, erroresRuta+".1")
+	}
+	linea, _ := json.Marshal(map[string]any{"fecha": time.Now().Format(time.RFC3339), "origen": origen, "usuario": usuario,
+		"equipo": equipo, "version": version, "texto": texto})
+	f, err := os.OpenFile(erroresRuta, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write(append(linea, '\n'))
+	f.Close()
+}
+
+/* el registro del servidor: lo que suena a problema también va a errores.jsonl */
+type vigiaLog struct{}
+
+var pareceError = regexp.MustCompile(`(?i)\b(error|errores|falló|fallo|no se pudo|panic|no partió|se cayó|rechaz)`)
+
+func (vigiaLog) Write(b []byte) (int, error) {
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if pareceError.MatchString(l) {
+			if len(l) > 20 && l[4] == '/' { // sin la fecha de log (la línea ya lleva la suya)
+				l = l[20:]
+			}
+			anotarErrorEn("servidor", "", "", VERSION, l)
+		}
+	}
+	return len(b), nil
+}
+
+/* cada minuto: los errores nuevos de cada puente (su puente.log) */
+func (s *Servidor) vigilarErroresPuentes() {
+	vistos := map[string]int64{}
+	for {
+		if s.gestor != nil {
+			for _, d := range defPuentes {
+				ruta := filepath.Join(s.gestor.carpeta, d.ID, "puente.log")
+				fi, err := os.Stat(ruta)
+				if err != nil {
+					continue
+				}
+				desde, ok := vistos[ruta]
+				if !ok || fi.Size() < desde {
+					desde = max(0, fi.Size()-20000) // la primera vez: solo lo reciente
+				}
+				vistos[ruta] = fi.Size()
+				f, err := os.Open(ruta)
+				if err != nil {
+					continue
+				}
+				_, _ = f.Seek(desde, 0)
+				b := make([]byte, min(fi.Size()-desde, 1<<20))
+				n, _ := io.ReadFull(f, b)
+				f.Close()
+				for _, l := range strings.Split(string(b[:n]), "\n") {
+					var e map[string]any
+					if json.Unmarshal([]byte(l), &e) != nil {
+						continue
+					}
+					if nivel, _ := e["level"].(string); nivel == "error" || nivel == "fatal" || nivel == "panic" {
+						anotarErrorEn(d.ID, "", "", "", legible(l, 1))
+					}
+				}
+			}
+		}
+		time.Sleep(time.Minute)
+	}
+}
+
+/* POST /_alo/errores: la app manda sola sus errores (de a tandas) */
+func (s *Servidor) erroresApp(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+	var c struct {
+		Errores []string `json:"errores"`
+		Equipo  string   `json:"equipo"`
+		Version string   `json:"version"`
+	}
+	if err := leerJSON(r, &c); err != nil {
+		fallo(w, 400, "M_BAD_JSON", "No se entendió")
+		return
+	}
+	erroresMu.Lock()
+	l := erroresCupo[ses.Usuario]
+	hace := time.Now().Add(-time.Hour)
+	for len(l) > 0 && l[0].Before(hace) {
+		l = l[1:]
+	}
+	cupo := 300 - len(l)
+	for i := 0; i < len(c.Errores) && i < cupo; i++ {
+		l = append(l, time.Now())
+	}
+	erroresCupo[ses.Usuario] = l
+	erroresMu.Unlock()
+	for i, t := range c.Errores {
+		if i >= cupo || i >= 50 {
+			break
+		}
+		anotarErrorEn("app", ses.Usuario, limitar(c.Equipo, 60), limitar(c.Version, 20), t)
+	}
+	responder(w, 200, map[string]any{"anotados": min(len(c.Errores), max(cupo, 0), 50)})
+}
+
+func limitar(t string, n int) string {
+	if len(t) > n {
+		return t[:n]
+	}
+	return t
+}
+
+/* GET /_alo/errores: el dueño ve el registro (lo automático y lo que le contaron sus amigos) */
+func (s *Servidor) verErrores(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+	if !s.esDueno(ses, r) {
+		fallo(w, 403, "M_FORBIDDEN", "El registro lo ve solo quien maneja el servidor")
+		return
+	}
+	leer := func(ruta string, n int) []json.RawMessage {
+		out := []json.RawMessage{}
+		b, err := os.ReadFile(ruta)
+		if err != nil {
+			return out
+		}
+		lineas := strings.Split(strings.TrimSpace(string(b)), "\n")
+		if len(lineas) > n {
+			lineas = lineas[len(lineas)-n:]
+		}
+		for i := len(lineas) - 1; i >= 0; i-- { // lo más nuevo primero
+			if json.Valid([]byte(lineas[i])) {
+				out = append(out, json.RawMessage(lineas[i]))
+			}
+		}
+		return out
+	}
+	responder(w, 200, map[string]any{"errores": leer(erroresRuta, 300), "reportes": leer(filepath.Join(s.carpetaCfg, "reportes.jsonl"), 100),
+		"archivo": erroresRuta})
 }
 
 /* hasta 240 stickers distintos de todos tus chats, del más nuevo al más viejo (el panel de stickers los muestra) */
@@ -167,7 +339,13 @@ func (s *Servidor) reporte(w http.ResponseWriter, r *http.Request, ses *Sesion) 
 		responder(w, 200, map[string]any{"guardado": false})
 		return
 	}
-	linea, _ := json.Marshal(map[string]any{"fecha": time.Now().Format(time.RFC3339), "usuario": ses.Usuario, "version": VERSION,
+	s.mu.Lock()
+	nombre := ""
+	if u := s.usuarios[ses.Usuario]; u != nil {
+		nombre = u.Nombre
+	}
+	s.mu.Unlock()
+	linea, _ := json.Marshal(map[string]any{"fecha": time.Now().Format(time.RFC3339), "usuario": ses.Usuario, "nombre": nombre, "version": VERSION,
 		"titulo": c.Titulo, "texto": taparSecretos(c.Texto)})
 	f, err := os.OpenFile(filepath.Join(s.carpetaCfg, "reportes.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -177,4 +355,12 @@ func (s *Servidor) reporte(w http.ResponseWriter, r *http.Request, ses *Sesion) 
 	defer f.Close()
 	_, _ = f.Write(append(linea, '\n'))
 	responder(w, 200, map[string]any{"guardado": true})
+}
+
+/* la consola (si hay): si no hay, no se corta el registro */
+type salidaSegura struct{}
+
+func (salidaSegura) Write(b []byte) (int, error) {
+	_, _ = os.Stdout.Write(b)
+	return len(b), nil
 }

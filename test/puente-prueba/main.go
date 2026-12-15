@@ -398,6 +398,15 @@ func (c *Cliente) HandleMatrixMessage(ctx context.Context, msg *bridgev2.MatrixM
 		if sala == "grupo" {
 			de = "ana"
 		}
+		/* borrar «desde el celu» un mensaje que mandaste desde Aló! (Instagram/WhatsApp: anular el envío) */
+		if strings.TrimSpace(body) == "borralo desde el celu" {
+			c.login.Bridge.QueueRemoteEvent(c.login, &simplevent.MessageRemove{
+				EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventMessageRemove, PortalKey: c.sala(sala),
+					Sender: bridgev2.EventSender{IsFromMe: true, Sender: c.yo()}, Timestamp: time.Now()},
+				TargetMessage: networkid.MessageID(id),
+			})
+			return
+		}
 		if strings.TrimSpace(body) == "zumbame" {
 			c.mensaje(sala, de, id+"-zumbido", "🔔 ¡Zumbido!", time.Now())
 			return

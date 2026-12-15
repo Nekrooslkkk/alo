@@ -110,6 +110,9 @@ async function pruebas07(a, chatAna) {
   await a.click(`#items .fila[data-chat="${chatAna}"]`);
   await a.fill('#pChat textarea', 'zumbame'); await a.keyboard.press('Enter');
   revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.tipo === 'zumbido' && m.de !== 'yo') && App._S.zumbidoDe[id], chatAna, 10000), 'el «🔔 ¡Zumbido!» que llega por otra app hace zumbido de verdad');
+  /* 0.7.4: lo que mandaste desde Aló! y borras en el celu (anular envío) también se borra en Aló! */
+  await a.fill('#pChat textarea', 'borralo desde el celu'); await a.keyboard.press('Enter');
+  revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.de === 'yo' && m.borrado && /^\$/.test(m.id)) && !App._S.chats[id].mensajes.some(m => m.texto === 'borralo desde el celu'), chatAna, 12000), '0.7.4: borrado en el celu (anular envío) = borrado en Aló!');
   /* nota de voz recibida: onda y play */
   revisar(await hasta(a, () => document.querySelectorAll('#pChat .m-voz.es-voz .mv-onda i').length > 10), 'la nota de voz de Ana se ve con su onda');
   await a.click('#pChat .m-voz.es-voz [data-voz-play]');

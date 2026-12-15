@@ -124,7 +124,8 @@ SectionGroup /e "Servidor de Aló! (este PC como servidor)" GrpServidor
     File "recursos\CambiarClave.cmd"
     File "recursos\Codigo.cmd"
     File "recursos\AbrirAAmigos.cmd"
-    CreateShortCut "$SMPROGRAMS\Aló!\Servidor de Aló!.lnk" "$INSTDIR\AloServidor.exe" "" "$INSTDIR\AloServidor.exe" 0
+    ; el servidor no tiene acceso propio: lo enciende Aló! (una sola app, sin ventanas aparte)
+    Delete "$SMPROGRAMS\Aló!\Servidor de Aló!.lnk"
     CreateShortCut "$SMPROGRAMS\Aló!\Cómo conectar el celu.lnk" "$INSTDIR\conectar-celu.html"
     CreateShortCut "$SMPROGRAMS\Aló!\Cambiar una contraseña.lnk" "$INSTDIR\CambiarClave.cmd" "" "$INSTDIR\alo.ico"
     CreateShortCut "$SMPROGRAMS\Aló!\Código de invitación.lnk" "$INSTDIR\Codigo.cmd" "" "$INSTDIR\alo.ico"

@@ -74,11 +74,22 @@ const App = (() => {
   const conectorDe = ch => CONECTORES[ch.con] || Demo;
   const visibleChat = ch => ch.con !== "demo" || (S.prefs.demo && S.prefs.redesDemo[ch.red] !== false);
   const visibleContacto = c => c.con !== "demo" || (S.prefs.demo && S.prefs.redesDemo[c.red] !== false);
-  /* lo que falla mientras usas Aló! queda anotado (los últimos 60): va en «Reportar un error» */
-  const errores = [];
+  /* lo que falla mientras usas Aló! se anota SOLO: queda aquí (los últimos 60) y se manda al servidor
+     (errores.jsonl del dueño), de a tandas y sin repetir. Nadie tiene que apretar nada. */
+  const errores = [], colaErrores = [];
   function anotarError(t) {
-    errores.push(new Date().toLocaleTimeString("es-CL") + " " + String(t).slice(0, 400));
+    const linea = String(t).slice(0, 400);
+    errores.push(new Date().toLocaleTimeString("es-CL") + " " + linea);
     if (errores.length > 60) errores.shift();
+    if (!colaErrores.includes(linea) && colaErrores.length < 50) colaErrores.push(linea);
+    clearTimeout(anotarError.t);
+    anotarError.t = setTimeout(mandarErrores, 4000);
+  }
+  function mandarErrores() {
+    if (!colaErrores.length || typeof Matrix === "undefined" || !Matrix.sesion()) return;
+    const tanda = colaErrores.splice(0);
+    Matrix.alo("POST", "/_alo/errores", { errores: tanda, equipo: (CFG.nativo || "web") + " · " + (esMovil() ? "celu" : "pc"), version: VERSION })
+      .catch(() => { colaErrores.unshift(...tanda.slice(0, 50 - colaErrores.length)); });
   }
   window.addEventListener("error", e => anotarError("error: " + (e.message || "") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")));
   window.addEventListener("unhandledrejection", e => anotarError("promesa: " + ((e.reason && (e.reason.message || e.reason)) || "")));
@@ -774,7 +785,8 @@ const App = (() => {
     const on = S.pestana === "chats" && !esVistaCorreo() && !S.carpeta && !S.busqueda.trim();
     t.hidden = !on;
     if (!on) return;
-    const hayCom = Object.values(S.chats).some(ch => ch.comunidad || ch.tipo === "comunidad");
+    const enRed = ch => S.filtro === "todo" || ch.red === S.filtro;
+    const hayCom = Object.values(S.chats).some(ch => enRed(ch) && (ch.comunidad || ch.tipo === "comunidad"));
     if (S.tipo === "comunidades" && !hayCom) S.tipo = "todos";
     const b = (k, nom) => `<button type="button" class="chip tipo" data-tipo="${k}" aria-pressed="${S.tipo === k}">${nom}</button>`;
     ponerHtml(t, b("todos", "Todos") + b("noleidos", "No leídos") + b("contactos", "Contactos") + b("grupos", "Grupos") + (hayCom ? b("comunidades", "Comunidades") : ""));
@@ -793,16 +805,39 @@ const App = (() => {
     }
     clearTimeout(pintarCargando.t);
     c.classList.remove("saliendo");
-    if (!c.hidden && $(".vista-progreso", c)) { const n = $("b", c); if (n) n.textContent = x.n || ""; return; } // ya está: solo el número (la barra no se reinicia)
+    const pr = progresoChats();
+    if (!c.hidden && $(".vista-progreso", c)) { actualizarProgreso(c, pr); actualizarProgreso($("#pChat .c-carga-grande"), pr); return; } // ya está: solo los números (la barra no se reinicia)
     c.hidden = false;
-    ponerHtml(c, `<span class="vista-progreso"><i></i></span><span>${esc(x.texto)}…${x.n ? ` <b>${x.n}</b> chats` : ""}</span>`);
+    ponerHtml(c, `<span class="vista-progreso det"><i style="width:${pr.pct}%"></i></span><span class="cg-txt">Cargando tus mensajes… <b class="cg-n">${pr.listos}</b> de <b class="cg-t">${pr.total}</b> chats</span>`);
+    c.title = "Esto puede tardar unos minutos: cada app manda su historial de a poco. Puedes usar Aló! mientras tanto.";
+    if (!S.actual && !S.cargaOculta && pr.total - pr.listos > 5) pintarVacio();
   }
+  /* cuántos chats ya tienen sus mensajes (los de las apps conectadas) */
+  function progresoChats() {
+    const l = chatsVis().filter(ch => ch.con === "matrix" && ch.red !== "alo" && ch.red !== "mail" && tipoChat(ch) !== "comunidad");
+    const listos = l.filter(ch => ch.mensajes.length).length;
+    return { total: l.length, listos, pct: l.length ? Math.max(4, Math.round(listos * 100 / l.length)) : 4 };
+  }
+  function actualizarProgreso(c, pr) {
+    if (!c) return;
+    const i = $(".vista-progreso.det i", c), n = $(".cg-n", c), t = $(".cg-t", c);
+    if (i) i.style.width = pr.pct + "%";
+    if (n) n.textContent = pr.listos;
+    if (t) t.textContent = pr.total;
+  }
+  const cargaActiva = () => !!S.cargando || (typeof Matrix !== "undefined" && !!Matrix.sesion() && !Matrix.listo());
   /*
     «Trayendo tus chats…»: aparece solo si el puente lleva 4 s seguidos trayendo chats (un rato cortito no la prende)
     y se va sola 4 s después de la última tanda, con fundido. Si después llega otra tandita suelta, no vuelve a saltar.
   */
   const carga = { desde: 0, ultimo: 0, timer: 0 };
-  function apagarCarga() { carga.desde = 0; if (S.cargando) { S.cargando = null; pintarCargando(); pintarLista(); } }
+  function apagarCarga() {
+    carga.desde = 0;
+    if (!S.cargando) return;
+    S.cargando = null; pintarCargando(); pintarLista();
+    if (!S.actual) pintarVacio();
+    S.actual && vistasDe(S.actual).forEach(pintarMensajes);
+  }
   function cargando(x) {
     const ahora = Date.now();
     clearTimeout(carga.timer);
@@ -839,7 +874,7 @@ const App = (() => {
       const lista = chatsVisibles();
       /* "Nuevo chat" vive solo aquí, arriba de la lista, cuando hay servidor */
       const nuevo = Matrix.sesion() && (S.filtro === "todo" || S.filtro === "alo") && !S.busqueda.trim()
-        ? `<button class="fila nuevo-chat" data-nuevo-chat><span class="nc-mas">+</span><span class="f-nom">Nuevo chat</span><span class="f-msj">Busca a alguien de tu servidor de Aló!</span></button>` : "";
+        ? `<button class="fila fila-carpeta nuevo-chat" data-nuevo-chat title="Busca a alguien de tu servidor de Aló!"><span class="fc-ico nc-mas">+</span><span class="f-nom">Nuevo chat</span></button>` : "";
       /* si hay puentes y todavía no conectas ninguna app: la invitación va arriba de la lista */
       const puentes = Matrix.sesion() && Puentes.hay() && !S.busqueda.trim() && Puentes.conectadas() === 0 && !Almacen.leer("ocultarConectar", false)
         ? `<div class="fila conectar-apps"><button type="button" class="ca-abrir" data-conectar-apps><span class="ca-icos">${["wa", "ig", "fb", "tg"].map(r => icoRed(r, false)).join("")}</span><span class="f-nom">Conecta tus mensajerías</span><span class="f-msj">WhatsApp, Instagram, Messenger y Telegram, todo aquí</span></button><button type="button" class="ca-x" data-ocultar-conectar aria-label="Ocultar" title="Ocultar (sigue en el menú ▸ Cuentas conectadas)">×</button></div>` : "";
@@ -853,7 +888,8 @@ const App = (() => {
       const vacio = cargandoInicio ? `<div class="cargando-lista copia-vista"><div class="cv-anim" aria-hidden="true"><span class="cv-carpeta cv-de"></span><span class="cv-cubo c1"></span><span class="cv-cubo c2"></span><span class="cv-cubo c3"></span><span class="cv-carpeta cv-a"></span></div><b>Cargando tus chats…</b><small>Trayéndolos desde tu servidor. La primera vez puede tardar un poco si tienes muchos chats.</small><span class="vista-progreso lenta"><i></i></span></div>`
         : `<div class="vacio-lista">${busca ? "Nada calza con «" + esc(S.busqueda) + "»." : S.carpeta ? "No hay nada aquí." : S.tipo !== "todos" ? "No hay chats con este filtro." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`;
       const comunidades = S.tipo === "comunidades" && !S.carpeta && !busca;
-      ponerHtml(caja, (S.carpeta || comunidades ? "" : puentes + nuevo) + arriba + (comunidades ? porComunidad(lista) || vacio : lista.length ? agrupar(lista) : vacio));
+      /* arriba, como en WhatsApp: Archivados y Solicitudes primero; «Nuevo chat» chiquito debajo */
+      ponerHtml(caja, arriba + (S.carpeta || comunidades ? "" : nuevo + puentes) + (comunidades ? porComunidad(lista) || vacio : lista.length ? agrupar(lista) : vacio));
       if (!S.actual) pintarVacio();
     }
     actualizarTitulo();
@@ -892,13 +928,15 @@ const App = (() => {
   function porComunidad(lista) {
     const com = new Map();
     /* todas las comunidades (aunque todavía no lleguen sus grupos) */
-    Object.values(S.chats).filter(x => x.tipo === "comunidad" && visibleChat(x)).forEach(x => { const k = S.contactos[x.contacto] || {}; com.set("sala:" + x.id, { c: { id: x.id, chat: x.id, nombre: k.nombre || "Comunidad", avatar: k.mxc || "" }, l: [] }); });
+    Object.values(S.chats).filter(x => x.tipo === "comunidad" && visibleChat(x) && (S.filtro === "todo" || x.red === S.filtro)).forEach(x => { const k = S.contactos[x.contacto] || {}; com.set("sala:" + x.id, { c: { id: x.id, chat: x.id, nombre: k.nombre || "Comunidad", avatar: k.mxc || "" }, l: [] }); });
     lista.forEach(ch => { const k = ch.comunidad.chat ? "sala:" + ch.comunidad.chat : ch.comunidad.id; if (!com.has(k)) com.set(k, { c: ch.comunidad, l: [] }); com.get(k).l.push(ch); });
     const hora = l => (l.length ? Math.max(...l.map(horaChat)) : 0);
     return [...com.values()].sort((a, b) => hora(b.l) - hora(a.l)).map(({ c, l }) => {
       const foto = c.avatar && Matrix.foto(c.avatar, () => repintar());
       const av = foto ? `<img src="${esc(foto)}" alt="">` : `<span>${esc((c.nombre || "?").slice(0, 1).toUpperCase())}</span>`;
-      return `<button type="button" class="g-cab g-comunidad"${c.chat ? ` data-comunidad="${esc(c.chat)}" title="Ver la comunidad"` : ""}><span class="com-av">${av}</span>${esc(c.nombre)} <small>(${l.length} grupo${l.length === 1 ? "" : "s"}${l.some(x => x.archivado) ? " · " + l.filter(x => x.archivado).length + " archivado" + (l.filter(x => x.archivado).length === 1 ? "" : "s") : ""})</small>${c.chat ? '<span class="com-ver">Ver comunidad ›</span>' : ""}</button>` + l.map(itemChat).join("");
+      const narch = l.filter(x => x.archivado).length;
+      const sub = (l.length ? l.length + " grupo" + (l.length === 1 ? "" : "s") : "Sin grupos todavía") + (narch ? " · " + narch + " archivado" + (narch === 1 ? "" : "s") : "");
+      return `<button type="button" class="g-comunidad"${c.chat ? ` data-comunidad="${esc(c.chat)}" title="Ver la comunidad y sus grupos"` : ""}><span class="com-av">${av}</span><span class="com-txt"><b>${esc(c.nombre)}</b><small>${esc(sub)}</small></span>${c.chat ? '<span class="com-ver" aria-hidden="true">›</span>' : ""}</button>` + l.map(itemChat).join("");
     }).join("");
   }
 
@@ -909,7 +947,7 @@ const App = (() => {
     else if (u) {
       const quien = u.de === "yo" ? "Tú: " : (c.grupo ? esc(nombreAutor(u, c)) + ": " : "");
       previa = quien + (u.tipo === "zumbido" ? previaHtml("🔔 Zumbido") : previaHtml(textoCorto(u), S.prefs.atajos));
-    }
+    } else if (ch.con === "matrix" && ch.red !== "alo" && tipoChat(ch) !== "comunidad") previa = cargaActiva() ? '<i class="f-cargando">Cargando mensajes…</i>' : "<i>Sin mensajes todavía</i>";
     const marcas = (ch.fijado ? '<i class="f-pin" title="Fijado">📌</i>' : "") + (mudo ? glifo("g-silencio", "silencio") : "") + (ch.bloqueado ? '<i class="f-bloq" title="Bloqueado">⛔</i>' : "");
     return `<button class="fila${n ? " no-leidos" : ""}${mudo ? " muda" : ""}" role="listitem" data-chat="${esc(ch.id)}" aria-current="${S.actual === ch.id}">${avatarHtml(c, 38)}
       <span class="f-nom">${c.desconocido ? '<i class="f-tilde" title="No está en tus contactos">~</i>' : ""}${esc(c.nombre)}</span><span class="f-hora">${u ? esc(horaCorta(u.t)) : ""}${icoRed(ch.red)}</span>
@@ -1010,6 +1048,16 @@ const App = (() => {
     if (esVistaCorreo()) {
       p.innerHTML = `<div class="c-vacio c-vacio-correo">${icoRed("mail", false)}<h3>Aló! Mail · Bandeja clásica</h3>
         <p>Tu correo ordenado al estilo Hotmail / Windows Live Mail de antes, con la estética de Aló! y sin publicidad. Elige un correo a la izquierda para leerlo o escribe uno nuevo.</p></div>`;
+      return;
+    }
+    const pr = progresoChats();
+    if (cargaActiva() && S.cargando && !S.cargaOculta && pr.total - pr.listos > 5) {
+      p.innerHTML = `<div class="c-vacio c-carga-grande"><div class="copia-vista"><div class="cv-anim" aria-hidden="true"><span class="cv-carpeta cv-de"></span><span class="cv-cubo c1"></span><span class="cv-cubo c2"></span><span class="cv-cubo c3"></span><span class="cv-carpeta cv-a"></span></div></div>
+        <h3>Cargando tus mensajes</h3><p class="cg-grande"><b class="cg-n">${pr.listos}</b> de <b class="cg-t">${pr.total}</b> chats listos</p>
+        <span class="vista-progreso det grande"><i style="width:${pr.pct}%"></i></span>
+        <p>Esto puede tardar unos minutos: WhatsApp e Instagram mandan el historial de a poco. Los chats que ya llegaron se pueden abrir y usar normal.</p>
+        <button type="button" class="btn-aero" id="cgVer">Ver mis chats mientras tanto</button></div>`;
+      $("#cgVer", p).onclick = () => { S.cargaOculta = true; pintarVacio(); const f = $("#items .fila[data-chat]"); if (f) f.focus(); };
       return;
     }
     const conectar = Matrix.sesion() && Puentes.hay() && Puentes.conectadas() === 0;
@@ -1269,7 +1317,9 @@ const App = (() => {
       g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}">${acc}<span class="txt">${cita}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}</span><span class="hora">${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
     });
     cerrar();
-    if (!ch.mensajes.length) html = `<div class="sistema">Aquí empieza tu conversación con ${esc(c.nombre)}.</div>`;
+    if (!ch.mensajes.length) html = real && ch.red !== "alo" && cargaActiva()
+      ? `<div class="c-cargando-chat"><span class="vista-progreso lenta"><i></i></span><b>Este chat todavía se está cargando…</b><small>${esc(red(ch.red).nombre)} manda el historial de a poco. Los mensajes aparecen solos aquí: no tienes que hacer nada.</small></div>`
+      : `<div class="sistema">Aquí empieza tu conversación con ${esc(c.nombre)}.</div>`;
     /* si estabas leyendo más arriba, no se te mueve la pantalla cuando llega algo */
     if (caja._html === html && caja.childElementCount) return;
     const abajo = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 80 || !caja.childElementCount;
@@ -1606,31 +1656,62 @@ const App = (() => {
 
   /* ---------- stickers: los que pasan por tus chats y los que creas con una foto ---------- */
   function cerrarStickers() { $$(".panel-stickers").forEach(p => { if (p._boton) p._boton.setAttribute("aria-expanded", "false"); p.remove(); }); }
-  function panelStickers(v, boton) {
-    if ($(".panel-stickers", v.cont)) return cerrarStickers();
+  /* stickers: los tuyos (de todos tus chats) y, si tienes Instagram conectado, tus paquetes de Instagram
+     (esos salen en Instagram como sticker de verdad; en otras apps, como imagen) */
+  function panelStickers(v, boton, pestana = "mios") {
+    if ($(".panel-stickers", v.cont) && !panelStickers.cambiando) return cerrarStickers();
+    panelStickers.cambiando = false;
     cerrarStickers(); cerrarPanelEmo();
-    const p = nodo(`<div class="panel-stickers" role="dialog" aria-label="Stickers"><div class="ps-cab"><b>Stickers</b><small>${S.stickers.length ? "Los de tus chats y los tuyos" : ""}</small><button type="button" class="btn" data-ps="crear">＋ Crear de una foto</button><input type="file" accept="image/*" hidden></div>
-      <div class="ps-grilla">${S.stickers.length ? S.stickers.map((x, i) => `<button type="button" class="ps-st" data-st="${i}" title="${esc(x.nombre || "Sticker")}"><img ${Matrix.medioListo(x.mxc) ? `src="${esc(Matrix.medioListo(x.mxc))}"` : `data-mxc="${esc(x.mxc)}"`} alt="${esc(x.nombre || "Sticker")}"></button>`).join("") : '<p class="nota">Aquí van a aparecer los stickers que te manden, para que los reutilices. También puedes crear uno con cualquier foto.</p>'}</div></div>`);
+    const ig = Matrix.sesion() && Puentes.deRed("ig") && (Puentes.deRed("ig").cuentas || []).length;
+    const tabs = ig ? `<div class="ps-tabs"><button type="button" data-ps-tab="mios" aria-pressed="${pestana === "mios"}">Mis stickers</button><button type="button" data-ps-tab="ig" aria-pressed="${pestana === "ig"}">${icoRed("ig", false)} Instagram</button></div>` : "";
+    const grilla = l => l.map((x, i) => `<button type="button" class="ps-st" data-st="${i}" title="${esc(x.nombre || "Sticker")}"><img ${Matrix.medioListo(x.mxc) ? `src="${esc(Matrix.medioListo(x.mxc))}"` : `data-mxc="${esc(x.mxc)}"`} alt="${esc(x.nombre || "Sticker")}" loading="lazy"></button>`).join("");
+    const p = nodo(`<div class="panel-stickers" role="dialog" aria-label="Stickers">${tabs}<div class="ps-cab"><b>${pestana === "ig" ? "Stickers de Instagram" : "Stickers"}</b><small>${pestana === "ig" ? "Salen como sticker de Instagram" : S.stickers.length ? S.stickers.length + " de tus chats y los tuyos" : ""}</small>${pestana === "mios" ? '<button type="button" class="btn" data-ps="crear">＋ Crear de una foto</button><input type="file" accept="image/*" hidden>' : ""}</div>
+      <div class="ps-grilla">${pestana === "ig" ? '<p class="nota">Trayendo tus paquetes de Instagram…</p>' : S.stickers.length ? grilla(S.stickers) : '<p class="nota">Aquí van a aparecer los stickers que te manden, para que los reutilices. También puedes crear uno con cualquier foto.</p>'}</div></div>`);
     p._boton = boton;
+    let lista = pestana === "mios" ? S.stickers : [];
     boton.setAttribute("aria-expanded", "true");
-    if (Matrix.sesion() && !panelStickers.traidos) {
+    if (pestana === "mios" && Matrix.sesion() && !panelStickers.traidos) {
       panelStickers.traidos = true;
       Matrix.stickersDelServidor().then(l => {
         const antes = S.stickers.length;
         l.slice().reverse().forEach(x => stickerVisto(x)); /* el más nuevo queda primero */
-        if (S.stickers.length !== antes && $(".panel-stickers", v.cont)) { cerrarStickers(); panelStickers(v, boton); }
+        if (S.stickers.length !== antes && $(".panel-stickers", v.cont)) { panelStickers.cambiando = true; panelStickers(v, boton, "mios"); }
       });
     }
     $(".c-barra", v.cont).appendChild(p);
     activarMedios(p);
+    const g = $(".ps-grilla", p);
+    /* Instagram: primero los paquetes; al elegir uno, sus stickers */
+    const verPaquete = async pk => {
+      g.innerHTML = '<p class="nota">Abriendo el paquete…</p>';
+      try {
+        const r = await stickersIg(pk);
+        lista = r;
+        g.innerHTML = `<button type="button" class="ps-volver" data-ps-volver>‹ Paquetes</button>` + (r.length ? grilla(r) : '<p class="nota">Este paquete viene vacío.</p>');
+        activarMedios(p);
+      } catch (e) { g.innerHTML = `<p class="nota">No se pudo abrir: ${esc(e.message)}</p>`; anotarError("stickers de Instagram: " + e.message); }
+    };
+    const verPaquetes = async () => {
+      try {
+        const l = await paquetesIg();
+        g.innerHTML = l.length ? l.map((x, i) => `<button type="button" class="ps-paquete" data-pk="${i}">${x.avatar_url ? `<img data-mxc="${esc(x.avatar_url)}" alt="">` : "<span>🏷️</span>"}<small>${esc(x.display_name || "Paquete")}</small></button>`).join("") : '<p class="nota">Instagram no devolvió paquetes de stickers.</p>';
+        activarMedios(p);
+      } catch (e) { g.innerHTML = `<p class="nota">No se pudieron traer: ${esc(e.message)}</p>`; anotarError("paquetes de Instagram: " + e.message); }
+    };
+    if (pestana === "ig") verPaquetes();
     const inp = $("input", p);
-    p.addEventListener("click", e => {
+    p.addEventListener("click", async e => {
       e.stopPropagation();
+      const t = e.target.closest("[data-ps-tab]");
+      if (t) { panelStickers.cambiando = true; return panelStickers(v, boton, t.dataset.psTab); }
+      if (e.target.closest("[data-ps-volver]")) return verPaquetes();
+      const pk = e.target.closest("[data-pk]");
+      if (pk) return verPaquete((await paquetesIg())[+pk.dataset.pk]);
       const st = e.target.closest("[data-st]");
-      if (st) { cerrarStickers(); return enviarSticker(v, S.stickers[+st.dataset.st]); }
-      if (e.target.closest("[data-ps=crear]")) inp.click();
+      if (st) { cerrarStickers(); return enviarSticker(v, lista[+st.dataset.st]); }
+      if (e.target.closest("[data-ps=crear]") && inp) inp.click();
     });
-    inp.addEventListener("change", async () => {
+    if (inp) inp.addEventListener("change", async () => {
       const f = inp.files && inp.files[0];
       if (!f) return;
       cerrarStickers();
@@ -1638,18 +1719,22 @@ const App = (() => {
     });
     setTimeout(() => document.addEventListener("pointerdown", function fuera(e) { if (!p.contains(e.target) && e.target !== boton) { cerrarStickers(); document.removeEventListener("pointerdown", fuera, true); } }, true), 0);
   }
-  /* una foto → sticker de 512×512 en WebP (lo que pide WhatsApp), sin deformarla */
-  async function crearSticker(f) {
-    const url = URL.createObjectURL(f);
-    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("No se pudo abrir la foto")); i.src = url; });
-    const c = document.createElement("canvas");
-    c.width = c.height = 512;
-    const k = Math.min(512 / img.naturalWidth, 512 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
-    c.getContext("2d").drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h);
-    URL.revokeObjectURL(url);
-    const blob = await new Promise(ok => c.toBlob(ok, "image/webp", 0.92));
-    if (!blob) throw new Error("Este equipo no sabe hacer WebP");
-    return new File([blob], "sticker.webp", { type: blob.type || "image/webp" });
+  /* los paquetes de Instagram (los pide al puente; se guardan mientras la app esté abierta) */
+  async function paquetesIg() {
+    if (!paquetesIg.l) paquetesIg.l = await Matrix.alo("GET", "/_alo/puentes/instagram/v3/image_pack/list").then(r => (Array.isArray(r) ? r : (r && r.packs) || []).filter(x => x && x["fi.mau.bridged_pack"]));
+    return paquetesIg.l;
+  }
+  async function stickersIg(pk) {
+    const url = pk["fi.mau.bridged_pack"].url;
+    stickersIg.c = stickersIg.c || {};
+    if (!stickersIg.c[url]) {
+      const r = await Matrix.alo("GET", "/_alo/puentes/instagram/v3/image_pack/import?pack_url=" + encodeURIComponent(url));
+      stickersIg.c[url] = Object.entries((r && r.images) || {}).map(([k, im]) => {
+        const i = im.info || {};
+        return { mxc: im.url, w: i.w || 256, h: i.h || 256, mime: i.mimetype || "image/webp", tam: i.size || 0, nombre: im.body || k, puente: i["fi.mau.bridged_sticker"] || null };
+      }).filter(x => /^mxc:/.test(x.mxc));
+    }
+    return stickersIg.c[url];
   }
   async function enviarSticker(v, st) {
     const ch = S.chats[v.chatId];
@@ -2090,36 +2175,79 @@ const App = (() => {
       } });
   }
 
-  /* ---------- «Reportar un error»: lo que pasó + lo anotado por Aló!, para que Claude y Gemini lo lean en GitHub ---------- */
-  async function reportarError() {
-    const datos = [];
-    datos.push("Aló! " + VERSION + " · " + (CFG.nativo || "web") + " · " + navigator.userAgent.replace(/^Mozilla\/5.0 /, "").slice(0, 120));
+  /* ---------- Registro de errores y «Contar un problema» (todo queda en el servidor; nada sale a internet) ----------
+     Los errores se anotan solos (anotarError → el servidor, errores.jsonl). «Contar un problema» es para lo que uno
+     nota a mano: le llega a quien maneja el servidor, adentro de Aló!. El dueño ve todo junto en «Registro de errores». */
+  async function datosDelEquipo() {
+    const datos = ["Aló! " + VERSION + " · " + (CFG.nativo || "web") + " · " + navigator.userAgent.replace(/^Mozilla\/5.0 /, "").slice(0, 120)];
     if (Matrix.sesion()) {
-      try { const e = await Matrix.alo("GET", "/_alo/estado"); datos.push("Servidor " + e.version + " · app " + e.app + (e.revision && e.revision.resultado ? " · última revisión: " + e.revision.resultado : "")); } catch (er) { datos.push("Servidor: no responde (" + er.message + ")"); }
+      try { const e = await Matrix.alo("GET", "/_alo/estado"); datos.push("Servidor " + e.version + " · app " + e.app); } catch (er) { datos.push("Servidor: no responde (" + er.message + ")"); }
       const p = Puentes.datos();
-      if (p && p.puentes) datos.push("Apps: " + p.puentes.map(x => x.id + "=" + x.estado + (x.version ? " v" + x.version : "") + ((x.cuentas || []).length ? " (conectada)" : "") + (x.entrega_fallas ? " ⚠ " + x.entrega_fallas : "")).join(" · "));
-      try { const r = await Matrix.alo("GET", "/_alo/registros"); if (r && r.texto) datos.push("--- registros del servidor y las apps ---\n" + r.texto); } catch (er) { /* solo el dueño */ }
+      if (p && p.puentes) datos.push("Apps: " + p.puentes.map(x => x.id + "=" + x.estado + (x.version ? " v" + x.version : "") + ((x.cuentas || []).length ? " (conectada)" : "")).join(" · "));
     }
-    if (typeof window.aloRegistros === "function") { try { const t = await window.aloRegistros(); if (t) datos.push("--- Aló! para Windows ---\n" + t); } catch (er) { /* sin registros */ } }
-    if (errores.length) datos.push("--- errores en la app ---\n" + errores.join("\n"));
-    const anexo = datos.join("\n");
-    Ventanas.abrir({ id: "reporte", titulo: "Reportar un error", icono: glifo("g-info", ""), ancho: 520, alto: 440,
+    if (errores.length) datos.push("--- errores en esta app ---\n" + errores.slice(-20).join("\n"));
+    return datos.join("\n");
+  }
+  async function soyDueno() {
+    if (soyDueno.v != null) return soyDueno.v;
+    try { soyDueno.v = !!(await Matrix.alo("GET", "/_alo/yo")).dueno; } catch (e) { soyDueno.v = false; }
+    return soyDueno.v;
+  }
+  async function reportarError() {
+    if (Matrix.sesion() && await soyDueno()) return abrirRegistro();
+    const anexo = await datosDelEquipo();
+    Ventanas.abrir({ id: "reporte", titulo: "Contar un problema", icono: glifo("g-info", ""), ancho: 500, alto: 400,
       contenido: cuerpo => {
-        cuerpo.innerHTML = `<div class="v-scroll reporte"><p class="nota">Cuenta qué pasó (qué tocaste, qué esperabas y qué salió). Se manda con lo que Aló! anotó, para que Claude y Gemini lo lean y lo arreglen. No va tu contraseña ni tus mensajes.</p>
+        cuerpo.innerHTML = `<div class="v-scroll reporte"><p class="nota">Cuenta qué pasó (qué tocaste, qué esperabas y qué salió). Le llega a quien maneja tu servidor de Aló!, con la versión y los errores que la app anotó sola. No va tu contraseña ni tus mensajes.</p>
           <textarea id="rpTexto" rows="5" placeholder="Ej: al tocar Archivados me sale vacío, y en el celu tengo 20 chats archivados"></textarea>
-          <details><summary>Lo que se adjunta (${anexo.split("\n").length} línea${anexo.split("\n").length === 1 ? "" : "s"})</summary><pre class="rp-anexo">${esc(anexo)}</pre></details>
-          <div class="pt-acciones"><button type="button" class="btn" id="rpCopiar">Copiar</button><button type="button" class="btn-aero" id="rpGithub">Mandar a GitHub</button></div>
-          <p class="nota" id="rpRes"></p></div>`;
-        const texto = () => "**Qué pasó:**\n" + ($("#rpTexto", cuerpo).value.trim() || "(sin descripción)") + "\n\n```\n" + anexo.slice(-5500) + "\n```";
-        $("#rpCopiar", cuerpo).onclick = () => { try { navigator.clipboard.writeText(texto()); $("#rpRes", cuerpo).textContent = "Copiado: pégaselo a Claude o a Gemini."; } catch (e) { /* sin portapapeles */ } };
-        $("#rpGithub", cuerpo).onclick = () => {
-          const t = ($("#rpTexto", cuerpo).value.trim().split("\n")[0] || "Error en Aló! " + VERSION).slice(0, 90);
-          if (Matrix.sesion()) Matrix.alo("POST", "/_alo/reporte", { titulo: t, texto: texto() }).catch(() => {});
-          abrirFuera("https://github.com/Nekrooslkkk/alo/issues/new?labels=error&title=" + encodeURIComponent("[" + VERSION + "] " + t) + "&body=" + encodeURIComponent(texto()));
-          $("#rpRes", cuerpo).textContent = "Se abrió GitHub con el reporte listo: toca «Submit new issue». (Si no tienes cuenta en GitHub, usa «Copiar».)";
+          <details><summary>Lo que se adjunta</summary><pre class="rp-anexo">${esc(anexo)}</pre></details>
+          <div class="pt-acciones"><button type="button" class="btn-aero" id="rpMandar">Mandar</button></div><p class="nota" id="rpRes"></p></div>`;
+        $("#rpMandar", cuerpo).onclick = async () => {
+          const t = $("#rpTexto", cuerpo).value.trim();
+          if (!t) return $("#rpTexto", cuerpo).focus();
+          try {
+            await Matrix.alo("POST", "/_alo/reporte", { titulo: t.split("\n")[0].slice(0, 90), texto: t + "\n\n" + anexo });
+            $("#rpRes", cuerpo).textContent = "¡Listo! Le llegó a quien maneja el servidor. Gracias 🙌";
+            $("#rpMandar", cuerpo).disabled = true;
+          } catch (e) { $("#rpRes", cuerpo).textContent = "No se pudo mandar: " + e.message; }
         };
       } });
   }
+  /* el dueño: todo lo que falló (solo) y lo que le contaron sus amigos, con un botón para copiarlo entero */
+  async function abrirRegistro() {
+    Ventanas.abrir({ id: "registro", titulo: "Registro de errores", icono: glifo("g-info", ""), ancho: 640, alto: 560,
+      contenido: async cuerpo => {
+        cuerpo.innerHTML = `<div class="v-scroll registro"><p class="nota">Cargando…</p></div>`;
+        let r;
+        try { r = await Matrix.alo("GET", "/_alo/errores"); } catch (e) { cuerpo.innerHTML = `<div class="v-scroll registro"><p class="nota">No se pudo leer: ${esc(e.message)}</p></div>`; return; }
+        Almacen.escribir("reportesVistos", (r.reportes[0] || {}).fecha || "");
+        const fecha = f => { const d = new Date(f); return isNaN(d) ? "" : d.toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+        const ORIGEN = { app: "App", servidor: "Servidor", whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger", telegram: "Telegram", prueba: "Prueba" };
+        const texto = ["Registro de errores de Aló! (" + (await datosDelEquipo()).split("\n")[0] + ")", "Archivo: " + r.archivo, ""]
+          .concat(r.reportes.map(x => "[reporte " + x.fecha + " · " + (x.nombre || x.usuario) + "] " + x.texto))
+          .concat(r.errores.map(x => "[" + x.fecha + " · " + (ORIGEN[x.origen] || x.origen) + (x.usuario ? " · " + x.usuario : "") + (x.equipo ? " · " + x.equipo : "") + "] " + x.texto)).join("\n");
+        cuerpo.innerHTML = `<div class="v-scroll registro">
+          <p class="nota">Se anota solo: lo que falla en la app (la tuya y la de tus amigos), en el servidor y en cada app conectada. Todo queda en tu PC, en <code>${esc(r.archivo || "errores.jsonl")}</code>.</p>
+          <div class="pt-acciones"><button type="button" class="btn-aero" id="rgCopiar">Copiar todo (para Claude o Gemini)</button><button type="button" class="btn" id="rgContar">Contar un problema</button></div>
+          <h3 class="sec">Lo que te contaron <small>(${r.reportes.length})</small></h3>
+          ${r.reportes.length ? r.reportes.map(x => `<div class="rg-item rg-reporte"><b>${esc(x.nombre || x.usuario)}</b> <small>${esc(fecha(x.fecha))}</small><p>${esc(String(x.texto).split("\n\n")[0])}</p></div>`).join("") : '<p class="nota">Nadie te ha contado nada todavía.</p>'}
+          <h3 class="sec">Errores anotados solos <small>(${r.errores.length})</small></h3>
+          ${r.errores.length ? r.errores.map(x => `<div class="rg-item"><span class="rg-origen o-${esc(x.origen)}">${esc(ORIGEN[x.origen] || x.origen)}</span> <small>${esc(fecha(x.fecha))}${x.usuario ? " · " + esc(x.usuario) : ""}</small><code>${esc(x.texto)}</code></div>`).join("") : '<p class="nota">No hay errores anotados. 🎉</p>'}
+          <p class="nota" id="rgRes"></p></div>`;
+        $("#rgCopiar", cuerpo).onclick = () => { try { navigator.clipboard.writeText(texto); $("#rgRes", cuerpo).textContent = "Copiado: pégaselo a Claude o a Gemini."; } catch (e) { /* sin portapapeles */ } };
+        $("#rgContar", cuerpo).onclick = () => { soyDueno.v = false; reportarError().finally(() => { soyDueno.v = true; }); };
+      } });
+  }
+  /* al abrir: si un amigo te contó algo nuevo, te avisa */
+  async function revisarReportes() {
+    if (!Matrix.sesion() || !(await soyDueno())) return;
+    try {
+      const r = await Matrix.alo("GET", "/_alo/errores");
+      const nuevo = (r.reportes || [])[0];
+      if (nuevo && nuevo.fecha !== Almacen.leer("reportesVistos", "")) toast({ titulo: (nuevo.nombre || nuevo.usuario) + " te contó un problema", texto: String(nuevo.titulo || nuevo.texto).slice(0, 120), dura: 12000, alClick: abrirRegistro });
+    } catch (e) { /* sin servidor */ }
+  }
+
 
   /* Info del chat o del grupo (chats reales): foto grande, descripción, comunidad, participantes, fotos y videos */
   function abrirInfoChat(chatId) {
@@ -2132,6 +2260,15 @@ const App = (() => {
       const tipo = i.tipo === "dm" ? "Chat" : i.tipo === "comunidad" ? "Comunidad" : "Grupo";
       const fono = i.tipo === "dm" && c.usuario ? (/^@whatsapp_(\d{6,15}):/.exec(c.usuario) || [])[1] : "";
       const medios = ch.mensajes.filter(m => m.media && !m.borrado && (m.media.tipo === "imagen" || m.media.tipo === "video")).slice(-48).reverse();
+      /* los enlaces que se mandaron en el chat (los más nuevos primero, sin repetir) */
+      const enlaces = [], vistos = new Set();
+      ch.mensajes.slice().reverse().forEach(m => {
+        if (m.borrado || enlaces.length >= 40) return;
+        (String(m.texto || "").match(/https?:\/\/[^\s<>"']+/g) || []).concat(m.enlace ? [m.enlace] : []).forEach(u => {
+          u = u.replace(/[).,;:!?]+$/, "");
+          if (!vistos.has(u) && enlaces.length < 40) { vistos.add(u); enlaces.push({ u, t: m.t, de: m.de === "yo" ? "Tú" : nombreAutor(m, c) }); }
+        });
+      });
       const gente = i.miembros.map(m => {
         const f = m.mxc && Matrix.foto(m.mxc, () => { const g = $(`[data-persona="${CSS.escape(m.id)}"] .ig-av`, cuerpo); if (g) g.innerHTML = `<img src="${esc(Matrix.foto(m.mxc))}" alt="">`; });
         return `<div class="ig-fila" data-persona="${esc(m.id)}"><span class="ig-av">${f ? `<img src="${esc(f)}" alt="">` : `<span>${esc(m.nombre.slice(0, 1).toUpperCase())}</span>`}</span><span class="ig-nom">${m.desconocido ? '<i class="f-tilde">~</i>' : ""}${esc(m.nombre)}${m.yo ? " <small>(Tú)</small>" : ""}${m.invitado ? " <small>(invitado)</small>" : ""}</span></div>`;
@@ -2150,6 +2287,8 @@ const App = (() => {
           ${i.tipo === "comunidad" ? (() => { const gs = Object.values(S.chats).filter(x => x.comunidad && x.comunidad.chat === chatId).sort((a, b) => horaChat(b) - horaChat(a));
             return `<h2 class="sec">Grupos de la comunidad <small>(${gs.length})</small></h2><div class="info-grupos">${gs.map(x => { const k = S.contactos[x.contacto] || {}; return `<button type="button" class="ig-fila ig-grupo" data-abrir-chat="${esc(x.id)}">${avatarHtml(k, 32, { titulo: false, punto: false })}<span class="ig-nom">${esc(k.nombre || "Grupo")}<small>${esc(textoCorto(ultimo(x)) || "")}</small></span>${x.noLeidos && !silenciado(x) ? `<span class="perla">${conteo(x.noLeidos)}</span>` : ""}</button>`; }).join("") || '<p class="nota">Todavía no llegan los grupos de esta comunidad.</p>'}</div>`; })() : ""}
           ${i.tipo !== "dm" ? `<h2 class="sec">${i.tipo === "comunidad" ? "Miembros" : "Participantes"} <small>(${i.miembros.length})</small></h2><div class="info-gente">${gente}</div>` : ""}
+          <h2 class="sec">Enlaces <small>(${enlaces.length})</small></h2>
+          ${enlaces.length ? `<div class="info-enlaces">${enlaces.map(x => { let h = x.u; try { h = new URL(x.u).hostname.replace(/^www\./, ""); } catch (e) { /* tal cual */ } return `<a class="ie-fila" href="${esc(x.u)}" target="_blank" rel="noopener"><span class="ie-ico">🔗</span><span class="ie-txt"><b>${esc(h)}</b><small>${esc(x.u)}</small></span><span class="ie-de">${esc(x.de)} · ${esc(horaCorta(x.t))}</span></a>`; }).join("")}</div>` : '<p class="nota">Todavía no se han mandado enlaces en este chat.</p>'}
           <h2 class="sec">Fotos y videos <small>(${medios.length})</small></h2>
           ${medios.length ? `<div class="info-medios">${medios.map(m => `<button type="button" class="im-cuadro${m.media.tipo === "video" ? " es-video" : ""}" data-medio="${esc(m.id)}">${m.media.tipo === "imagen" ? `<img ${m.media.local || Matrix.medioListo(m.media.mxc) ? `src="${esc(m.media.local || Matrix.medioListo(m.media.mxc))}"` : `data-mxc="${esc(m.media.mxc)}"`} alt="">` : "<span>▶</span>"}</button>`).join("")}</div>` : '<p class="nota">Todavía no hay fotos ni videos en lo que se ha cargado de este chat.</p>'}
           ${i.creada ? `<p class="nota">Chat en Aló! desde el ${esc(new Date(i.creada).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" }))}.</p>` : ""}
@@ -2506,6 +2645,7 @@ const App = (() => {
   const rafaga = { n: 0, chats: new Set(), t: 0, sonido: 0, timer: 0 };
   function avisar(ch, m) {
     if (!cuenta(ch) || ch.bloqueado || !visibleChat(ch)) return;
+    if (S.noMolestarHasta && Date.now() < S.noMolestarHasta) return; // «No molestar» (bandeja de Windows)
     const c = S.contactos[ch.contacto] || {}, ahora = Date.now();
     if (ahora - rafaga.t > 5000) { rafaga.n = 0; rafaga.chats.clear(); }
     rafaga.t = ahora; rafaga.n++; rafaga.chats.add(ch.id);
@@ -2566,7 +2706,7 @@ const App = (() => {
     const estados = Object.keys(ESTADOS).map(k => `<button type="button" role="menuitemradio" data-est="${k}" aria-checked="${y.estado === k}"><i class="punto" style="background:${COLOR_ESTADO[k]};color:${COLOR_ESTADO[k]}"></i>${esc(nombreEstado(k))}</button>`).join("");
     const m = nodo(`<div class="inicio" role="menu" aria-label="Menú de Aló!">
       <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}
-        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${prog("reporte", "g-info", "Reportar un error", "Lo leen Claude y Gemini para arreglarlo", "#b3261e")}</div>
+        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
       <div class="inicio-der"><div class="yo">${avatarHtml(y, 40, { punto: false })}<b>${esc(y.nombre)}</b></div>
         <div class="tit">Mi estado</div>${estados}<hr>
         <button class="apagar" data-m="salir" role="menuitem">${glifo("g-salir", "")} Cerrar sesión</button></div></div>`);
@@ -2846,6 +2986,17 @@ const App = (() => {
     /* versiones nuevas: las avisa el .exe/la APK (bajaron la app nueva) o el propio servidor de Aló! */
     window.AloActualizada = v => hayVersionNueva(v);
     /* Aló!.exe nuevo ya bajado: se estrena al reabrir (o al tiro con el aviso) */
+    /* el menú de la bandeja de Windows (la flechita al lado del reloj) le pide cosas a la app */
+    window.AloBandeja = accion => {
+      const [qué, arg] = String(accion).split(":");
+      if (qué === "nuevo") { irA("chats"); if (Matrix.sesion()) abrirNuevoChat(); }
+      else if (["chats", "estados", "correo"].includes(qué)) irA(qué === "correo" ? "chats" : qué, qué === "correo" ? "mail" : "todo");
+      else if (qué === "estado" && ESTADOS[arg]) { S.cuenta.estado = arg; guardarCuenta(); if (enServidor()) Matrix.presencia(yo()); pintarLista(); toast({ titulo: "Mi estado", texto: nombreEstado(arg), dura: 2500 }); }
+      else if (qué === "silencio") { S.noMolestarHasta = +arg || 0; toast({ titulo: S.noMolestarHasta > Date.now() ? "No molestar" : "Avisos de vuelta", texto: S.noMolestarHasta > Date.now() ? "Sin globitos ni sonidos hasta las " + new Date(S.noMolestarHasta).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" }) + "." : "Aló! vuelve a avisarte.", dura: 3500 }); }
+      else if (qué === "errores") reportarError();
+      else if (qué === "actualizar") toast({ titulo: "Aló!", texto: "Buscando actualizaciones…", dura: 2500 });
+      else if (qué === "servidor") toast({ titulo: "Servidor de Aló!", texto: arg === "ok" ? "Reiniciado: se reconecta solo en unos segundos." : "No se pudo reiniciar. Revisa «Errores y problemas».", dura: 5000 });
+    };
     window.AloExeNuevo = v => toast({ titulo: "Aló! " + v + " para Windows listo", texto: "Se bajó solo. Toca para reabrir Aló! con la versión nueva (o se estrena la próxima vez que lo abras).", dura: 30000,
       alClick: () => { if (typeof window.aloReiniciar === "function") window.aloReiniciar(); } });
     window.AloHayInstalador = (url, v) => {
@@ -2857,6 +3008,8 @@ const App = (() => {
     setInterval(revisarVersion, 15 * 60000);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { revisarVersion(); recargarSiConviene(); } });
     setTimeout(revisarVersion, 20000);
+    setTimeout(revisarReportes, 25000);
+    setInterval(mandarErrores, 60000);
     /* en el .exe y la APK los enlaces de afuera se abren en el navegador del equipo */
     if (CFG.nativo) document.addEventListener("click", e => {
       const a = e.target.closest("a[href]");

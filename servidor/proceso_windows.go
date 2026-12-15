@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 	"unsafe"
@@ -88,5 +89,27 @@ encendió Aló! escondido), el hijo tampoco; si tiene una (visible o escondida),
 func sinVentanaNueva(cmd *exec.Cmd) {
 	if ventanaConsola() == 0 {
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	}
+}
+
+var (
+	pAttachConsole = kernel32.NewProc("AttachConsole")
+	pAllocConsole  = kernel32.NewProc("AllocConsole")
+)
+
+/*
+desde 0.7.4 AloServidor.exe es una app SIN ventana (se arma con -H=windowsgui): así nunca aparece una consola ni
+Windows Terminal. Los comandos sueltos (-ver-codigo, -usuarios, -cambiar-clave…, los que usan los .cmd del menú
+Inicio) se pegan a la consola desde donde se corrieron, o abren una propia.
+*/
+func consolaParaComandos() {
+	if r, _, _ := pAttachConsole.Call(uintptr(^uint32(0))); r == 0 { // ATTACH_PARENT_PROCESS
+		_, _, _ = pAllocConsole.Call()
+	}
+	if f, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {
+		os.Stdout, os.Stderr = f, f
+	}
+	if f, err := os.OpenFile("CONIN$", os.O_RDONLY, 0); err == nil {
+		os.Stdin = f
 	}
 }

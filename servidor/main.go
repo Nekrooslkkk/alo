@@ -105,14 +105,20 @@ func main() {
 	afuera := flag.String("direccion-afuera", "", "la dirección para entrar desde internet (https://…); \"no\" la borra")
 	flag.BoolVar(&sinPausa, "sin-pausa", false, "no esperar Enter al terminar (para los atajos del menú Inicio)")
 	flag.Parse()
+	/* los comandos sueltos escriben en una consola (el servidor mismo no tiene ventana en Windows) */
+	if *verCodigo || *lista || *cambiar != "" || *nuevaInv || *afuera != "" {
+		consolaParaComandos()
+	}
 
 	if err := os.MkdirAll(*datos, 0o755); err != nil {
 		fmt.Println("No se pudo crear la carpeta de datos:", err)
 		esperarEnter()
 		os.Exit(1)
 	}
+	erroresRuta = filepath.Join(*datos, "errores.jsonl")
+	/* el archivo primero: si no hay consola (Aló! lo enciende sin ventana), igual se anota */
 	if f, err := os.OpenFile(filepath.Join(*datos, "servidor.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-		log.SetOutput(io.MultiWriter(os.Stdout, f))
+		log.SetOutput(io.MultiWriter(f, vigiaLog{}, salidaSegura{}))
 	}
 	cfg := leerConfig(*datos)
 	if *verCodigo {
@@ -251,6 +257,7 @@ func main() {
 		os.Exit(0)
 	}
 	go s.gestor.arrancar()
+	go s.vigilarErroresPuentes()
 	go s.actualizarSolo(reiniciar)
 	go s.vigilarAfuera()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

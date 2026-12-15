@@ -29,3 +29,5 @@ func detenerHijo(cmd *exec.Cmd) {
 func esconderConsola() bool { return false }
 
 func sinVentanaNueva(cmd *exec.Cmd) {}
+
+func consolaParaComandos() {}

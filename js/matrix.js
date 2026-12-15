@@ -20,6 +20,10 @@ const Matrix = (() => {
   const txnPropias = new Set();
   const fotos = new Map();
   const PROTOCOLOS = { whatsapp: "wa", instagram: "ig", telegram: "tg", facebook: "fb", messenger: "fb", email: "mail", imap: "mail", gmail: "mail" };
+  /* la red también se sabe por el bot del puente (@instagrambot, @whatsappbot…): así nunca sale «Otra app» por un
+     nombre de protocolo que cambió en una versión nueva del puente */
+  const POR_BOT = { whatsapp: "wa", instagram: "ig", messenger: "fb", facebook: "fb", meta: "fb", telegram: "tg" };
+  const redDeBot = uid => POR_BOT[(/^@([a-z]+?)(bot|_)/.exec(uid || "") || [])[1]] || null;
   const medios = new Map(); // mxc → blob url de fotos, audios y archivos ya bajados
   const A_MATRIX = { en_linea: "online", ausente: "unavailable", ocupado: "unavailable", desconectado: "offline" };
 
@@ -322,7 +326,7 @@ const Matrix = (() => {
     else if (e.type === "m.room.member") s.miembros[e.state_key] = { nombre: c.displayname || null, avatar: c.avatar_url || null, membresia: c.membership };
     else if (e.type === "m.bridge" || e.type === "uk.half-shot.bridge") {
       const p = ((c.protocol && c.protocol.id) || "").toLowerCase();
-      s.red = PROTOCOLOS[p] || (p ? "otro" : "alo");
+      s.red = redDeBot(c.bridgebot) || PROTOCOLOS[p] || (p ? "otro" : "alo");
       const canal = c.channel || {}, n = c.network;
       s.puente = { canal: String(canal.id || ""), tipo: c["com.beeper.room_type.v2"] || c["com.beeper.room_type"] || "",
         solicitud: !!canal["com.beeper.message_request"], bloqueado: !!canal["com.beeper.user_blocked"],
@@ -527,6 +531,8 @@ const Matrix = (() => {
   async function enviarSticker(chat, st, txn) {
     const url = st.mxc || await subir(st.archivo);
     const info = { mimetype: st.mime || "image/webp", w: st.w || 512, h: st.h || 512, size: st.tam || (st.archivo && st.archivo.size) || 0 };
+    /* sticker de Instagram: con esto el puente lo manda como sticker de Instagram de verdad (no como imagen) */
+    if (st.puente && st.puente.network) info["fi.mau.bridged_sticker"] = st.puente;
     txnPropias.add(txn);
     await api("PUT", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/send/m.sticker/" + encodeURIComponent(txn), { body: st.nombre || "Sticker", url, info });
     return { mxc: url, info };

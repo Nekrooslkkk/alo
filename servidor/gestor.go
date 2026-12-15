@@ -409,8 +409,9 @@ func (g *Gestor) escribirConfig(p *PuenteVivo) error {
 			"sync_direct_chat_list": true, "federate_rooms": false},
 		"provisioning":  map[string]any{"shared_secret": p.tok.Secreto, "allow_matrix_auth": false},
 		"double_puppet": map[string]any{"servers": map[string]any{}, "secrets": map[string]any{cfg.Nombre: "as_token:" + g.doble.ASToken}},
-		"backfill":      map[string]any{"enabled": true, "max_initial_messages": 50, "max_catchup_messages": 200},
-		"encryption":    map[string]any{"allow": false, "default": false, "require": false},
+		/* WhatsApp manda el historial desde el celu: se traen más mensajes por chat (cargar bien, aunque tarde) */
+		"backfill":   map[string]any{"enabled": true, "max_initial_messages": map[bool]int{true: 100, false: 50}[d.ID == "whatsapp"], "max_catchup_messages": 500},
+		"encryption": map[string]any{"allow": false, "default": false, "require": false},
 		"logging": map[string]any{"min_level": "info", "writers": []any{
 			map[string]any{"type": "file", "format": "json", "filename": "puente.log", "max_size": 10, "max_backups": 2, "compress": false},
 		}},
@@ -640,7 +641,7 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 	m.HandleFunc("/_alo/puentes/{id}/v3/{resto...}", g.s.auth(g.pasar))
 }
 
-var rutasPermitidas = []string{"login/", "logout/", "logins", "whoami", "capabilities", "contacts", "resolve_identifier/", "create_dm/", "search_users"}
+var rutasPermitidas = []string{"login/", "logout/", "logins", "whoami", "capabilities", "contacts", "resolve_identifier/", "create_dm/", "search_users", "image_pack/"}
 
 func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	resto := r.PathValue("resto")
