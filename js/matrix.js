@@ -292,8 +292,11 @@ const Matrix = (() => {
   }
 
   /* un estado de WhatsApp (la sala "status@broadcast"): se lo pasa a Estados como historia de esa persona */
+  const diag = { estados: 0, estadosViejos: 0 };
   function estadoDeWhatsApp(s, e) {
     if (e.type !== "m.room.message" || e.sender === ses.usuario || !e.content || !e.content.msgtype) return;
+    diag.estados++;
+    if (Date.now() - (e.origin_server_ts || 0) > 24 * 3600 * 1000) diag.estadosViejos++;
     if (e.unsigned && e.unsigned.redacted_because) return App.quitarHistoria(e.event_id);
     const c = e.content, t = e.origin_server_ts || Date.now();
     if (Date.now() - t > 24 * 3600 * 1000) return;
@@ -740,7 +743,13 @@ const Matrix = (() => {
     return api(metodo, ruta, cuerpo, opc);
   }
 
-  return { id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+  /* para «Errores y problemas»: lo que sirve para saber por qué algo no se ve (por ejemplo, los estados) */
+  function diagnostico() {
+    const l = Object.values(salas);
+    return { salas: l.length, puentes: l.filter(s => s.puente).length, salaEstados: l.some(s => s.estados), estados: diag.estados, estadosViejos: diag.estadosViejos,
+      sinMensajes: l.filter(s => s.puente && !s.estados && !s.oculta && !s.espacio).length };
+  }
+  return { diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

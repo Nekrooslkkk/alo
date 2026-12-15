@@ -40,3 +40,19 @@ armar mautrix-whatsapp "$V_WHATSAPP" ./cmd/mautrix-whatsapp mautrix-whatsapp
 armar mautrix-meta "$V_META" ./cmd/mautrix-instagram mautrix-instagram
 armar mautrix-meta "$V_META" ./cmd/mautrix-meta mautrix-meta
 armar mautrix-telegram "$V_TELEGRAM" ./cmd/mautrix-telegram mautrix-telegram
+
+# 0.7.4 · Aló! llamadas (llamadas/, Go puro con meowcaller): las llamadas de WhatsApp DENTRO de Aló!. El servidor lo
+# baja de aquí la primera vez que el dueño activa las llamadas. Su versión es la de llamadas/main.go (VERSION).
+armar_llamadas() {
+  local v zip="$SAL/alo-llamadas-windows-amd64.zip"
+  v="${VERSION_LLAMADAS:-$(sed -n 's/^var VERSION = "\(.*\)"/\1/p' "$RAIZ/llamadas/main.go")}"
+  if [ -z "${PUENTES_FORZAR:-}" ] && [ -f "$zip" ] && [ "$(cat "$SAL/alo-llamadas.version" 2>/dev/null)" = "$v" ]; then
+    echo "alo-llamadas $v ya está armado"; return
+  fi
+  echo "armando alo-llamadas $v para Windows (Go puro)…"
+  (cd "$RAIZ/llamadas" && CGO_ENABLED=0 GOEXPERIMENT= go build -trimpath -ldflags "-s -w -H=windowsgui -X main.VERSION=$v" -o "$TMP/alo-llamadas.exe" .)
+  rm -f "$zip"; (cd "$TMP" && zip -q -9 "$zip" alo-llamadas.exe)
+  echo "$v" > "$SAL/alo-llamadas.version"
+  ls -la "$zip"
+}
+armar_llamadas

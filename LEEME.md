@@ -47,6 +47,39 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.7.4
+- **Llamadas de WhatsApp DENTRO de Aló!** (voz, entrantes y salientes), sin instalar WhatsApp en el PC: se activan una
+  vez escaneando un QR (Aló! queda como otro dispositivo vinculado). Ver «Llamadas» abajo.
+- **Tu correo de verdad**: Gmail, el de la U, Outlook, Yahoo, iCloud… varias cuentas, ordenadas, en la bandeja clásica.
+  Leer, responder, mandar con adjuntos, destacar, Spam y Papelera. Ver «Correo» abajo.
+- **Entrar en el celu con un código** del PC (6 números, 5 minutos, una vez): misma cuenta, mismos WhatsApp e Instagram.
+- **Errores anotados solos** (`errores.jsonl` en la carpeta del servidor) y «Contar un problema» para tus amigos: nada
+  sale a internet. **Una sola app**: el servidor ya no abre ventana propia.
+- **Bandeja de Windows** con atajos (nuevo chat, mi estado, no molestar 1 hora, errores, reiniciar el servidor…).
+- **Carga de mensajes con progreso** («87 de 142 chats»), stickers de Instagram, enlaces en la info del chat.
+
+## Llamadas (0.7.4)
+Las hace **alo-llamadas** (`llamadas/`), que el servidor enciende cuando el dueño las activa. Usa
+[meowcaller](https://github.com/purpshell/meowcaller) (MIT), la pila de llamadas de WhatsApp Web hecha en Go puro (códec
+MLow). Se vincula a tu WhatsApp como otro dispositivo (QR una vez). Por ahora: **voz 1 a 1**; el video que llega todavía
+no está validado en meowcaller. Funcionan en Aló! para Windows (el PC del servidor): en otros equipos el navegador no
+deja usar el micrófono por http, y queda el plan B (abrirla en WhatsApp). Es tecnología no oficial, como los puentes.
+
+## Correo (0.7.4)
+Aló! ▸ Correo ▸ **Cuentas**. El servidor lee y manda por IMAP/SMTP ([emersion/go-imap](https://github.com/emersion/go-imap), MIT).
+- **Gmail, Yahoo, iCloud:** tu correo + una **contraseña de aplicación** (la normal ya no sirve por IMAP). Gmail:
+  activa la verificación en 2 pasos y créala en https://myaccount.google.com/apppasswords.
+- **Correo de la U u otro:** Aló! mira si el dominio es de Google o de Microsoft y se configura solo; si no, «Ajustes
+  avanzados» (servidor IMAP y SMTP).
+- **Outlook, Hotmail y Microsoft 365 (el institucional):** Microsoft ya no deja entrar con contraseña: se entra con un
+  código en microsoft.com/devicelogin. Para eso hace falta el **ID de una app de Microsoft** (gratis, una sola vez):
+  1. Entra a https://portal.azure.com con tu cuenta Microsoft ▸ **Microsoft Entra ID** ▸ **Registros de aplicaciones** ▸ **Nuevo registro**.
+  2. Nombre «Aló!»; tipos de cuenta: **cualquier directorio organizativo y cuentas personales de Microsoft**; sin URI. Registrar.
+  3. **Autenticación** ▸ «Permitir flujos de clientes públicos»: **Sí**. Guardar.
+  4. **Permisos de API** ▸ Agregar ▸ «API que usa mi organización» ▸ *Office 365 Exchange Online* ▸ Delegados:
+     `IMAP.AccessAsUser.All` y `SMTP.Send`. (Si tu U no deja dar el consentimiento, se lo pide a su administrador.)
+  5. Copia el **Id. de aplicación (cliente)** y pégalo en Aló! al agregar la cuenta (o ponlo en la variable `ALO_MICROSOFT_APP` del servidor).
+
 ## Lo nuevo de la 0.7
 - **Tus chats ordenados como en WhatsApp:** Archivados y Solicitudes arriba, filtros Contactos · Grupos · Comunidades,
   fijados, y clic derecho (o mantener apretado en el celu) para fijar, archivar, silenciar, bloquear o eliminar.
@@ -201,6 +234,8 @@ bash scripts/puente-prueba.sh                    # arma el puente de PRUEBA (bri
 node test/prueba_puentes.js                      # «Conecta tus mensajerías» de punta a punta (+ el QR real de WhatsApp si está el puente)
 node test/prueba_actualizar.js                   # el servidor se actualiza solo: app, puentes y él mismo (y bota huellas falsas)
 bash test/prueba_actualizador_apk.sh             # el actualizador de la APK, en el PC (Java + org.json)
+(cd test/correo-prueba && go build -o bin/correo-prueba .)   # correo de mentira (IMAP+SMTP) para prueba_servidor.js
+(cd llamadas && go build -o bin/alo-llamadas .)              # las llamadas (Go 1.26), con modo prueba para prueba_puentes.js
 (cd comun && go test ./...) ; (cd servidor && go test ./...)
 ```
 Los puentes de verdad para Windows se arman con `bash scripts/puentes.sh` (Go 1.26 y MinGW: `apt install gcc-mingw-w64-x86-64`).

@@ -14,5 +14,5 @@ for d in escritorio servidor; do
   (cd $d && go-winres make --in winres/winres.json --out rsrc --arch amd64)
 done
 (cd escritorio && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w -X main.VERSION=$VERSION" -o ../dist/Alo.exe .)
-(cd servidor && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.VERSION=$VERSION" -o ../dist/AloServidor.exe .)
+(cd servidor && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w -X main.VERSION=$VERSION" -o ../dist/AloServidor.exe .) # sin consola (0.7.4)
 echo "listo: dist/Alo.exe y dist/AloServidor.exe ($VERSION)"

@@ -64,7 +64,7 @@ if os.path.exists("descargas/servidor/AloServidor-windows-amd64.exe"):
 if os.path.exists("descargas/escritorio/Alo-windows-amd64.exe"):
     ficha["escritorio"] = {"version": v, "archivos": {"windows-amd64": f("escritorio/Alo-windows-amd64.exe")}}
 puentes = {}
-for prog in ("mautrix-whatsapp", "mautrix-instagram", "mautrix-meta", "mautrix-telegram"):
+for prog in ("mautrix-whatsapp", "mautrix-instagram", "mautrix-meta", "mautrix-telegram", "alo-llamadas"):
     z = f"puentes/{prog}-windows-amd64.zip"
     if os.path.exists("descargas/" + z):
         puentes[prog] = {"version": open(f"descargas/puentes/{prog}.version").read().strip(), "archivos": {"windows-amd64": f(z)}}

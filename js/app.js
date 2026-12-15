@@ -2472,6 +2472,8 @@ const App = (() => {
       try { const e = await Matrix.alo("GET", "/_alo/estado"); datos.push("Servidor " + e.version + " · app " + e.app); } catch (er) { datos.push("Servidor: no responde (" + er.message + ")"); }
       const p = Puentes.datos();
       if (p && p.puentes) datos.push("Apps: " + p.puentes.map(x => x.id + "=" + x.estado + (x.version ? " v" + x.version : "") + ((x.cuentas || []).length ? " (conectada)" : "")).join(" · "));
+      const d = Matrix.diagnostico();
+      datos.push("Chats del servidor: " + d.salas + " (" + d.puentes + " de las apps) · sala de estados de WhatsApp: " + (d.salaEstados ? "sí" : "todavía no") + " · estados recibidos: " + d.estados + (d.estadosViejos ? " (" + d.estadosViejos + " de hace más de 24 h)" : "") + " · correo: " + CORREO.cuentas.length + " cuenta(s)");
     }
     if (errores.length) datos.push("--- errores en esta app ---\n" + errores.slice(-20).join("\n"));
     return datos.join("\n");
@@ -2511,7 +2513,7 @@ const App = (() => {
         Almacen.escribir("reportesVistos", (r.reportes[0] || {}).fecha || "");
         const fecha = f => { const d = new Date(f); return isNaN(d) ? "" : d.toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
         const ORIGEN = { app: "App", servidor: "Servidor", whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger", telegram: "Telegram", prueba: "Prueba" };
-        const texto = ["Registro de errores de Aló! (" + (await datosDelEquipo()).split("\n")[0] + ")", "Archivo: " + r.archivo, ""]
+        const texto = ["Registro de errores de Aló!", await datosDelEquipo(), "Archivo: " + r.archivo, ""]
           .concat(r.reportes.map(x => "[reporte " + x.fecha + " · " + (x.nombre || x.usuario) + "] " + x.texto))
           .concat(r.errores.map(x => "[" + x.fecha + " · " + (ORIGEN[x.origen] || x.origen) + (x.usuario ? " · " + x.usuario : "") + (x.equipo ? " · " + x.equipo : "") + "] " + x.texto)).join("\n");
         cuerpo.innerHTML = `<div class="v-scroll registro">

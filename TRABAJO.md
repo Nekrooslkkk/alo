@@ -9,6 +9,16 @@ Al empezar: `git pull`, lee esto y anótate en **En curso**. Al terminar: bórra
 |---|---|---|---|
 | — | (nadie trabajando ahora) | — | — |
 
+## Para Gemini (la próxima pasada, pedida por Vicente): diseño y animación primero
+Lee `GEMINI.md ▸ 0` (la regla principal) y `ERRORES.md`. Lo que más necesita tu mano:
+1. **La ventana de llamada** (`.llamada`, `.v-llamada` en `css/alo.css`; `abrirVentanaLlamada` en `js/app.js`): que sea
+   «épica», como pidió Vicente — Aero, el avatar grande, las ondas, el timbre visual. Sin lag (solo transform/opacity).
+2. **El panel de carga** (`.c-carga-grande`): hoy son las carpetas de Vista con los cubos; dale más vida.
+3. **La bandeja de correo** (`.hm-*`): que se vea Windows Live Mail de verdad con datos reales (ya hay correo de verdad).
+4. **Crítica del diseño de Claude** en esta bitácora («Para Claude: …»): qué se ve tímido o genérico.
+5. **Personalizar el chat** (fondo, colores por chat, con el estilo de Aló!): pedido de Vicente para «a futuro».
+No toques sin avisar: `servidor/` (registro, correo, llamadas), `llamadas/`, `scripts/parchar_puentes.py`, la ficha.
+
 ## Próximo (todavía sin dueño: lo toma a quien Vicente se lo pida)
 **La escalera completa, con prioridades y fuentes, está en `ANALISIS.md` (11 dic 2026).** Lo primero: firmar la ficha de
 actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Actions.
@@ -22,12 +32,17 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
 6. **Ayuda = un «Paseo por Aló!»** como el Paseo por Windows XP: tutorial animado con voz (pedido del autor, 13 dic).
 7. **Logo y letras «como las marcas antiguas»:** más detalle y personalidad (el autor siente que el de la 0.7 se parece
    mucho al anterior). Próxima pasada de diseño, junto con más animación Dark Aero y mensajes más lindos.
-8. **Llamadas de verdad dentro de Aló!** (WebRTC entre cuentas de Aló!, con el formato «épico» de llamada que ya tiene
-   la ventana de 0.7.3). Las de WhatsApp no se pueden por el puente: WhatsApp no deja llamar desde equipos vinculados
-   que no sean su app; hoy Aló! las pasa a WhatsApp con un toque.
+8. **Llamadas:** ✅ voz de WhatsApp dentro de Aló! (0.7.4). Falta: **videollamada** (cuando meowcaller valide el video
+   que llega; mandar video = H.264 con WebCodecs), **llamadas desde el celu** (la APK necesita origen seguro para el
+   micrófono: servir la app por https o pasar el audio por Java), **llamadas de grupo** (meowcaller las tiene experimentales)
+   y llamadas Aló!↔Aló! (WebRTC).
 9. **Mapa con las micros de Santiago** (Vicente tiene un proyecto de recorridos que se puede reusar): una pestaña
    «Mapa» que use esos datos (sin internet también). Standby hasta que Vicente pase el proyecto.
 10. **«Aló! edición sistema operativo»** (visión a largo plazo de Vicente): el escritorio de Aló! como shell completo.
+10b. **Correo propio de Aló!** (stand-by, pedido de Vicente): hoy Aló! junta tus cuentas; un servidor de correo propio
+   viene después. **Estados de Instagram:** el puente no trae las historias (Instagram no las da por los mensajes
+   directos); haría falta otro camino. **Estados de WhatsApp:** revisar con el diagnóstico de «Errores y problemas»
+   (sala de estados sí/no y cuántos llegaron) cuando Vicente lo pruebe.
 11. **Revisión de seguridad** (pedido explícito para una pasada aparte): llave de firma privada de la APK, ficha firmada,
     límites del servidor, qué ve el dueño. Hoy lo usa solo Vicente.
 12. **Windows Vista/7:** el diseño es Vista/7, pero WebView2 y Go ≥ 1.21 piden Windows 10 o más nuevo. Para correr en
@@ -39,6 +54,25 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 15 dic 2026 · Claude · v0.7.4: llamadas dentro de Aló!, correo de verdad, código para el celu, errores solos
+Lo que Vicente pidió después de probar la 0.7.3 (detalle de cada error en `ERRORES.md`):
+- **Llamadas de WhatsApp dentro de Aló!** (`llamadas/` → `alo-llamadas`, Go puro con meowcaller, MIT; lo enciende y vigila
+  `servidor/llamadas.go`; el audio va en AudioWorklets, `js/llamadas.js`). Voz 1 a 1, entrantes y salientes, silenciar,
+  colgar, timbre y aviso afuera. Se activa con un QR (otro dispositivo vinculado). Solo el dueño y en Aló! para Windows
+  (micrófono = origen seguro). Video: falta (meowcaller no tiene validado el video que llega).
+- **Correo** (`servidor/correo.go`, emersion/go-imap): varias cuentas IMAP/SMTP, contraseña de aplicación (Gmail, Yahoo,
+  iCloud), Microsoft con código (device code; pide el ID de una app de Azure, ver `LEEME.md ▸ Correo`). Bandeja clásica
+  con datos reales: leer, responder (In-Reply-To), mandar con adjuntos, destacar, leído, Spam, Papelera, bajar adjuntos.
+- **Código para entrar en otro equipo** (`/_alo/vincular`): 6 números, 5 min, una vez, 6 intentos por IP cada 10 min.
+- **Errores solos** a `errores.jsonl` (app de todos, servidor, puentes, correo, llamadas) + «Contar un problema» que le
+  llega al dueño. GitHub fuera.
+- **Una sola app**: AloServidor.exe sin consola; **bandeja** con atajos; **lista**: Instagram bien nombrado, Archivados
+  arriba, «Nuevo chat» chico, Comunidades solo donde hay, tarjeta de comunidad, **progreso de carga**, enlaces en la
+  info, stickers de Instagram, borrado desde el celu probado, diagnóstico de estados en el registro.
+- Pruebas nuevas: Go (`correo_test.go` con IMAP/SMTP de mentira, `extras_test.go`), `prueba_servidor.js` (código para
+  el celu, correo de punta a punta con `test/correo-prueba`), `prueba_puentes.js` (registro de errores, anular envío,
+  llamadas con `alo-llamadas` en modo prueba: audio de ida y vuelta).
+
 ### 13 dic 2026 · Claude · v0.7.3: que todo funcione de verdad
 Lo que Vicente pidió después de probar la 0.7.2 (detalle de cada error con su causa en `ERRORES.md`):
 - **Archivar, fijar, silenciar y marcar como no leído desde Aló! llegan a la red** (WhatsApp: al celu). El servidor

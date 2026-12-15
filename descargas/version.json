@@ -1,41 +1,41 @@
 {
-  "version": "0.7.3",
-  "fecha": "2026-12-13",
+  "version": "0.7.4",
+  "fecha": "2026-12-15",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 8895991,
-    "sha256": "0d5636dd2cffa4241089a5252c4c994e587e4724283d4171231b90710a0e0235"
+    "bytes": 9464414,
+    "sha256": "b4aeb93b112756c0c800ceb4f0b91a742f3010067d05803e05f6ca4e30810ce2"
   },
   "android": {
-    "version": "0.7.3",
+    "version": "0.7.4",
     "archivo": "Alo.apk",
-    "bytes": 757480,
-    "sha256": "c52fd3ba781fe8eb40e18d1f99a68e7311c70c920936a87615c67e491693898a"
+    "bytes": 773935,
+    "sha256": "e907dd36dd6b908fe99a7c8836059294ae847d9f87f717f06f4c41783b8bd483"
   },
   "app": {
-    "version": "0.7.3",
+    "version": "0.7.4",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 590232,
-    "sha256": "9fc9e03253e9789b81bd3ef95a44feea2da99baf64df95371da3b5bbf87b4c05"
+    "bytes": 607819,
+    "sha256": "3c03c25739374ed351fd718e02a0779e92f1e9df344cf30526e4efbd99ed4961"
   },
   "servidor": {
-    "version": "0.7.3",
+    "version": "0.7.4",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 9135616,
-        "sha256": "a924f464206878c4589b0b68823e5dc59237257a3d50862d458939fc5fe13a74"
+        "bytes": 10864128,
+        "sha256": "9c40fc5d0d6a1105fb6c6f0b00fb6508c3f0e94ed54733099224ed2ea913d981"
       }
     }
   },
   "escritorio": {
-    "version": "0.7.3",
+    "version": "0.7.4",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 8666624,
-        "sha256": "ebd55baa047c8a2d91a4c698ca91695408b444c4b0a703a2e22084504445069b"
+        "bytes": 8735232,
+        "sha256": "c314cf6fcf41bd0f642c2fa4070daa434bb3c89f1aba487eed185896b9896ffd"
       }
     }
   },
@@ -77,6 +77,16 @@
           "archivo": "puentes/mautrix-telegram-windows-amd64.zip",
           "bytes": 18106340,
           "sha256": "82636e4ca9ae0ab6af209a408025e172c2e26560ddffe8d91cebe8acdc1621ae"
+        }
+      }
+    },
+    "alo-llamadas": {
+      "version": "0.7.4",
+      "archivos": {
+        "windows-amd64": {
+          "archivo": "puentes/alo-llamadas-windows-amd64.zip",
+          "bytes": 9284511,
+          "sha256": "2d500a7fe522f61443bcaff8eac112b0691ec1351437d1a884da9ba5fbaf5f2b"
         }
       }
     }

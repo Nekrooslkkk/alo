@@ -3,7 +3,16 @@
 Vicente no tiene que ir a buscar registros a `%LOCALAPPDATA%`. Desde la 0.7.3 hay un botón para eso, y este
 archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o quien venga no parta de cero.
 
-## Cómo llega un error
+## Cómo llega un error (desde 0.7.4: solo, sin apretar nada, y sin salir a internet)
+- **Solo:** cada error de la app (la de Vicente y la de sus amigos), del servidor, del correo, de las llamadas y de cada
+  puente queda en **`errores.jsonl`**, en la carpeta del servidor (en Windows: `%APPDATA%\Alo\servidor\errores.jsonl`).
+  Nadie aprieta nada. Lo mismo repetido no se anota de nuevo antes de 10 minutos.
+- **Para leerlo:** orbe ▸ **Errores y problemas** (el dueño) ▸ «Copiar todo (para Claude o Gemini)», o compartir esa
+  carpeta con la IA (Remote Control) para que lo lea directo.
+- **Contar un problema:** los amigos de Vicente cuentan lo que notan; le llega a él adentro de Aló! (`reportes.jsonl`)
+  y le sale un aviso. **GitHub quedó fuera** (pedido de Vicente: en stand-by por seguridad).
+
+### Cómo era en la 0.7.3 (ya no)
 1. **En la app:** orbe de Aló! ▸ **Reportar un error**. Vicente escribe qué pasó. La app adjunta sola:
    - versión de la app, del servidor y de cada app conectada (WhatsApp, Instagram…), con su estado;
    - los últimos errores que la app anotó sola (`App.anotarError`: errores de JavaScript, promesas que fallaron,
@@ -22,6 +31,17 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 - Cierra el *issue* con el commit.
 
 ## Registro
+
+### 0.7.4 · 15 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| El servidor «abre otra aplicación» aparte | En Windows 11 la consola del servidor se abre en Windows Terminal, que no se deja esconder | El servidor es una app **sin consola** (`-H=windowsgui`); los comandos sueltos se pegan a la consola desde donde se corren. Sin acceso «Servidor de Aló!» en el menú Inicio |
+| Instagram sale como «Otra app» y con «Comunidades» | La red se sacaba solo del nombre del protocolo del puente; el filtro de Comunidades miraba todas las redes | La red sale también del bot del puente (`@instagrambot`…); Comunidades solo donde hay comunidades |
+| Algunos chats sin mensajes / no se sabe cuánto falta | Los puentes mandan el historial de a poco | Progreso real («8 de 30 chats»), panel con «Ver mis chats mientras tanto», chats que dicen «Cargando mensajes…»; WhatsApp trae 100 mensajes por chat |
+| Borrar en Instagram un mensaje mandado desde Aló! no lo borra en Aló! | No se pudo reproducir: el camino (anular envío en el celu → borrado en Aló!) funciona con el puente de prueba | Prueba nueva en `prueba_puentes.js`; si vuelve a pasar, `errores.jsonl` trae lo que dijo el puente |
+| El sticker de WhatsApp llega a Instagram como GIF | Instagram no tiene stickers propios de cada persona: su equivalente es el GIF | Pestaña **Instagram** en el panel de stickers: tus paquetes de Instagram salen como sticker de Instagram de verdad |
+| «Ver comunidad» apretado | Todo en una línea | Tarjeta de dos líneas con flecha |
+| Las llamadas tenían que ser dentro de Aló! | — | `alo-llamadas` (meowcaller): voz 1 a 1, entrantes y salientes, con la ventana de Aló! |
 
 ### 0.7.3 · 13 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |

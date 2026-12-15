@@ -70,6 +70,11 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   `scripts/parchar_puentes.py` (el appservice recibe `m.tag`, `com.beeper.mute`, `m.marked_unread`; mautrix-whatsapp
   archiva/fija en el celu). El servidor reenvía esos datos de sala a los puentes (`servidor/puentes.go ▸ pendientes`).
   Si al subir de versión un parche no calza, el script falla fuerte: hay que ajustar el texto del parche.
+- **0.7.4:** errores solos a `errores.jsonl` (`servidor/extras.go`: `anotarErrorEn`, `vigiaLog`, `vigilarErroresPuentes`);
+  correo en `servidor/correo.go` (prueba con IMAP/SMTP de mentira en `correo_test.go` y `test/correo-prueba/`); llamadas
+  en `llamadas/` (módulo aparte, Go 1.26, `ALO_LLAMADAS_PRUEBA=1` = llamada de mentira con eco) y `servidor/llamadas.go`;
+  código para otro equipo en `/_alo/vincular`. AloServidor.exe va con `-H=windowsgui` (sin consola: los comandos sueltos
+  la piden con `consolaParaComandos`).
 - **APK (0.7.3):** la app de adentro revisa la ficha (`android.version`) y ofrece la APK nueva; `AloAndroid.instalarApk`
   la baja con el gestor de descargas y abre el «Instalar» de Android.
 - GitHub Releases no se pueden crear desde la sesión en la nube: lo grande va en `descargas/` (Pages, < 100 MB por archivo).
