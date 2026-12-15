@@ -193,6 +193,19 @@ async function pruebas07(a, chatAna) {
   await a.screenshot({ path: OUT + 'p18-estado-wa.png' });
   await a.keyboard.press('Escape').catch(() => {});
   await a.evaluate(() => { const b = document.querySelector('.visor [data-h="cerrar"]'); if (b) b.click(); });
+  /* 0.7.5 · historias «de Instagram»: el puente las trae por la puerta de Aló! (alo/historias) y las fotos pasan por el servidor */
+  const nHist = await a.evaluate(() => App.traerHistoriasRedes(true));
+  revisar(nHist === 3 && await hasta(a, () => [...document.querySelectorAll('.est-tile')].some(x => /Carla/.test(x.textContent)), null, 10000),
+    '0.7.5: las historias de la red llegan a Estados (también de gente con la que no tienes chat): ' + nHist);
+  revisar(await a.evaluate(() => { const l = Object.values(App._S.contactos).filter(c => /^Ana/.test(c.nombre || '') && (c.historias || []).some(h => h.deRed)); return l.length === 1 && l[0].historias.filter(h => h.deRed).length === 2 && /Ana Prueba/.test(l[0].nombre); }),
+    '0.7.5: las historias de Ana se calzan con su chat (no aparece una Ana repetida)');
+  await a.evaluate(() => [...document.querySelectorAll('.est-tile[data-c]')].find(x => /Carla/.test(x.textContent)).click());
+  revisar(await hasta(a, () => { const i = document.querySelector('.visor .h-foto'); return i && i.naturalWidth > 0 && /\/_alo\/historias\/medio\?u=/.test(i.src); }, null, 8000), '0.7.5: la historia se abre con su foto (pasando por tu servidor)');
+  await a.screenshot({ path: OUT + 'p18b-historia-red.png' });
+  await a.evaluate(() => { const b = document.querySelector('.visor [data-h="cerrar"]'); if (b) b.click(); });
+  const tokA = await a.evaluate(() => Matrix.sesion().token);
+  const ajena = (await fetch(SRV + '_alo/historias/medio?u=' + encodeURIComponent('https://example.com/x.png') + '&access_token=' + encodeURIComponent(tokA))).status;
+  revisar(ajena === 400, '0.7.5: el servidor no deja usar las historias para pedir otras direcciones: ' + ajena);
   await a.evaluate(() => document.querySelector('[data-ir="chats"]').click());
   /* eliminar un chat (Carla): sale de la lista */
   await a.click('[data-carpeta-chats="archivados"]');

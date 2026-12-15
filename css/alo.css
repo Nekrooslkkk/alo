@@ -1566,3 +1566,7 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .ll-video video.ll-yo{position:absolute;right:10px;bottom:10px;width:28%;max-width:150px}
 .al-cab.tg .red-ico,.al-cab.tg svg{width:30px;height:30px}
 .tg-clave{display:flex;flex-direction:column;gap:6px}
+
+/* 0.7.5 · historias de Instagram: los videos se marcan con ▶ en el cuadro */
+.est-mini .est-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px; color: #fff; background: rgba(0, 0, 0, .55); box-shadow: 0 0 0 1px rgba(255, 255, 255, .5); pointer-events: none; }

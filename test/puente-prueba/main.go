@@ -15,6 +15,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -414,6 +415,27 @@ func (c *Cliente) HandleMatrixMessage(ctx context.Context, msg *bridgev2.MatrixM
 		c.mensaje(sala, de, id+"-eco", "eco: "+body, time.Now())
 	}()
 	return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(id), SenderID: c.yo(), Timestamp: time.Now()}}, nil
+}
+
+/* 0.7.5 · la puerta de Aló! (parche de mautrix-go): historias como las de Instagram, con fotos servidas en el 8731 */
+func (c *Cliente) AloPedir(ctx context.Context, que string, r *http.Request) (any, error) {
+	if que != "historias" {
+		return nil, fmt.Errorf("la red de prueba no tiene %s", que)
+	}
+	ana := string(c.login.Bridge.Matrix.GhostIntent("ana").GetMXID())
+	ahora := time.Now()
+	foto := func(n string) string { return "http://127.0.0.1:8731/img/iconos/alo-" + n + ".png" }
+	return map[string]any{"de": ahora.UnixMilli(), "historias": []map[string]any{
+		{"pk": "1001", "mxid": ana, "usuario": "ana.prueba", "nombre": "Ana", "foto": foto("64"), "ultima": ahora.Add(-5 * time.Minute).UnixMilli(),
+			"items": []map[string]any{
+				{"id": "h1", "tipo": "imagen", "url": foto("256"), "t": ahora.Add(-50 * time.Minute).UnixMilli(), "vence": ahora.Add(23 * time.Hour).UnixMilli(), "ancho": 256, "alto": 256},
+				{"id": "h2", "tipo": "imagen", "url": foto("192"), "t": ahora.Add(-5 * time.Minute).UnixMilli(), "vence": ahora.Add(23 * time.Hour).UnixMilli(), "ancho": 192, "alto": 192},
+			}},
+		{"pk": "1002", "usuario": "carla.sin.chat", "nombre": "Carla", "foto": foto("48"), "ultima": ahora.Add(-20 * time.Minute).UnixMilli(),
+			"items": []map[string]any{
+				{"id": "h3", "tipo": "imagen", "url": foto("128"), "t": ahora.Add(-20 * time.Minute).UnixMilli(), "vence": ahora.Add(23 * time.Hour).UnixMilli()},
+			}},
+	}}, nil
 }
 
 var m = mxmain.BridgeMain{

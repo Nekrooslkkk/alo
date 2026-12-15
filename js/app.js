@@ -556,6 +556,7 @@ const App = (() => {
       if (!a || a.pestana !== S.pestana || a.filtro !== S.filtro) { nav.hist = nav.hist.slice(0, nav.pos + 1); nav.hist.push({ pestana: S.pestana, filtro: S.filtro }); nav.pos = nav.hist.length - 1; }
     }
     if (pestana === "estados" && esMovil()) cerrarChatMovil(true);
+    if (pestana === "estados") traerHistoriasRedes(Date.now() - historiasRedes.cuando > 2 * 60000);
     pintarLista();
   }
   function navegar(d) {
@@ -1121,8 +1122,8 @@ const App = (() => {
     return nuevos.concat(vistos).map(c => c.id);
   }
   function miniEstado(h, extra = "") {
-    const fondo = h.foto ? "f10" : (h.fondo || "f2");
-    return `<span class="est-mini ${esc(fondo)}">${h.foto ? `<img src="${esc(h.foto)}" alt="" loading="lazy">` : (h.emoji ? emoHtml(h.emoji) : "")}${h.texto ? `<span class="est-txt">${previaHtml(h.texto, S.prefs.atajos)}</span>` : ""}${extra}</span>`;
+    const img = h.foto || h.miniatura, fondo = img ? "f10" : (h.fondo || "f2");
+    return `<span class="est-mini ${esc(fondo)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy">${h.video ? '<span class="est-play" aria-hidden="true">▶</span>' : ""}` : (h.emoji ? emoHtml(h.emoji) : "")}${h.texto ? `<span class="est-txt">${previaHtml(h.texto, S.prefs.atajos)}</span>` : ""}${extra}</span>`;
   }
   const redesIcos = rs => `<span class="redes-m">${(rs || ["alo"]).map(r => icoRed(r)).join("")}</span>`;
   function pintarEstados(caja) {
@@ -2093,7 +2094,7 @@ const App = (() => {
       <div class="h-barras">${lista.map((x, j) => `<i class="${j < v.i ? "lista" : ""}"><b></b></i>`).join("")}</div>
       <div class="h-cab">${avatarHtml(c, 32, { titulo: false, punto: false })}<div><b>${esc(c.nombre)}</b><br><small>${esc(haceCuanto(h.t))} · ${de}</small></div>
         ${v.propias ? '<button class="btn-ico" data-h="borrar" title="Borrar este estado"><span class="emo" style="font-size:17px">🗑️</span><span class="sr">Borrar</span></button>' : ""}<button class="btn-ico" data-h="cerrar" aria-label="Cerrar">${glifo("g-x", "")}</button></div>
-      <div class="h-cuerpo${h.foto || h.video ? " con-foto" : ""}">${h.video ? `<video class="h-video" src="${esc(h.video)}" autoplay playsinline></video>` : ""}${!h.foto && !h.video && h.emoji ? `<div class="h-emo">${emoHtml(h.emoji)}</div>` : ""}${h.mxc && !h.foto && !h.video ? '<div class="h-cargando"><span class="vista-progreso"><i></i></span></div>' : ""}${h.texto ? `<div class="h-texto">${textoAHtml(h.texto, S.prefs.atajos)}</div>` : ""}</div>
+      <div class="h-cuerpo${h.foto || h.video ? " con-foto" : ""}">${h.video ? `<video class="h-video" src="${esc(h.video)}"${h.miniatura ? ` poster="${esc(h.miniatura)}"` : ""} autoplay playsinline></video>` : ""}${!h.foto && !h.video && h.emoji ? `<div class="h-emo">${emoHtml(h.emoji)}</div>` : ""}${h.mxc && !h.foto && !h.video ? '<div class="h-cargando"><span class="vista-progreso"><i></i></span></div>' : ""}${h.texto ? `<div class="h-texto">${textoAHtml(h.texto, S.prefs.atajos)}</div>` : ""}</div>
       <button class="h-zona izq" data-h="ant" aria-label="Estado anterior"></button><button class="h-zona der" data-h="sig" aria-label="Estado siguiente"></button>
       <div class="h-pie">${pie}</div></div>`;
     v.el.querySelector(".h-card").addEventListener("click", e => {
@@ -3252,12 +3253,45 @@ const App = (() => {
   /* estados de WhatsApp (y de otras apps): llegan como historias de esa persona */
   function historiaRecibida(info, h) {
     let k = S.contactos[info.contacto];
-    if (!k) k = S.contactos[info.contacto] = { id: info.contacto, persona: info.persona, red: info.red, con: "matrix", nombre: info.nombre, estado: "en_linea", mensaje: "", fondo: "f" + (1 + (Math.abs(String(info.persona).length * 7) % 8)) };
-    if ((k.historias || []).some(x => x.id === h.id)) return;
+    if (!k) k = S.contactos[info.contacto] = { id: info.contacto, persona: info.persona, red: info.red, con: "matrix", nombre: info.nombre, estado: "en_linea", mensaje: info.usuario ? "@" + info.usuario : "", fondo: "f" + (1 + (Math.abs(String(info.persona).length * 7) % 8)) };
+    if (info.foto && !k.foto && !k.mxc) k.foto = info.foto;
+    const ya = (k.historias || []).find(x => x.id === h.id);
+    if (ya) { if (h.deRed) Object.assign(ya, { foto: h.foto, video: h.video, miniatura: h.miniatura }); return; } /* las direcciones de Instagram vencen: se renuevan */
     if (h.tipoMedio === "video" && !h.texto) h.emoji = "🎬";
     k.historias = (k.historias || []).concat([h]).filter(x => Date.now() - x.t < DIA);
     if (h.mxc && h.tipoMedio === "imagen") Matrix.bajarMedio(h.mxc).then(u => { if (u) { h.foto = u; repintar(); } });
     repintar();
+  }
+  /* las historias de una red que ya no están (las borraron o vencieron) se van */
+  function limpiarHistorias(redH, vivas) {
+    let cambio = false;
+    Object.values(S.contactos).forEach(c => {
+      if (!c.historias) return;
+      const n = c.historias.filter(h => !(h.deRed && h.red === redH && !vivas.has(h.id)));
+      if (n.length !== c.historias.length) { c.historias = n; cambio = true; }
+    });
+    if (cambio) repintar();
+  }
+  /* 0.7.5 · historias de Instagram: el puente las trae (sin reels ni publicidad) cada 10 minutos, y al abrir Estados */
+  const REDES_HISTORIAS = ["ig", "prueba"];
+  let historiasRedes = { cuando: 0, va: null };
+  function traerHistoriasRedes(fresco) {
+    if (!enServidor() || !Matrix.sesion() || historiasRedes.va) return historiasRedes.va;
+    if (!fresco && Date.now() - historiasRedes.cuando < 9 * 60000) return null;
+    historiasRedes.va = (async () => {
+      const d = (typeof Puentes !== "undefined") && (Puentes.datos() || await Puentes.cargar(false));
+      const ps = ((d && d.puentes) || []).filter(p => REDES_HISTORIAS.includes(p.red) && p.estado === "listo");
+      let n = 0;
+      for (const p of ps) {
+        try {
+          const r = await Matrix.alo("GET", "/_alo/puentes/" + p.id + "/v3/alo/historias" + (fresco ? "?fresco=1" : ""));
+          n += Matrix.historiasDeRed(p.red, (r && r.historias) || []);
+        } catch (e) { if (e && e.status !== 400 && e.status !== 404) anotarError("historias de " + p.id + ": " + (e.message || e)); }
+      }
+      historiasRedes.cuando = Date.now();
+      return n;
+    })().finally(() => { historiasRedes.va = null; });
+    return historiasRedes.va;
   }
   function quitarHistoria(id) { Object.values(S.contactos).forEach(c => { if (c.historias && c.historias.some(h => h.id === id)) c.historias = c.historias.filter(h => h.id !== id); }); repintar(); }
   /* los stickers que pasan por tus chats quedan a mano para mandarlos (los últimos 60) */
@@ -3487,6 +3521,8 @@ const App = (() => {
     setTimeout(revisarReportes, 25000);
     setTimeout(cargarCorreo, 3000);
     setInterval(vigilarLlamadas, 3000);
+    setTimeout(() => traerHistoriasRedes(false), 15000);
+    setInterval(() => { if (document.visibilityState === "visible") traerHistoriasRedes(false); }, 10 * 60000);
     setInterval(() => { if (document.visibilityState === "visible") cargarCorreo(); }, 120000);
     setInterval(mandarErrores, 60000);
     /* en el .exe y la APK los enlaces de afuera se abren en el navegador del equipo */
@@ -3502,5 +3538,5 @@ const App = (() => {
   document.addEventListener("DOMContentLoaded", iniciar);
 
   return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, toast, sesionExpirada,
-    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, quitarHistoria, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
+    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

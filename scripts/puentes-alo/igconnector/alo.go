@@ -1,0 +1,74 @@
+// ALÓ! · pkg/igconnector/alo.go (lo copia scripts/parchar_puentes.py dentro de mautrix-meta al armar los puentes)
+// Lo que Aló! le pide a Instagram por GET/POST /_matrix/provision/v3/alo/{que}:
+//   historias → las historias de la gente que sigues (con el usuario de Matrix de cada uno, para calzarla con su chat).
+// Guarda la respuesta 10 minutos: pedirle a Instagram cada rato es la forma más rápida de que te miren raro.
+
+package igconnector
+
+import (
+	"context"
+	"net/http"
+	"sync"
+	"time"
+
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+
+	"go.mau.fi/mautrix-meta/pkg/instameow"
+	"go.mau.fi/mautrix-meta/pkg/metaid"
+)
+
+type aloGuardado struct {
+	cuando    time.Time
+	historias []instameow.AloPersonaHistorias
+}
+
+var (
+	aloMu        sync.Mutex
+	aloHistorias = map[networkid.UserLoginID]*aloGuardado{}
+)
+
+func (ic *IGClient) AloPedir(ctx context.Context, que string, r *http.Request) (any, error) {
+	switch que {
+	case "historias":
+		return ic.aloHistorias(ctx, r.URL.Query().Get("fresco") == "1")
+	}
+	return nil, mautrix.MUnrecognized.WithMessage("Instagram no tiene " + que)
+}
+
+func (ic *IGClient) aloHistorias(ctx context.Context, fresco bool) (any, error) {
+	aloMu.Lock()
+	g := aloHistorias[ic.UserLogin.ID]
+	aloMu.Unlock()
+	espera := 10 * time.Minute
+	if fresco {
+		espera = 2 * time.Minute // "actualizar" a mano igual tiene un mínimo
+	}
+	if g != nil && time.Since(g.cuando) < espera {
+		return map[string]any{"historias": g.historias, "de": g.cuando.UnixMilli()}, nil
+	}
+	personas, err := ic.Client.AloHistorias(ctx)
+	if err != nil {
+		if g != nil {
+			return map[string]any{"historias": g.historias, "de": g.cuando.UnixMilli(), "aviso": err.Error()}, nil
+		}
+		return nil, err
+	}
+	/* el FBID de cada persona es el que usa su chat en Aló! (@instagram_FBID); si no lo sabemos, se pregunta (máx. 25) */
+	preguntas := 0
+	for i := range personas {
+		fbid, _ := ic.Main.DB.GetFBIDForIGUser(ctx, personas[i].PK)
+		if fbid == 0 && ic.Client.HasNativeSession() && preguntas < 25 {
+			preguntas++
+			fbid, _ = ic.fetchNativeUserFBID(ctx, instameow.AloPKNumero(personas[i].PK))
+		}
+		personas[i].FBID = fbid
+		if fbid != 0 {
+			personas[i].MXID = string(ic.Main.Bridge.Matrix.GhostIntent(metaid.MakeUserID(fbid)).GetMXID())
+		}
+	}
+	aloMu.Lock()
+	aloHistorias[ic.UserLogin.ID] = &aloGuardado{cuando: time.Now(), historias: personas}
+	aloMu.Unlock()
+	return map[string]any{"historias": personas, "de": time.Now().UnixMilli()}, nil
+}

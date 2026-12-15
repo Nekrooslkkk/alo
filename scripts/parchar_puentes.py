@@ -3,11 +3,21 @@
 #   mautrix-go (la base de todos los puentes):
 #     - recibe en las transacciones los datos de sala que la persona cambió en Aló! (m.tag = archivar/fijar,
 #       com.beeper.mute = silenciar, m.marked_unread) y se los pasa al puente como "datos de la cuenta";
+#     - una puerta /_matrix/provision/v3/alo/{que} para lo que Aló! le pide a una red y mautrix no trae (0.7.5);
 #   mautrix-whatsapp:
 #     - archivar en Aló! archiva en el celu (el puente original solo fijaba).
-# Uso: python3 scripts/parchar_puentes.py mautrix-go CARPETA      (o)      ... whatsapp CARPETA
+#   mautrix-meta (Instagram, 0.7.5):
+#     - alo/historias: las historias de la gente que sigues, para verlas en Estados (scripts/puentes-alo/).
+# Uso: python3 scripts/parchar_puentes.py mautrix-go CARPETA      (o)      ... whatsapp CARPETA      (o)      ... instagram CARPETA
 # Falla fuerte si algo no calza: así nunca se arma un puente a medio parchar.
-import sys, pathlib
+import sys, pathlib, shutil
+
+ALO = pathlib.Path(__file__).resolve().parent / "puentes-alo"
+
+
+def copiar(de, a):
+    """archivos nuevos de Aló! (scripts/puentes-alo/…) dentro del puente"""
+    shutil.copyfile(ALO / de, pathlib.Path(a))
 
 
 def cambiar(archivo, viejo, nuevo):
@@ -36,6 +46,12 @@ def mautrix_go(d):
 	} {""", """		event.BeeperAcceptMessageRequest,
 		event.AccountDataRoomTags, event.AccountDataBeeperMute, event.AccountDataMarkedUnread, // Aló!
 	} {""")
+    cambiar(f"{d}/bridgev2/matrix/provisioning.go", """	prov.Router.HandleFunc("GET /v3/image_pack/list", prov.ListImagePacks)
+""", """	prov.Router.HandleFunc("GET /v3/image_pack/list", prov.ListImagePacks)
+	prov.Router.HandleFunc("GET /v3/alo/{que}", prov.AloPedir)  // Aló!
+	prov.Router.HandleFunc("POST /v3/alo/{que}", prov.AloPedir) // Aló!
+""")
+    copiar("mautrix-go/alo.go", f"{d}/bridgev2/matrix/alo.go")
 
 
 def whatsapp(d):
@@ -68,6 +84,11 @@ def whatsapp(d):
 	return wa.Client.SendAppState(ctx, appstate.BuildPin(chatJID, isFavorite))""")
 
 
+def instagram(d):
+    copiar("instameow/alo_historias.go", f"{d}/pkg/instameow/alo_historias.go")
+    copiar("igconnector/alo.go", f"{d}/pkg/igconnector/alo.go")
+
+
 if __name__ == "__main__":
-    {"mautrix-go": mautrix_go, "whatsapp": whatsapp}[sys.argv[1]](sys.argv[2])
+    {"mautrix-go": mautrix_go, "whatsapp": whatsapp, "instagram": instagram}[sys.argv[1]](sys.argv[2])
     print("parchado:", sys.argv[1])

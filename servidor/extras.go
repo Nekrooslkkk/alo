@@ -21,6 +21,7 @@ import (
 
 func (s *Servidor) rutasExtra(m *http.ServeMux) {
 	m.HandleFunc("GET /_alo/stickers", s.auth(s.stickers))
+	m.HandleFunc("GET /_alo/historias/medio", s.auth(s.medioHistoria))
 	m.HandleFunc("GET /_alo/registros", s.auth(s.registros))
 	m.HandleFunc("POST /_alo/reporte", s.auth(s.reporte))
 	m.HandleFunc("POST /_alo/errores", s.auth(s.erroresApp))

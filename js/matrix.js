@@ -312,6 +312,28 @@ const Matrix = (() => {
     App.historiaRecibida({ contacto: dm ? "mx:" + dm.id : "mxp:" + e.sender, persona: "mx:" + e.sender, nombre, red: "wa", foto: null }, h);
   }
 
+  /* 0.7.5 · historias de Instagram (las trae el puente, ver servidor/historias.go): cada persona se calza con su chat por su
+     usuario de Matrix; las fotos y videos pasan por tu servidor (la app nunca le habla directo a Instagram) */
+  function historiasDeRed(red, lista) {
+    if (!ses) return 0;
+    const medio = u => (u ? ses.hs + "/_alo/historias/medio?u=" + encodeURIComponent(u) + "&access_token=" + encodeURIComponent(ses.token) : "");
+    const ids = new Set();
+    (lista || []).forEach(p => {
+      const dm = p.mxid && Object.values(salas).find(x => x.otro === p.mxid && !x.estados && !x.oculta && tipoSala(x) === "dm");
+      const info = { contacto: dm ? "mx:" + dm.id : p.mxid ? "mxp:" + p.mxid : red + "p:" + p.pk, persona: "mx:" + (p.mxid || red + ":" + p.pk),
+        nombre: p.nombre || p.usuario || "Alguien", usuario: p.usuario || "", red, foto: medio(p.foto) };
+      (p.items || []).forEach(it => {
+        if (!it || !it.url || !it.t) return;
+        const h = { id: red + ":" + it.id, t: it.t, red, redes: [red], deRed: true, tipoMedio: it.tipo === "video" ? "video" : "imagen" };
+        if (h.tipoMedio === "video") { h.video = medio(it.url); h.miniatura = medio(it.miniatura); } else h.foto = medio(it.url);
+        ids.add(h.id);
+        App.historiaRecibida(info, h);
+      });
+    });
+    App.limpiarHistorias(red, ids);
+    return ids.size;
+  }
+
   async function aceptar(rid, r) {
     if (uniendo.has(rid)) return;
     uniendo.add(rid);
@@ -751,7 +773,7 @@ const Matrix = (() => {
     return { salas: l.length, puentes: l.filter(s => s.puente).length, salaEstados: l.some(s => s.estados), estados: diag.estados, estadosViejos: diag.estadosViejos,
       sinMensajes: l.filter(s => s.puente && !s.estados && !s.oculta && !s.espacio).length };
   }
-  return { evento: enviarEvento, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+  return { evento: enviarEvento, historiasDeRed, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

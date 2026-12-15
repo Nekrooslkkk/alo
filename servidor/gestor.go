@@ -644,7 +644,7 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 	m.HandleFunc("/_alo/puentes/{id}/v3/{resto...}", g.s.auth(g.pasar))
 }
 
-var rutasPermitidas = []string{"login/", "logout/", "logins", "whoami", "capabilities", "contacts", "resolve_identifier/", "create_dm/", "search_users", "image_pack/"}
+var rutasPermitidas = []string{"login/", "logout/", "logins", "whoami", "capabilities", "contacts", "resolve_identifier/", "create_dm/", "search_users", "image_pack/", "alo/"}
 
 func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	resto := r.PathValue("resto")

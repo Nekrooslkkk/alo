@@ -9,7 +9,7 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
 # 0.7.3: las versiones de cada puente (WhatsApp e Instagram/Messenger, las de desarrollo del 11 dic 2026: Instagram ya
 # muestra el número que hay que tocar en el celu) + los parches de Aló! (scripts/parchar_puentes.py).
 # VERSION_PUENTES es la que ve el servidor para saber si hay que actualizar (súbela cuando cambie algo de aquí).
-VERSION_PUENTES="${VERSION_PUENTES:-26.11.2}"
+VERSION_PUENTES="${VERSION_PUENTES:-26.11.3}"
 V_WHATSAPP="v0.2611.1-0.20261211115026-48fd7c58901d"
 V_META="v0.2611.1-0.20261211142633-da2e1c8ec0a3"
 V_TELEGRAM="v0.2611.0"
@@ -31,6 +31,7 @@ armar() { # módulo versión paquete programa
   cp -r "$(dir_de "maunium.net/go/mautrix@$vm")" "$m"; chmod -R u+w "$m"
   python3 "$RAIZ/scripts/parchar_puentes.py" mautrix-go "$m"
   if [ "$1" = mautrix-whatsapp ]; then python3 "$RAIZ/scripts/parchar_puentes.py" whatsapp "$w"; fi
+  if [ "$1" = mautrix-meta ]; then python3 "$RAIZ/scripts/parchar_puentes.py" instagram "$w"; fi
   (cd "$w" && go mod edit -replace "maunium.net/go/mautrix=$m" && go build -trimpath -tags goolm -ldflags "-s -w -X main.Tag=$2" -o "$TMP/$4.exe" "$3")
   rm -f "$zip"; (cd "$TMP" && zip -q -9 "$zip" "$4.exe")
   echo "$VERSION_PUENTES" > "$SAL/$4.version"
