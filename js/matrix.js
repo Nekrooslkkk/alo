@@ -230,6 +230,8 @@ const Matrix = (() => {
       /* llegó la comunidad: sus grupos se vuelven a pintar con su nombre y su foto */
       if (tipoSala(s) === "comunidad" && s.puente) Object.values(salas).forEach(x => { if (x !== s && x.puente && x.puente.comunidad && x.puente.comunidad.id === s.puente.canal && !x.oculta && !x.estados) publicarSala(x); });
       const chat = "mx:" + rid, callada = callado(s);
+      /* llamadas Aló! a Aló!: las señales (m.call.*) del otro van a la ventana de llamada, no al chat */
+      if (!inicial) linea.forEach(e => { if (/^m\.call\./.test(e.type) && e.sender !== ses.usuario && Date.now() - (e.origin_server_ts || 0) < 90000) App.senalLlamada("mx:" + rid, e); });
       const nuevos = linea.map(e => aMensaje(s, e, inicial)).filter(Boolean);
       /* avisa solo lo que de verdad es nuevo: no el historial que trae el puente, ni lo archivado o silenciado */
       nuevos.forEach(m => App.recibir(chat, m, { silencioso: inicial || nueva, sinAviso: callada || ignorados[m.de] || Date.now() - m.t > RECIENTE }));
@@ -749,7 +751,7 @@ const Matrix = (() => {
     return { salas: l.length, puentes: l.filter(s => s.puente).length, salaEstados: l.some(s => s.estados), estados: diag.estados, estadosViejos: diag.estadosViejos,
       sinMensajes: l.filter(s => s.puente && !s.estados && !s.oculta && !s.espacio).length };
   }
-  return { diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+  return { evento: enviarEvento, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

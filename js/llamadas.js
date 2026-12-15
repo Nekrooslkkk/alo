@@ -185,5 +185,109 @@ registerProcessor("alo-salida", Salida);`;
   function camara(on) { if (video) { video.camara = !!on; if (on) video.clave = true; if (video.stream) video.stream.getVideoTracks().forEach(t => { t.enabled = !!on; }); } }
   function girar(n) { if (video) video.giro = n || 0; }
 
-  return { disponible, empezarAudio, pararAudio, silenciar, sonar, enCurso: () => audio, MUESTRAS, hayVideo, empezarVideo, pararVideo, camara, girar, videoEnCurso: () => video };
+  /* ---------- ALÓ! A ALÓ! (WebRTC directo; las señales van por tu servidor como eventos m.call.* de Matrix) ----------
+     manda(tipo, contenido): publica el evento en el chat · ui: { alEstado(e), local: <video>, remoto: <video> } */
+  let rtc = null;
+  const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+  const nuevoId = () => "alo" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  function armarRTC(callId, manda, ui, video) {
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    const r = { pc, callId, party: nuevoId(), manda, ui, video, cands: [], t: 0, stream: null, estado: "llamando", desde: Date.now() };
+    pc.onicecandidate = e => {
+      if (!e.candidate) return;
+      r.cands.push({ candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex });
+      clearTimeout(r.t); /* de a tandas (menos eventos en el chat) */
+      r.t = setTimeout(() => { const c = r.cands.splice(0); if (c.length) manda("m.call.candidates", { call_id: callId, party_id: r.party, version: "1", candidates: c }); }, 150);
+    };
+    pc.ontrack = e => { if (ui.remoto && e.streams[0]) { ui.remoto.srcObject = e.streams[0]; ui.remoto.play().catch(() => {}); } };
+    pc.onconnectionstatechange = () => {
+      const s = pc.connectionState;
+      if (s === "connected" && r.estado !== "en-llamada") { r.estado = "en-llamada"; r.activa = Date.now(); ui.alEstado({ estado: "en-llamada", activa: r.activa }); }
+      if (s === "failed") colgarRTC("ice_failed");
+    };
+    rtc = r;
+    return r;
+  }
+  async function medios(r, video) {
+    r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: video ? { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20 } } : false });
+    r.stream.getTracks().forEach(t => r.pc.addTrack(t, r.stream));
+    if (r.ui.local && video) { r.ui.local.srcObject = r.stream; r.ui.local.muted = true; r.ui.local.play().catch(() => {}); }
+    if (window.AloAndroid && window.AloAndroid.enLlamada) try { window.AloAndroid.enLlamada(true); } catch (e) { /* APK vieja */ }
+  }
+  async function llamarRTC(manda, ui, video) {
+    const r = armarRTC(nuevoId(), manda, ui, video);
+    await medios(r, video);
+    const oferta = await r.pc.createOffer();
+    await r.pc.setLocalDescription(oferta);
+    await manda("m.call.invite", { call_id: r.callId, party_id: r.party, version: "1", lifetime: 60000, offer: { type: "offer", sdp: oferta.sdp }, "cl.alo.video": !!video });
+    r.vence = setTimeout(() => { if (rtc === r && r.estado !== "en-llamada") colgarRTC("invite_timeout"); }, 60000);
+    return r;
+  }
+  /* señal que llegó del otro (por el servidor) */
+  async function senalRTC(e, alSonar) {
+    const c = e.content || {};
+    if (e.type === "m.call.invite") {
+      if (rtc) return; // ocupado
+      const pend = { callId: c.call_id, oferta: c.offer, video: !!c["cl.alo.video"] || /m=video/.test((c.offer || {}).sdp || ""), cands: [], de: e.sender };
+      senalRTC.pendiente = pend;
+      return alSonar(pend);
+    }
+    const p = senalRTC.pendiente;
+    if (e.type === "m.call.candidates") {
+      if (rtc && rtc.callId === c.call_id) { for (const x of c.candidates || []) await rtc.pc.addIceCandidate(x).catch(() => {}); }
+      else if (p && p.callId === c.call_id) p.cands.push(...(c.candidates || []));
+      return;
+    }
+    if (e.type === "m.call.answer" && rtc && rtc.callId === c.call_id && c.answer) {
+      await rtc.pc.setRemoteDescription({ type: "answer", sdp: c.answer.sdp });
+      rtc.estado = "conectando"; rtc.ui.alEstado({ estado: "conectando" });
+      return;
+    }
+    if ((e.type === "m.call.hangup" || e.type === "m.call.reject") && ((rtc && rtc.callId === c.call_id) || (p && p.callId === c.call_id))) {
+      senalRTC.pendiente = null;
+      if (rtc && rtc.callId === c.call_id) terminarRTC(c.reason || "colgó");
+      else if (p && p.ui) p.ui.alEstado({ estado: "terminada", motivo: "colgó" });
+      if (p && p.alTerminar) p.alTerminar();
+    }
+  }
+  async function contestarRTC(manda, ui) {
+    const p = senalRTC.pendiente;
+    if (!p) return;
+    senalRTC.pendiente = null;
+    const r = armarRTC(p.callId, manda, ui, p.video);
+    await r.pc.setRemoteDescription({ type: "offer", sdp: p.oferta.sdp });
+    for (const x of p.cands) await r.pc.addIceCandidate(x).catch(() => {});
+    await medios(r, p.video);
+    const resp = await r.pc.createAnswer();
+    await r.pc.setLocalDescription(resp);
+    await manda("m.call.answer", { call_id: r.callId, party_id: r.party, version: "1", answer: { type: "answer", sdp: resp.sdp } });
+    r.estado = "conectando"; ui.alEstado({ estado: "conectando" });
+  }
+  function rechazarRTC(manda) {
+    const p = senalRTC.pendiente;
+    senalRTC.pendiente = null;
+    if (p) manda("m.call.reject", { call_id: p.callId, party_id: nuevoId(), version: "1" });
+  }
+  function terminarRTC(motivo) {
+    const r = rtc;
+    if (!r) return;
+    rtc = null;
+    clearTimeout(r.vence);
+    try { r.pc.close(); } catch (e) { /* ya cerrada */ }
+    if (r.stream) r.stream.getTracks().forEach(t => t.stop());
+    if (window.AloAndroid && window.AloAndroid.enLlamada) try { window.AloAndroid.enLlamada(false); } catch (e) { /* APK vieja */ }
+    r.ui.alEstado({ estado: "terminada", motivo });
+  }
+  function colgarRTC(motivo = "user_hangup") {
+    const r = rtc;
+    if (!r) return;
+    r.manda("m.call.hangup", { call_id: r.callId, party_id: r.party, version: "1", reason: motivo });
+    terminarRTC(motivo);
+  }
+  function silenciarRTC(on) { if (rtc && rtc.stream) rtc.stream.getAudioTracks().forEach(t => { t.enabled = !on; }); }
+  function camaraRTC(on) { if (rtc && rtc.stream) rtc.stream.getVideoTracks().forEach(t => { t.enabled = !!on; }); }
+
+  return { disponible, empezarAudio, pararAudio, silenciar, sonar, enCurso: () => audio, MUESTRAS, hayVideo, empezarVideo, pararVideo, camara, girar, videoEnCurso: () => video,
+    llamarRTC, senalRTC, contestarRTC, rechazarRTC, colgarRTC, silenciarRTC, camaraRTC, rtc: () => rtc, pendienteRTC: () => senalRTC.pendiente };
 })();

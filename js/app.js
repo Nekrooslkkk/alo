@@ -1214,7 +1214,7 @@ const App = (() => {
         <button class="c-av" title="${conH ? "Ver sus estados" : "Ver perfil"}">${avatarHtml(c, 50, { historia: conH, vista: todoVisto(c), titulo: false })}</button>
         <div class="c-quien"><button class="c-nom" data-a="perfil" title="Ver perfil">${esc(c.nombre)}</button><button class="c-estado" data-a="estado">${previaHtml(c.mensaje || ESTADOS[c.estado] || "", S.prefs.atajos)}</button></div>
         <div class="c-der"><div class="c-online"><i class="punto" style="background:${col};color:${col}"></i><span>${c.grupo ? "Grupo" : esc(ESTADOS[c.estado] || "")}</span>${icoRed(ch.red)}</div>
-          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por WhatsApp" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por WhatsApp" aria-label="Videollamada">${glifo("g-video", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
+          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) || esAloDm(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por WhatsApp" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por WhatsApp" aria-label="Videollamada">${glifo("g-video", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
       </div>
       <div class="c-solicitud"${ch.solicitud ? "" : " hidden"}><span>${glifo("g-info", "")}<b>${esc(c.nombre)}</b> no está en tus contactos. No suena hasta que lo aceptes o le respondas.</span><button type="button" class="btn" data-a="aceptar">Aceptar</button><button type="button" class="btn" data-a="bloquear">Bloquear</button><button type="button" class="btn" data-a="eliminar">Eliminar</button></div>
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
@@ -2330,7 +2330,9 @@ const App = (() => {
   const nombrePorNumero = num => { const c = Object.values(S.contactos).find(x => new RegExp("^@whatsapp_" + num + ":").test(x.usuario || "")); return c ? c.nombre : "+" + num; };
   const contactoPorNumero = num => Object.values(S.contactos).find(x => new RegExp("^@whatsapp_" + num + ":").test(x.usuario || "")) || { nombre: "+" + num, emoji: "📞", fondo: "f1" };
   async function estadoLlamadas() { try { return await Matrix.alo("GET", "/_alo/llamadas/estado"); } catch (e) { return null; } }
+  const esAloDm = ch => !!ch && ch.con === "matrix" && ch.red === "alo" && tipoChat(ch) === "dm";
   async function llamar(chatId, video) {
+    if (esAloDm(S.chats[chatId])) return llamarAlo(chatId, video);
     const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], num = numeroWa(ch, c);
     if (!num) return;
     if (!(await soyDueno()) || !Llamadas.disponible()) return planB(c, num, video, !Llamadas.disponible() ? "Las llamadas dentro de Aló! funcionan en Aló! para Windows (el PC del servidor): en este equipo el navegador no deja usar el micrófono." : "Las llamadas dentro de Aló! usan el WhatsApp de quien maneja el servidor.");
@@ -2477,6 +2479,83 @@ const App = (() => {
     try { await Matrix.alo("POST", "/_alo/llamadas/colgar", {}); } catch (e) { /* igual se cierra */ }
     actualizarVentanaLlamada({ estado: "terminada" });
   }
+  /* ---------- Aló! a Aló!: WebRTC directo (voz y video), señales por el chat ---------- */
+  const AL = { vista: null, reloj: 0, chat: null };
+  function uiAlo() {
+    const v = AL.vista;
+    return {
+      local: v && $("#llLocalV", v), remoto: v && $("#llRemotoV", v),
+      alEstado: info => {
+        if (!AL.vista || !AL.vista.isConnected) return;
+        const t = $("#llEstado", AL.vista), est = info.estado;
+        AL.estado = est;
+        clearInterval(AL.reloj);
+        if (est === "en-llamada") {
+          AL.vista.querySelector(".llamada").classList.add("activa");
+          const tic = () => { const s = Math.floor((Date.now() - (info.activa || Date.now())) / 1000); t.textContent = "En llamada · " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+          tic(); AL.reloj = setInterval(tic, 1000);
+        } else if (est === "terminada") {
+          t.textContent = "Llamada terminada";
+          Llamadas.sonar(false);
+          setTimeout(() => Ventanas.cerrar("llamada"), 2000);
+        } else t.textContent = { llamando: "Llamando…", conectando: "Conectando…", sonando: "Te está llamando por Aló!" }[est] || est;
+        pintarBotonesAlo();
+      }
+    };
+  }
+  function abrirVentanaAlo(chatId, saliente, video) {
+    const ch = S.chats[chatId], c = S.contactos[ch.contacto] || { nombre: "?" };
+    AL.chat = chatId; AL.estado = saliente ? "llamando" : "sonando"; AL.saliente = saliente;
+    Ventanas.cerrar("llamada");
+    Ventanas.abrir({ id: "llamada", titulo: (video ? "Videollamada · " : "Llamada · ") + c.nombre, icono: glifo(video ? "g-video" : "g-tel", ""), ancho: video ? 520 : 360, alto: video ? 640 : 460, clase: "v-llamada", sinMax: !video, redimensionable: !!video,
+      contenido: cuerpo => {
+        cuerpo.innerHTML = `<div class="llamada en-curso${video ? " con-video" : ""}"><div class="ll-video viendo" id="llVideo"${video ? "" : " hidden"}><video id="llRemotoV" autoplay playsinline></video><video id="llLocalV" class="ll-yo" autoplay muted playsinline></video></div>
+          <div class="ll-ondas"><i></i><i></i><i></i></div>${avatarHtml(c, 96, { titulo: false, punto: false })}
+          <div class="ll-nom">${esc(c.nombre)}</div><div class="ll-sub">${icoRed("alo")} <span id="llEstado">${saliente ? "Llamando…" : "Te está llamando por Aló!"}</span></div>
+          <div class="ll-botones" id="llBotones"></div></div>`;
+        AL.vista = cuerpo;
+        if (!video) { const r = $("#llRemotoV", cuerpo); cuerpo.querySelector(".llamada").appendChild(r); r.hidden = true; } // sin video: el <video> solo suena
+        pintarBotonesAlo();
+        cuerpo.addEventListener("click", ev => {
+          const b = ev.target.closest("[data-ll]");
+          if (!b) return;
+          const a = b.dataset.ll, manda = mandaAlo(chatId);
+          if (a === "contestar") { Llamadas.sonar(false); Llamadas.contestarRTC(manda, uiAlo()).catch(er => { anotarError("contestar Aló!: " + er.message); toast({ titulo: "No se pudo contestar", texto: er.message }); }); }
+          else if (a === "colgar") { Llamadas.sonar(false); if (Llamadas.pendienteRTC()) { Llamadas.rechazarRTC(manda); uiAlo().alEstado({ estado: "terminada" }); } else Llamadas.colgarRTC(); }
+          else if (a === "mudo") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); Llamadas.silenciarRTC(on); }
+          else if (a === "camara") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); Llamadas.camaraRTC(on); }
+        });
+      } });
+  }
+  function pintarBotonesAlo() {
+    const b = AL.vista && $("#llBotones", AL.vista);
+    if (!b) return;
+    const sonando = !AL.saliente && AL.estado === "sonando", r = Llamadas.rtc();
+    b.innerHTML = sonando
+      ? `<button type="button" class="ll-colgar grande" data-ll="colgar" title="Rechazar">${glifo("g-x", "")}</button><button type="button" class="ll-contestar" data-ll="contestar">${glifo("g-tel", "")} Contestar</button>`
+      : `<button type="button" class="ll-mudo" data-ll="mudo" aria-pressed="false" title="Silenciar mi micrófono">${glifo("g-mic", "")}</button>${r && r.video ? `<button type="button" class="ll-mudo ll-cam" data-ll="camara" aria-pressed="true" title="Prender o apagar mi cámara">${glifo("g-video", "")}</button>` : ""}<button type="button" class="ll-colgar grande" data-ll="colgar" title="Colgar">${glifo("g-x", "")}</button>`;
+  }
+  const mandaAlo = chatId => (tipo, contenido) => Matrix.evento(S.chats[chatId], tipo, contenido);
+  async function llamarAlo(chatId, video) {
+    if (!Llamadas.disponible()) return toast({ titulo: "Sin micrófono", texto: "Este equipo no deja usar el micrófono (hace falta Aló! para Windows, la APK nueva o https)." });
+    if (Llamadas.rtc()) return toast({ titulo: "Aló!", texto: "Ya estás en una llamada." });
+    abrirVentanaAlo(chatId, true, !!video);
+    try { await Llamadas.llamarRTC(mandaAlo(chatId), uiAlo(), !!video); pintarBotonesAlo(); }
+    catch (e) { anotarError("llamar Aló!: " + e.message); toast({ titulo: "No se pudo llamar", texto: e.message }); uiAlo().alEstado({ estado: "terminada" }); }
+  }
+  /* una señal de llamada que llegó por el chat (alguien te llama, contesta o cuelga) */
+  function senalLlamada(chatId, e) {
+    Llamadas.senalRTC(e, pend => {
+      if (!Llamadas.disponible()) return Llamadas.rechazarRTC(mandaAlo(chatId));
+      abrirVentanaAlo(chatId, false, pend.video);
+      pend.ui = uiAlo();
+      Llamadas.sonar(true);
+      const c = S.contactos[(S.chats[chatId] || {}).contacto] || { nombre: "Alguien" };
+      toast({ titulo: (pend.video ? "🎥 " : "📞 ") + c.nombre, texto: "Te está llamando por Aló!", dura: 20000, alClick: () => abrirChat(chatId) });
+      if (typeof window.aloParpadear === "function") try { window.aloParpadear(); } catch (er) { /* sin parpadeo */ }
+    }).catch(er => anotarError("señal de llamada: " + er.message));
+  }
+
   /* las que te llegan: Aló! suena y te muestra quién llama (cada 3 s mira si hay una) */
   async function vigilarLlamadas() {
     if (!Matrix.sesion() || !Llamadas.disponible() || !(await soyDueno())) return;
@@ -3378,5 +3457,5 @@ const App = (() => {
   document.addEventListener("DOMContentLoaded", iniciar);
 
   return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, toast, sesionExpirada,
-    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, historiaRecibida, quitarHistoria, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
+    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, quitarHistoria, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

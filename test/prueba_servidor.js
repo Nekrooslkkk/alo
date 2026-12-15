@@ -37,7 +37,7 @@ async function cerrarBienvenida(p, quien) {
 
 (async () => {
   await encender();
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const errores = [];
   const hook = (p, quien) => {
     p.on('console', m => { if (m.type() === 'error' && !/status of (401|403|404|429)|ERR_CONNECTION_REFUSED/.test(m.text())) errores.push(quien + ': ' + m.text()); });
@@ -97,6 +97,18 @@ async function cerrarBienvenida(p, quien) {
   revisar(await hasta(a, () => !!document.querySelector('#pChat.temblor'), null, 6000), 'PC: el zumbido de Cami hace temblar el chat');
   revisar(await hasta(a, () => Object.values(App._S.contactos).some(x => x.usuario === '@cami:alo' && x.estado === 'ocupado'), null, 6000), 'PC: ve a Cami como Ocupada (el estado viaja por el servidor)');
   await a.screenshot({ path: OUT + 's5-pc-chat.png' });
+
+  /* 0.7.5: llamada Aló! a Aló! (WebRTC; las señales van por el servidor) con video */
+  await a.click('.p-chat [data-a="video"]');
+  revisar(await hasta(c, () => !!document.querySelector('.llamada [data-ll="contestar"]'), null, 10000), '0.7.5: a Cami le suena la videollamada de Vicente (Aló! a Aló!)');
+  await c.click('.llamada [data-ll="contestar"]');
+  const conectada = p => hasta(p, () => { const r = Llamadas.rtc(); return !!r && r.pc.connectionState === 'connected' && /En llamada/.test(document.querySelector('#llEstado').textContent); }, null, 20000);
+  revisar(await conectada(a) && await conectada(c), '0.7.5: la llamada se conecta en los dos (WebRTC directo)');
+  const llegan = p => p.evaluate(async () => { await new Promise(r => setTimeout(r, 1500)); const s = await Llamadas.rtc().pc.getStats(); let au = 0, vi = 0; s.forEach(x => { if (x.type === 'inbound-rtp') { if (x.kind === 'audio') au += x.bytesReceived || 0; else vi += x.bytesReceived || 0; } }); return au > 1000 && vi > 1000; });
+  revisar(await llegan(a) && await llegan(c), '0.7.5: llegan la voz y el video de los dos lados');
+  await c.screenshot({ path: OUT + 's5b-videollamada-alo.png' });
+  await a.click('.llamada [data-ll="colgar"]');
+  revisar(await hasta(c, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.rtc(), null, 10000), '0.7.5: Vicente cuelga y a Cami se le cierra la llamada');
 
   /* el nombre para mostrar viaja */
   await a.click('#orbe'); await a.click('.inicio [data-m="yo"]'); await a.fill('#miNombre', 'Vicente G.'); await a.waitForTimeout(1200);

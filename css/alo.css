@@ -1561,3 +1561,6 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .llamada.con-video .ll-nom{margin-top:6px;font-size:14px}
 .llamada.con-video .ll-botones{margin:6px 0 12px}
 .ll-cam[aria-pressed="true"]{background:linear-gradient(180deg,#7df0a4,#25d366 50%,#128c4a)}
+/* Aló! a Aló!: su video (un <video>, trae también su voz) y tu cámara */
+.ll-video video#llRemotoV{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;right:auto;bottom:auto;max-width:none;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none;transform:none}
+.ll-video video.ll-yo{position:absolute;right:10px;bottom:10px;width:28%;max-width:150px}
