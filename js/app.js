@@ -1215,7 +1215,7 @@ const App = (() => {
         <button class="c-av" title="${conH ? "Ver sus estados" : "Ver perfil"}">${avatarHtml(c, 50, { historia: conH, vista: todoVisto(c), titulo: false })}</button>
         <div class="c-quien"><button class="c-nom" data-a="perfil" title="Ver perfil">${esc(c.nombre)}</button><button class="c-estado" data-a="estado">${previaHtml(c.mensaje || ESTADOS[c.estado] || "", S.prefs.atajos)}</button></div>
         <div class="c-der"><div class="c-online"><i class="punto" style="background:${col};color:${col}"></i><span>${c.grupo ? "Grupo" : esc(ESTADOS[c.estado] || "")}</span>${icoRed(ch.red)}</div>
-          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) || numeroTg(ch, c) || esAloDm(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por WhatsApp" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por WhatsApp" aria-label="Videollamada">${glifo("g-video", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
+          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) || numeroTg(ch, c) || esAloDm(ch) || hiloIg(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por ${esc(red(ch.red).nombre)}" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por ${esc(red(ch.red).nombre)}" aria-label="Videollamada">${glifo("g-video", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
       </div>
       <div class="c-solicitud"${ch.solicitud ? "" : " hidden"}><span>${glifo("g-info", "")}<b>${esc(c.nombre)}</b> no está en tus contactos. No suena hasta que lo aceptes o le respondas.</span><button type="button" class="btn" data-a="aceptar">Aceptar</button><button type="button" class="btn" data-a="bloquear">Bloquear</button><button type="button" class="btn" data-a="eliminar">Eliminar</button></div>
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
@@ -2368,8 +2368,26 @@ const App = (() => {
   async function estadoLlamadas(red = "wa") { try { return await Matrix.alo("GET", rutaLl("estado", red)); } catch (e) { return null; } }
   const numeroTg = (ch, c) => (!ch || ch.red !== "tg" || tipoChat(ch) !== "dm") ? "" : ((/^@telegram_(\d{3,20}):/.exec((c && c.usuario) || "") || [])[1] || "");
   const esAloDm = ch => !!ch && ch.con === "matrix" && ch.red === "alo" && tipoChat(ch) === "dm";
+  /* 0.7.5 · Instagram: el chat en instagram.com (el puente guarda su ID) */
+  const hiloIg = ch => (!ch || ch.red !== "ig" || ch.con !== "matrix") ? "" : (/^\d{3,40}$/.test(Matrix.canalPuente(ch)) ? Matrix.canalPuente(ch) : "");
+  /* Instagram no tiene un protocolo de llamadas abierto: Aló! abre el cliente de llamadas de instagram.com en una ventana
+     suya (en Windows y en el celu), con tu sesión guardada, y toca solo el botón de llamar. Cerrarla corta la llamada. */
+  function llamarIg(chatId, video) {
+    const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], hilo = hiloIg(ch);
+    if (!hilo) return;
+    const url = "https://www.instagram.com/direct/t/" + hilo + "/", datos = JSON.stringify({ url, video: !!video, nombre: (c && c.nombre) || "" });
+    const aviso = () => toast({ titulo: (video ? "🎥 Videollamada" : "📞 Llamada") + " de Instagram", red: "ig", dura: 9000,
+      texto: "Se abre Instagram dentro de Aló! con el chat de " + ((c && c.nombre) || "esa persona") + " y llama solo. La primera vez entra con tu cuenta (queda guardada). Cerrar la ventana corta." });
+    if (typeof window.aloLlamadaInstagram === "function") { aviso(); return window.aloLlamadaInstagram(datos); }
+    if (window.AloAndroid && typeof window.AloAndroid.llamadaInstagram === "function") { aviso(); return window.AloAndroid.llamadaInstagram(datos); }
+    /* en un navegador: la misma página de Instagram en una ventanita aparte */
+    const w = window.open(url + "?alo_llamar=" + (video ? "video" : "audio"), "alo-instagram", "popup,width=520,height=780");
+    if (!w) abrirFuera(url);
+    toast({ titulo: "Llamada de Instagram", red: "ig", dura: 9000, texto: "Se abrió el chat en Instagram: toca " + (video ? "🎥" : "📞") + " arriba a la derecha. (En Aló! para Windows y en la APK se toca solo.)" });
+  }
   async function llamar(chatId, video) {
     if (esAloDm(S.chats[chatId])) return llamarAlo(chatId, video);
+    if (hiloIg(S.chats[chatId])) return llamarIg(chatId, video);
     { const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], id = numeroTg(ch, c); if (id) return llamarTg(id, video); }
     const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], num = numeroWa(ch, c);
     if (!num) return;

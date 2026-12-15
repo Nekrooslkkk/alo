@@ -326,6 +326,8 @@ func alNacer(codigo, wp, lp uintptr) uintptr {
 				ex, _, _ := pGetWindowLongPtr.Call(wp, idx(gwlExStyle))
 				pSetWindowLongPtr.Call(wp, idx(gwlExStyle), ex|wsExToolWindow|wsExTopmost|wsExNoActivate)
 				subclasificar(wp, &procOriginalAviso, procAvisoCb)
+			case "instagram": // 0.7.5: la ventana de llamadas de Instagram (cerrarla no cierra Aló!)
+				subclasificar(wp, &procOriginalIG, procIGCb)
 			}
 		}
 	}

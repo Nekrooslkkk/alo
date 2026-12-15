@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
         super.onCreate(guardado);
         actualizador = new Actualizador(this);
         carpetaApp = actualizador.carpetaActual(VERSION);
+        ig = new LlamadaInstagram(this);
         web = new WebView(this);
         web.setBackgroundColor(0xFF000000);
         setContentView(web);
@@ -157,6 +158,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (ig != null && ig.abierta()) {
+            ig.atras();
+            return;
+        }
         web.evaluateJavascript("(typeof window.AloAtras==='function'&&window.AloAtras())?'si':'no'", new ValueCallback<String>() {
             @Override
             public void onReceiveValue(String r) {
@@ -321,6 +326,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int pedido, String[] permisos, int[] resultados) {
+        if (pedido == PERMISOS_IG && ig != null) {
+            ig.permisos(resultados);
+            return;
+        }
         if (pedido != PERMISOS || pendiente == null) return;
         boolean todos = resultados.length > 0;
         for (int x : resultados) if (x != PackageManager.PERMISSION_GRANTED) todos = false;
@@ -330,6 +339,16 @@ public class MainActivity extends Activity {
     }
 
     boolean enLlamada;
+    static final int PERMISOS_IG = 9;
+    LlamadaInstagram ig;
+
+    void ponerLlamada(boolean on) {
+        enLlamada = on;
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am != null) am.setMode(on ? android.media.AudioManager.MODE_IN_COMMUNICATION : android.media.AudioManager.MODE_NORMAL);
+    }
 
     @Override
     protected void onActivityResult(int pedido, int resultado, Intent datos) {
@@ -387,11 +406,18 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    enLlamada = on;
-                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
-                    if (am != null) am.setMode(on ? android.media.AudioManager.MODE_IN_COMMUNICATION : android.media.AudioManager.MODE_NORMAL);
+                    ponerLlamada(on);
+                }
+            });
+        }
+
+        /* 0.7.5 · llamadas de Instagram dentro de Aló! (LlamadaInstagram.java) */
+        @JavascriptInterface
+        public void llamadaInstagram(final String datos) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    ig.abrir(datos);
                 }
             });
         }

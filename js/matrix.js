@@ -773,7 +773,9 @@ const Matrix = (() => {
     return { salas: l.length, puentes: l.filter(s => s.puente).length, salaEstados: l.some(s => s.estados), estados: diag.estados, estadosViejos: diag.estadosViejos,
       sinMensajes: l.filter(s => s.puente && !s.estados && !s.oculta && !s.espacio).length };
   }
-  return { evento: enviarEvento, historiasDeRed, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+  /* el ID del chat en la otra app (para Instagram: instagram.com/direct/t/<este>/) */
+  const canalPuente = chat => { const s = salaChat(chat); return (s && s.puente && s.puente.canal) || ""; };
+  return { evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

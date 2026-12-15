@@ -531,6 +531,8 @@ func main() {
 	_ = w.Bind("aloConfigVentana", func(datos string) string { return cambiarConfigVentana(datos) })
 	_ = w.Bind("aloReiniciar", func() { reiniciarAlo() })
 	_ = w.Bind("aloSalir", func() { salirDelTodo() })
+	prepararInstagram(datos)
+	_ = w.Bind("aloLlamadaInstagram", func(datos string) string { return llamadaInstagram(datos) })
 	base := "http://" + ln.Addr().String()
 	w.Navigate(base + "/index.html")
 	listaVentana = true

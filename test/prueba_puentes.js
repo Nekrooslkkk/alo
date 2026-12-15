@@ -299,6 +299,28 @@ async function pruebas07(a, chatAna) {
     await a.click('.llamada [data-ll="colgar"]');
     revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.enCurso(), null, 8000), '0.7.5: colgar la de Telegram');
   } else revisar(false, '0.7.4: falta alo-llamadas (cd llamadas && go build -o bin/alo-llamadas .)');
+  /* 0.7.5 · llamadas de Instagram: el 📞 de un chat de Instagram abre instagram.com/direct/t/<hilo>/ en la ventana de Aló!
+     (en Windows: aloLlamadaInstagram; en la APK: AloAndroid.llamadaInstagram; en un navegador: una ventanita) */
+  const chIg = await chatDe(a, 'Ana Prueba');
+  const ig = await a.evaluate(async id => {
+    const ch = App._S.chats[id], redAntes = ch.red, canal = Matrix.canalPuente;
+    ch.red = 'ig'; Matrix.canalPuente = () => '340282366841710300949128123456789';
+    window.aloAbrirChat(id);
+    await new Promise(r => setTimeout(r, 300));
+    const b = document.querySelector('#pChat [data-a="video"]'), titulo = b ? b.title : '';
+    let pedido = null, abierta = null;
+    window.aloLlamadaInstagram = d => { pedido = JSON.parse(d); return 'ok'; };
+    if (b) b.click();
+    delete window.aloLlamadaInstagram;
+    const abrir = window.open; window.open = (u) => { abierta = u; return {}; };
+    const b2 = document.querySelector('#pChat [data-a="llamar"]'); if (b2) b2.click();
+    window.open = abrir;
+    ch.red = redAntes; Matrix.canalPuente = canal; window.aloAbrirChat(id);
+    return { titulo, pedido, abierta };
+  }, chIg);
+  revisar(/Instagram/.test(ig.titulo) && ig.pedido && ig.pedido.video === true && ig.pedido.url === 'https://www.instagram.com/direct/t/340282366841710300949128123456789/',
+    '0.7.5: el 🎥 de un chat de Instagram abre ese chat en la ventana de Instagram de Aló! (y pide video): ' + JSON.stringify(ig.pedido));
+  revisar(/^https:\/\/www\.instagram\.com\/direct\/t\/340282366841710300949128123456789\/\?alo_llamar=audio$/.test(ig.abierta || ''), '0.7.5: en un navegador, el 📞 de Instagram abre el chat en una ventanita: ' + ig.abierta);
   const sts = await a.evaluate(() => Matrix.stickersDelServidor());
   revisar(sts.length >= 1 && sts.every(s => /^mxc:\/\//.test(s.mxc)), '0.7.3: el servidor junta los stickers de todos tus chats (' + sts.length + ')');
   await a.evaluate(() => Ventanas.cerrarTodas());
