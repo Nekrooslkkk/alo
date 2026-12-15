@@ -24,7 +24,7 @@ const datos = fs.mkdtempSync(path.join(os.tmpdir(), 'alo-puentes-'));
 fs.writeFileSync(path.join(datos, 'config.json'), JSON.stringify({ nombre_servidor: 'alo', puerto: PUERTO, invitacion: 'ALO-PUEN-TE22' }));
 let proceso = null;
 async function encender() {
-  proceso = spawn(BIN, ['-datos', datos, '-sin-actualizar', '-sin-pausa', '-puentes', PUENTES], { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { ALO_PUENTE_PRUEBA: '1' }) });
+  proceso = spawn(BIN, ['-datos', datos, '-sin-actualizar', '-sin-pausa', '-puentes', PUENTES], { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { ALO_PUENTE_PRUEBA: '1', ALO_LLAMADAS_PRUEBA: '1', ALO_LLAMADAS_PUERTO: '29398' }) });
   proceso.stdout.on('data', d => fs.appendFileSync(OUT + 'puentes-servidor.log', d));
   proceso.stderr.on('data', d => fs.appendFileSync(OUT + 'puentes-servidor.log', d));
   for (let i = 0; i < 50; i++) { try { if ((await fetch(SRV + '_matrix/client/versions')).ok) return; } catch (e) { /* todavía no */ } await espera(100); }
@@ -228,6 +228,30 @@ async function pruebas07(a, chatAna) {
   revisar(await a.evaluate(() => !/(as|hs)_token["'=: ]+[A-Za-z0-9]{8}/.test(document.querySelector('.registro').textContent) && !/github\.com\/.*issues/.test(document.body.innerHTML)), '0.7.4: sin tokens y sin mandar nada a GitHub');
   await a.screenshot({ path: OUT + 'p20-registro.png' });
   await a.evaluate(() => Ventanas.cerrarTodas());
+  /* 0.7.4: llamadas de WhatsApp dentro de Aló! (alo-llamadas en modo prueba: contesta solo y devuelve tu voz) */
+  if (fs.existsSync(path.join(PUENTES, 'alo-llamadas'))) {
+    await a.evaluate(() => {
+      App.upsertContacto({ id: 'mx:@whatsapp_56912345678:alo', nombre: 'Juan Pérez', usuario: '@whatsapp_56912345678:alo', red: 'wa' });
+      App.upsertChat({ id: 'mx:!llamada:alo', contacto: 'mx:@whatsapp_56912345678:alo', red: 'wa', con: 'matrix', tipo: 'dm', mensajes: [{ id: '$ll1', de: 'mx:@whatsapp_56912345678:alo', t: Date.now(), texto: 'llámame' }] });
+    });
+    await a.click('#items .fila[data-chat="mx:!llamada:alo"]');
+    await a.click('#pChat [data-a="llamar"]');
+    revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || ''), null, 25000), '0.7.4: llamar por WhatsApp DENTRO de Aló! (activa las llamadas, llama y conecta)');
+    revisar(await hasta(a, () => { const l = Llamadas.enCurso(); return !!l && l.enviados > 10 && l.recibidos > 10; }, null, 10000), '0.7.4: el audio va y vuelve en tiempo real (micrófono → WhatsApp → parlante)');
+    await a.screenshot({ path: OUT + 'p21-llamada.png' });
+    await a.click('.ll-mudo');
+    revisar(await a.evaluate(() => Llamadas.enCurso().mudo === true), '0.7.4: silenciar el micrófono');
+    await a.click('.llamada [data-ll="colgar"]');
+    revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.enCurso(), null, 8000), '0.7.4: colgar cierra la llamada y suelta el micrófono');
+    /* una que te llega */
+    await a.evaluate(() => { App.upsertContacto({ id: 'mx:@whatsapp_56911111111:alo', nombre: 'Cami del Barrio', usuario: '@whatsapp_56911111111:alo', red: 'wa' }); return Matrix.alo('POST', '/_alo/llamadas/prueba/entrante', {}); });
+    revisar(await hasta(a, () => !!document.querySelector('.llamada [data-ll="contestar"]') && /Cami del Barrio/.test(document.querySelector('.ventana[data-id="llamada"]').textContent), null, 8000), '0.7.4: cuando te llaman, Aló! suena y muestra quién es (con su nombre)');
+    await a.screenshot({ path: OUT + 'p22-te-llaman.png' });
+    await a.click('.llamada [data-ll="contestar"]');
+    revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || '') && Llamadas.enCurso() && Llamadas.enCurso().recibidos > 5, null, 10000), '0.7.4: contestar conecta el audio');
+    await a.click('.llamada [data-ll="colgar"]');
+    await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]'), null, 8000);
+  } else revisar(false, '0.7.4: falta alo-llamadas (cd llamadas && go build -o bin/alo-llamadas .)');
   const sts = await a.evaluate(() => Matrix.stickersDelServidor());
   revisar(sts.length >= 1 && sts.every(s => /^mxc:\/\//.test(s.mxc)), '0.7.3: el servidor junta los stickers de todos tus chats (' + sts.length + ')');
   await a.evaluate(() => Ventanas.cerrarTodas());
@@ -235,6 +259,9 @@ async function pruebas07(a, chatAna) {
 
 (async () => {
   if (!fs.existsSync(path.join(PUENTES, 'puente-prueba'))) { console.log('Falta el puente de prueba: bash scripts/puente-prueba.sh'); process.exit(2); }
+  /* el programa de llamadas va junto a los puentes (el servidor lo busca ahí) */
+  const llam = path.join(__dirname, '..', 'llamadas', 'bin', 'alo-llamadas');
+  if (fs.existsSync(llam)) fs.copyFileSync(llam, path.join(PUENTES, 'alo-llamadas'));
   await encender();
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const errores = [];

@@ -16,3 +16,4 @@ node_modules/
 /test/puente-prueba/bin/
 servidor/servidor
 /test/correo-prueba/bin/
+/llamadas/bin/

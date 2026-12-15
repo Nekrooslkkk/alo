@@ -2322,25 +2322,145 @@ const App = (() => {
     if (!ch || ch.red !== "wa" || tipoChat(ch) !== "dm") return "";
     return (/^@whatsapp_(\d{6,15}):/.exec((c && c.usuario) || "") || [])[1] || "";
   }
-  /* llamar: WhatsApp no deja que un equipo vinculado (como Aló! o WhatsApp Web sin la app) haga llamadas por puente.
-     Aló! muestra la llamada con su diseño y la pasa a WhatsApp (en el celu o en WhatsApp para PC), con un toque. */
-  function llamar(chatId, video) {
+  /* ================= LLAMADAS DE WHATSAPP DENTRO DE ALÓ! (voz) =================
+     El servidor enciende «alo-llamadas», que se vincula a tu WhatsApp como otro dispositivo (QR una vez) y habla
+     el protocolo de llamadas de WhatsApp Web (meowcaller). El audio va por llamadas.js. Solo el dueño del servidor
+     (es SU WhatsApp). Si algo no se puede (otro equipo, sin micrófono), queda el plan B: abrirla en WhatsApp. */
+  const LL = { ventana: null, estado: null, sondeo: 0, vista: null };
+  const nombrePorNumero = num => { const c = Object.values(S.contactos).find(x => new RegExp("^@whatsapp_" + num + ":").test(x.usuario || "")); return c ? c.nombre : "+" + num; };
+  const contactoPorNumero = num => Object.values(S.contactos).find(x => new RegExp("^@whatsapp_" + num + ":").test(x.usuario || "")) || { nombre: "+" + num, emoji: "📞", fondo: "f1" };
+  async function estadoLlamadas() { try { return await Matrix.alo("GET", "/_alo/llamadas/estado"); } catch (e) { return null; } }
+  async function llamar(chatId, video) {
     const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], num = numeroWa(ch, c);
     if (!num) return;
-    const url = "https://wa.me/" + num;
-    Ventanas.abrir({ id: "llamada:" + chatId, titulo: (video ? "Videollamada" : "Llamada") + " · " + c.nombre, icono: glifo("g-zumbido", ""), ancho: 360, alto: 400, clase: "v-llamada", sinMax: true, redimensionable: false,
+    if (!(await soyDueno()) || !Llamadas.disponible()) return planB(c, num, video, !Llamadas.disponible() ? "Las llamadas dentro de Aló! funcionan en Aló! para Windows (el PC del servidor): en este equipo el navegador no deja usar el micrófono." : "Las llamadas dentro de Aló! usan el WhatsApp de quien maneja el servidor.");
+    let e = await estadoLlamadas();
+    if (!e || e.activo === false || !e.vinculado) return activarLlamadas(() => llamar(chatId, video)); /* encendidas, el programa responde sin «activo» */
+    if (video) toast({ titulo: "Videollamada", texto: "Por ahora Aló! llama con voz (el video llega en una próxima versión). Llamando con voz…", dura: 4500 });
+    abrirVentanaLlamada({ num, saliente: true });
+    try { await Matrix.alo("POST", "/_alo/llamadas/llamar", { numero: num }); }
+    catch (er) { anotarError("llamar: " + er.message); actualizarVentanaLlamada({ estado: "terminada", motivo: er.message }); }
+  }
+  /* plan B: la ventana de siempre, que la pasa a WhatsApp */
+  function planB(c, num, video, motivo) {
+    Ventanas.abrir({ id: "llamada:b" + num, titulo: (video ? "Videollamada" : "Llamada") + " · " + c.nombre, icono: glifo("g-tel", ""), ancho: 360, alto: 420, clase: "v-llamada", sinMax: true, redimensionable: false,
       contenido: cuerpo => {
         cuerpo.innerHTML = `<div class="llamada"><div class="ll-ondas"><i></i><i></i><i></i></div>${avatarHtml(c, 96, { titulo: false, punto: false })}
           <div class="ll-nom">${esc(c.nombre)}</div><div class="ll-sub">${icoRed("wa")} ${video ? "Videollamada" : "Llamada"} por WhatsApp</div>
-          <p class="nota">WhatsApp no deja que otros equipos vinculados hagan llamadas, así que la llamada se hace en tu WhatsApp. Toca el botón y se abre el chat: ahí toca ${video ? "🎥" : "📞"}.</p>
+          <p class="nota">${esc(motivo)} Puedes llamarla en tu WhatsApp con un toque:</p>
           <div class="ll-botones"><button type="button" class="ll-colgar" data-ll="no" title="Cancelar">${glifo("g-x", "")}</button><button type="button" class="ll-contestar" data-ll="si">${glifo(video ? "g-video" : "g-tel", "")} Abrir en WhatsApp</button></div></div>`;
-        cuerpo.addEventListener("click", e => {
-          const b = e.target.closest("[data-ll]");
+        cuerpo.addEventListener("click", e => { const b = e.target.closest("[data-ll]"); if (!b) return; if (b.dataset.ll === "si") abrirFuera("https://wa.me/" + num); Ventanas.cerrar("llamada:b" + num); });
+      } });
+  }
+  /* activar (una vez): encender el programa y vincularlo con un QR, como WhatsApp Web */
+  function activarLlamadas(despues) {
+    Ventanas.abrir({ id: "activar-llamadas", titulo: "Llamadas de WhatsApp en Aló!", icono: glifo("g-tel", ""), ancho: 460, alto: 580, sinMax: true,
+      contenido: async cuerpo => {
+        cuerpo.innerHTML = `<div class="v-scroll act-llamadas"><div class="al-cab">${glifo("g-tel", "")}<b>Llama por WhatsApp sin salir de Aló!</b></div>
+          <p>Aló! se vincula a tu WhatsApp como <b>otro dispositivo</b> (igual que WhatsApp Web) solo para las llamadas. Se hace <b>una sola vez</b>.</p>
+          <ol><li>Abre WhatsApp en tu celu ▸ <b>Dispositivos vinculados</b> ▸ <b>Vincular un dispositivo</b>.</li><li>Escanea este código:</li></ol>
+          <div class="al-qr" id="alQr"><span class="vista-progreso lenta"><i></i></span><small>Encendiendo las llamadas…</small></div>
+          <p class="nota">Por ahora: llamadas de voz 1 a 1 (las que haces y las que te llegan). Usa la misma tecnología no oficial que el puente de WhatsApp: WhatsApp no la autoriza, así que hay un riesgo chico de que te pidan volver a vincular.</p></div>`;
+        const qr = $("#alQr", cuerpo);
+        try { await Matrix.alo("POST", "/_alo/llamadas/activar", {}); } catch (e) { qr.innerHTML = `<small>No se pudo: ${esc(e.message)}</small>`; return; }
+        let ultimo = "";
+        const t = setInterval(async () => {
+          if (!cuerpo.isConnected) return clearInterval(t);
+          const e = await estadoLlamadas();
+          if (!e) return;
+          if (e.vinculado) {
+            clearInterval(t);
+            qr.innerHTML = `<b class="al-listo">✓ ¡Listo! Llamadas vinculadas${e.numero ? " a +" + esc(e.numero) : ""}.</b>`;
+            setTimeout(() => { Ventanas.cerrar("activar-llamadas"); if (despues) despues(); }, 1200);
+          } else if (e.qr && e.qr !== ultimo) {
+            ultimo = e.qr;
+            try { qr.innerHTML = QR.svg(e.qr, { nivel: "L", tam: 236, etiqueta: "Código QR para vincular las llamadas" }); } catch (er) { qr.textContent = "No se pudo dibujar el código."; }
+          }
+        }, 1500);
+      } });
+  }
+  function abrirVentanaLlamada(e) {
+    const c = contactoPorNumero(e.num);
+    LL.estado = { estado: e.saliente ? "llamando" : "sonando", entrante: !e.saliente, con: e.num };
+    Ventanas.cerrar("llamada");
+    Ventanas.abrir({ id: "llamada", titulo: "Llamada · " + c.nombre, icono: glifo("g-tel", ""), ancho: 360, alto: 460, clase: "v-llamada", sinMax: true, redimensionable: false,
+      contenido: cuerpo => {
+        cuerpo.innerHTML = `<div class="llamada en-curso"><div class="ll-ondas"><i></i><i></i><i></i></div>${avatarHtml(c, 96, { titulo: false, punto: false })}
+          <div class="ll-nom">${esc(c.nombre)}</div><div class="ll-sub">${icoRed("wa")} <span id="llEstado">${e.saliente ? "Llamando…" : "Te está llamando por WhatsApp"}</span></div>
+          <div class="ll-niveles"><span title="Tu micrófono"><i id="llYo"></i></span><span title="Su voz"><i id="llEl"></i></span></div>
+          <div class="ll-botones" id="llBotones"></div></div>`;
+        LL.vista = cuerpo;
+        pintarBotonesLlamada();
+        cuerpo.addEventListener("click", ev => {
+          const b = ev.target.closest("[data-ll]");
           if (!b) return;
-          if (b.dataset.ll === "si") abrirFuera(url);
-          Ventanas.cerrar("llamada:" + chatId);
+          const a = b.dataset.ll;
+          if (a === "contestar") contestarLlamada();
+          else if (a === "colgar") colgarLlamada();
+          else if (a === "mudo") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); Llamadas.silenciar(on); Matrix.alo("POST", "/_alo/llamadas/silencio", { on }).catch(() => {}); }
         });
       } });
+    if (e.saliente) empezarAudioLlamada();
+    clearInterval(LL.sondeo);
+    LL.sondeo = setInterval(async () => { const s = await estadoLlamadas(); if (s) actualizarVentanaLlamada(s.llamada || { estado: "terminada" }); }, 1000);
+  }
+  function pintarBotonesLlamada() {
+    const b = LL.vista && $("#llBotones", LL.vista);
+    if (!b) return;
+    const sonando = LL.estado.entrante && LL.estado.estado === "sonando";
+    b.innerHTML = sonando
+      ? `<button type="button" class="ll-colgar grande" data-ll="colgar" title="Rechazar">${glifo("g-x", "")}</button><button type="button" class="ll-contestar" data-ll="contestar">${glifo("g-tel", "")} Contestar</button>`
+      : `<button type="button" class="ll-mudo" data-ll="mudo" aria-pressed="false" title="Silenciar mi micrófono">${glifo("g-mic", "")}</button><button type="button" class="ll-colgar grande" data-ll="colgar" title="Colgar">${glifo("g-x", "")}</button>`;
+  }
+  function actualizarVentanaLlamada(info) {
+    if (!LL.vista || !LL.vista.isConnected) { clearInterval(LL.sondeo); return; }
+    const antes = LL.estado.estado;
+    Object.assign(LL.estado, info);
+    const t = $("#llEstado", LL.vista), est = LL.estado.estado;
+    LL.vista.querySelector(".llamada").classList.toggle("activa", est === "en-llamada");
+    if (est === "en-llamada") { const s = Math.floor((Date.now() - (info.activa || Date.now())) / 1000); t.textContent = "En llamada · " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+    else if (est === "terminada") {
+      t.textContent = "Llamada terminada" + (info.motivo && !/hangup|terminate|colg/i.test(info.motivo) ? " (" + info.motivo + ")" : "");
+      clearInterval(LL.sondeo); Llamadas.pararAudio(); Llamadas.sonar(false);
+      setTimeout(() => Ventanas.cerrar("llamada"), 2500);
+    } else t.textContent = { llamando: "Llamando…", sonando: LL.estado.entrante ? "Te está llamando por WhatsApp" : "Sonando…", conectando: "Conectando…", esperando: "Esperando…" }[est] || est;
+    if (antes !== est) pintarBotonesLlamada();
+  }
+  async function empezarAudioLlamada() {
+    const s = Matrix.sesion();
+    const url = s.hs.replace(/^http/, "ws").replace(/\/$/, "") + "/_alo/llamadas/audio?access_token=" + encodeURIComponent(s.token);
+    try {
+      await Llamadas.empezarAudio(url, (yo, el) => {
+        if (!LL.vista) return;
+        if (yo != null) { const i = $("#llYo", LL.vista); if (i) i.style.transform = "scaleX(" + Math.min(1, yo * 3) + ")"; }
+        if (el != null) { const i = $("#llEl", LL.vista); if (i) i.style.transform = "scaleX(" + Math.min(1, el * 3) + ")"; }
+      });
+    } catch (e) { anotarError("audio de la llamada: " + e.message); toast({ titulo: "Sin micrófono", texto: "Aló! no pudo usar tu micrófono: " + e.message }); }
+  }
+  async function contestarLlamada() {
+    Llamadas.sonar(false);
+    await empezarAudioLlamada();
+    try { await Matrix.alo("POST", "/_alo/llamadas/contestar", {}); } catch (e) { toast({ titulo: "No se pudo contestar", texto: e.message }); }
+  }
+  async function colgarLlamada() {
+    Llamadas.sonar(false);
+    try { await Matrix.alo("POST", "/_alo/llamadas/colgar", {}); } catch (e) { /* igual se cierra */ }
+    actualizarVentanaLlamada({ estado: "terminada" });
+  }
+  /* las que te llegan: Aló! suena y te muestra quién llama (cada 3 s mira si hay una) */
+  async function vigilarLlamadas() {
+    if (!Matrix.sesion() || !Llamadas.disponible() || !(await soyDueno())) return;
+    const e = await estadoLlamadas();
+    if (!e || e.activo === false || !e.llamada) return;
+    const l = e.llamada;
+    if (l.entrante && l.estado === "sonando" && LL.ultima !== l.id) {
+      LL.ultima = l.id;
+      abrirVentanaLlamada({ num: l.con, saliente: false });
+      Llamadas.sonar(true);
+      const c = contactoPorNumero(l.con);
+      toast({ titulo: "📞 " + c.nombre, texto: "Te está llamando por WhatsApp", dura: 20000, red: "wa", alClick: () => contestarLlamada() });
+      if (typeof window.aloParpadear === "function") try { window.aloParpadear(); } catch (er) { /* sin parpadeo */ }
+    }
   }
 
   /* ---------- Registro de errores y «Contar un problema» (todo queda en el servidor; nada sale a internet) ----------
@@ -3210,6 +3330,7 @@ const App = (() => {
     setTimeout(revisarVersion, 20000);
     setTimeout(revisarReportes, 25000);
     setTimeout(cargarCorreo, 3000);
+    setInterval(vigilarLlamadas, 3000);
     setInterval(() => { if (document.visibilityState === "visible") cargarCorreo(); }, 120000);
     setInterval(mandarErrores, 60000);
     /* en el .exe y la APK los enlaces de afuera se abren en el navegador del equipo */

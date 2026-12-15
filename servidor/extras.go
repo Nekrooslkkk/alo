@@ -29,6 +29,9 @@ func (s *Servidor) rutasExtra(m *http.ServeMux) {
 	if s.correo != nil {
 		s.correo.rutas(m)
 	}
+	if s.llamadas != nil {
+		s.llamadas.rutas(m)
+	}
 	m.HandleFunc("GET /_alo/yo", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		responder(w, 200, map[string]any{"usuario": ses.Usuario, "dueno": s.esDueno(ses, r)})
 	}))

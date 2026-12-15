@@ -14,6 +14,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -237,6 +238,7 @@ func main() {
 	s.prepararWeb()
 	s.gestor = nuevoGestor(s, filepath.Join(*datos, "puentes"), *dirPuentes)
 	s.correo = nuevoCorreo(s, *datos)
+	s.llamadas = nuevasLlamadas(s, filepath.Join(*datos, "puentes"))
 	cartel(s.cfg, *datos)
 	srv := &http.Server{Handler: s.rutas(s.manejadorWeb()), ReadHeaderTimeout: 15 * time.Second}
 	reiniciar := func(ruta string) {
@@ -250,6 +252,7 @@ func main() {
 			return
 		}
 		s.gestor.apagarTodo()
+		s.llamadas.apagar()
 		_ = srv.Close()
 		err := cmd.Wait()
 		if e, ok := err.(*exec.ExitError); ok {
@@ -260,11 +263,13 @@ func main() {
 	go s.gestor.arrancar()
 	go s.vigilarErroresPuentes()
 	go s.correo.andar()
+	go s.llamadas.arrancar(context.Background())
 	go s.actualizarSolo(reiniciar)
 	go s.vigilarAfuera()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Println("el servidor se detuvo:", err)
 		s.gestor.apagarTodo()
+		s.llamadas.apagar()
 		esperarEnter()
 		return
 	}
