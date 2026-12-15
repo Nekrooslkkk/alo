@@ -9,7 +9,12 @@ package cl.nekrodeinas.alo;
    - Los enlaces de afuera se abren en el navegador.
    - Se actualiza sola (Actualizador.java): si se bajó una app más nueva, se sirve esa en vez de la de la APK. */
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.view.WindowManager;
+import android.webkit.PermissionRequest;
 import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.Context;
@@ -38,10 +43,15 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
     static final String VERSION = "0.5.0";
-    static final String HOST = "appassets.androidplatform.net";
-    /* http y no https: así la app puede hablarle al servidor de la casa (http) sin que el WebView lo bloquee por
-       "contenido mixto". Los archivos igual salen de adentro de la APK: nada viaja por internet. */
+    /* 0.7.5: la app se sirve como http://localhost/ (interceptado: no hay ningún servidor, salen de la APK).
+       localhost es un «origen seguro» para el navegador: así hay micrófono y cámara (llamadas y notas de voz), y como
+       sigue siendo http, la app le habla al servidor de la casa (http) sin el bloqueo de «contenido mixto».
+       Antes era http://appassets.androidplatform.net/ (no seguro): lo guardado ahí se trae una vez (migrar). */
+    static final String HOST = "localhost";
+    static final String HOST_VIEJO = "appassets.androidplatform.net";
     static final String BASE = "http://" + HOST + "/";
+    static final int PERMISOS = 8;
+    PermissionRequest pendiente;
     static final int ELEGIR = 7;
     static final String BASE_DESCARGAS = "https://nekrooslkkk.github.io/alo/descargas/";
 
@@ -70,7 +80,9 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Cliente());
         web.setWebChromeClient(new Cromo());
         web.addJavascriptInterface(new Puente(), "AloAndroid");
-        if (guardado == null || web.restoreState(guardado) == null) web.loadUrl(BASE + "index.html");
+        /* una sola vez: lo guardado en el origen viejo (sesión, preferencias, chats locales) pasa al nuevo */
+        if (!prefs().getBoolean("migrado075", false)) web.loadUrl("http://" + HOST_VIEJO + "/migrar.html");
+        else if (guardado == null || web.restoreState(guardado) == null) web.loadUrl(BASE + "index.html");
         web.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -133,7 +145,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        web.onPause();
+        if (!enLlamada) web.onPause(); // en una llamada, Aló! sigue sonando aunque salgas de la app
         super.onPause();
     }
 
@@ -179,15 +191,47 @@ public class MainActivity extends Activity {
         return new WebResourceResponse(tipo, texto ? "utf-8" : null, codigo, razon, h, datos);
     }
 
+    SharedPreferences prefs() {
+        return getSharedPreferences("alo", MODE_PRIVATE);
+    }
+
+    File archivoMigracion() {
+        return new File(getFilesDir(), "migracion075.json");
+    }
+
     class Cliente extends WebViewClient {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest pedido) {
             Uri u = pedido.getUrl();
+            /* la página que lee lo guardado en el origen viejo y se lo pasa a Java (AloAndroid.migrar) */
+            if (HOST_VIEJO.equals(u.getHost()) && "/migrar.html".equals(u.getPath())) {
+                String html = "<!DOCTYPE html><meta charset=utf-8><body style=background:#000><script>var d={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);d[k]=localStorage.getItem(k);}}catch(e){}AloAndroid.migrar(JSON.stringify(d));</script>";
+                return respuesta("text/html", new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)), 200, "OK");
+            }
             if (!HOST.equals(u.getHost())) return null;
             String ruta = u.getPath();
             if (ruta == null || ruta.equals("/") || ruta.isEmpty()) ruta = "/index.html";
             if (ruta.equals("/alo-config.js")) {
                 String js = "\"use strict\";window.ALO_CONFIG=Object.assign(window.ALO_CONFIG||{},{nativo:\"android\",version:\"" + VERSION + "\",versionApp:\"" + versionWeb() + "\"});";
+                /* lo traído del origen viejo se pone en localStorage antes que arranque la app (una vez) */
+                File m = archivoMigracion();
+                if (m.isFile()) {
+                    try {
+                        byte[] b = new byte[(int) m.length()];
+                        try (FileInputStream in = new FileInputStream(m)) {
+                            int n = 0;
+                            while (n < b.length) {
+                                int k = in.read(b, n, b.length - n);
+                                if (k < 0) break;
+                                n += k;
+                            }
+                        }
+                        js += "(function(){try{var d=" + new String(b, StandardCharsets.UTF_8) + ";for(var k in d){if(localStorage.getItem(k)==null)localStorage.setItem(k,d[k]);}}catch(e){}})();";
+                    } catch (IOException e) {
+                        /* sin migración */
+                    }
+                    m.delete();
+                }
                 return respuesta("text/javascript", new ByteArrayInputStream(js.getBytes(StandardCharsets.UTF_8)), 200, "OK");
             }
             if (ruta.contains("..")) return respuesta("text/plain", new ByteArrayInputStream(new byte[0]), 404, "No");
@@ -211,13 +255,41 @@ public class MainActivity extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest pedido) {
             Uri u = pedido.getUrl();
-            if (HOST.equals(u.getHost())) return false;
+            if (HOST.equals(u.getHost()) || HOST_VIEJO.equals(u.getHost())) return false;
             abrirFuera(u.toString());
             return true;
         }
     }
 
     class Cromo extends WebChromeClient {
+        /* la app pide micrófono (llamadas, notas de voz) o cámara (videollamadas): se pide el permiso de Android */
+        @Override
+        public void onPermissionRequest(final PermissionRequest r) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (r.getOrigin() == null || !HOST.equals(r.getOrigin().getHost())) {
+                        r.deny();
+                        return;
+                    }
+                    java.util.List<String> faltan = new java.util.ArrayList<>();
+                    for (String res : r.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                            faltan.add(Manifest.permission.RECORD_AUDIO);
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                            faltan.add(Manifest.permission.CAMERA);
+                    }
+                    if (faltan.isEmpty()) {
+                        r.grant(r.getResources());
+                        return;
+                    }
+                    if (pendiente != null) pendiente.deny();
+                    pendiente = r;
+                    requestPermissions(faltan.toArray(new String[0]), PERMISOS);
+                }
+            });
+        }
+
         @Override
         public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
             if (alElegir != null) alElegir.onReceiveValue(null);
@@ -240,6 +312,18 @@ public class MainActivity extends Activity {
             return true;
         }
     }
+
+    @Override
+    public void onRequestPermissionsResult(int pedido, String[] permisos, int[] resultados) {
+        if (pedido != PERMISOS || pendiente == null) return;
+        boolean todos = resultados.length > 0;
+        for (int x : resultados) if (x != PackageManager.PERMISSION_GRANTED) todos = false;
+        if (todos) pendiente.grant(pendiente.getResources());
+        else pendiente.deny();
+        pendiente = null;
+    }
+
+    boolean enLlamada;
 
     @Override
     protected void onActivityResult(int pedido, int resultado, Intent datos) {
@@ -272,6 +356,38 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String version() {
             return VERSION;
+        }
+
+        /* lo que había en el origen viejo: se guarda y se abre la app en el nuevo */
+        @JavascriptInterface
+        public void migrar(String json) {
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(archivoMigracion())) {
+                if (json != null && json.startsWith("{")) out.write(json.getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                /* se pierde lo guardado, pero la app abre igual */
+            }
+            prefs().edit().putBoolean("migrado075", true).apply();
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    web.loadUrl(BASE + "index.html");
+                }
+            });
+        }
+
+        /* durante una llamada: pantalla encendida y el WebView no se pausa */
+        @JavascriptInterface
+        public void enLlamada(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    enLlamada = on;
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    if (am != null) am.setMode(on ? android.media.AudioManager.MODE_IN_COMMUNICATION : android.media.AudioManager.MODE_NORMAL);
+                }
+            });
         }
 
         /* APK nueva: se baja con el gestor de descargas del celu y se abre el «Instalar» de Android */

@@ -134,7 +134,11 @@ func (l *Llamadas) apagar() {
 func (l *Llamadas) rutas(m *http.ServeMux) {
 	soloDueno := func(h http.HandlerFunc) http.HandlerFunc {
 		return l.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
-			if !l.s.esDueno(ses, r) {
+			l.s.mu.Lock()
+			de := l.s.cfg.LlamadasDe
+			l.s.mu.Unlock()
+			/* el dueño (desde cualquier equipo con su cuenta: el PC o el celu) o quien las activó */
+			if !l.s.esDueno(ses, r) && (de == "" || ses.Usuario != de || ses.Puente != "") {
 				fallo(w, 403, "M_FORBIDDEN", "Las llamadas de WhatsApp en Aló! son del dueño del servidor (su WhatsApp)")
 				return
 			}
@@ -152,11 +156,22 @@ func (l *Llamadas) rutas(m *http.ServeMux) {
 		r.URL.Path = "/estado"
 		l.proxy.ServeHTTP(w, r)
 	}))
-	m.HandleFunc("POST /_alo/llamadas/activar", soloDueno(func(w http.ResponseWriter, r *http.Request) {
+	m.HandleFunc("POST /_alo/llamadas/activar", l.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		if !l.s.esDueno(ses, r) {
+			fallo(w, 403, "M_FORBIDDEN", "Las llamadas las activa el dueño del servidor")
+			return
+		}
+		l.s.mu.Lock()
+		l.s.cfg.LlamadasDe = ses.Usuario
+		cfg := l.s.cfg
+		l.s.mu.Unlock()
+		if l.s.carpetaCfg != "" {
+			guardarConfig(l.s.carpetaCfg, cfg)
+		}
 		l.activar()
 		responder(w, 200, map[string]any{"activo": true})
 	}))
-	for _, a := range []string{"llamar", "contestar", "colgar", "silencio", "desvincular", "prueba/entrante"} {
+	for _, a := range []string{"llamar", "contestar", "colgar", "silencio", "desvincular", "prueba/entrante", "video/camara", "video/aceptar"} {
 		a := a
 		m.HandleFunc("POST /_alo/llamadas/"+a, soloDueno(func(w http.ResponseWriter, r *http.Request) {
 			r.URL.Path = "/" + a
@@ -166,6 +181,10 @@ func (l *Llamadas) rutas(m *http.ServeMux) {
 	/* el audio: un WebSocket (el token de Aló! viene en ?access_token=, como pide el navegador) */
 	m.HandleFunc("GET /_alo/llamadas/audio", soloDueno(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/audio"
+		l.proxy.ServeHTTP(w, r)
+	}))
+	m.HandleFunc("GET /_alo/llamadas/video", soloDueno(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = "/video"
 		l.proxy.ServeHTTP(w, r)
 	}))
 }

@@ -243,6 +243,15 @@ async function pruebas07(a, chatAna) {
     revisar(await a.evaluate(() => Llamadas.enCurso().mudo === true), '0.7.4: silenciar el micrófono');
     await a.click('.llamada [data-ll="colgar"]');
     revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.enCurso(), null, 8000), '0.7.4: colgar cierra la llamada y suelta el micrófono');
+    /* 0.7.5: videollamada (cámara → H.264 con WebCodecs → «WhatsApp» → de vuelta en pantalla) */
+    await a.click('#pChat [data-a="video"]');
+    revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || '') && !!document.querySelector('.llamada.con-video'), null, 15000), '0.7.5: videollamada de WhatsApp dentro de Aló!');
+    revisar(await hasta(a, () => { const v = Llamadas.videoEnCurso(); return !!v && v.enviados > 5 && v.recibidos > 3 && !!document.querySelector('.ll-video.viendo'); }, null, 15000), '0.7.5: el video va y vuelve (H.264): se ve en pantalla');
+    await a.screenshot({ path: OUT + 'p21b-videollamada.png' });
+    await a.click('.llamada [data-ll="camara"]');
+    revisar(await a.evaluate(() => Llamadas.videoEnCurso().camara === false), '0.7.5: apagar la cámara');
+    await a.click('.llamada [data-ll="colgar"]');
+    revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.videoEnCurso(), null, 8000), '0.7.5: colgar apaga la cámara');
     /* una que te llega */
     await a.evaluate(() => { App.upsertContacto({ id: 'mx:@whatsapp_56911111111:alo', nombre: 'Cami del Barrio', usuario: '@whatsapp_56911111111:alo', red: 'wa' }); return Matrix.alo('POST', '/_alo/llamadas/prueba/entrante', {}); });
     revisar(await hasta(a, () => !!document.querySelector('.llamada [data-ll="contestar"]') && /Cami del Barrio/.test(document.querySelector('.ventana[data-id="llamada"]').textContent), null, 8000), '0.7.4: cuando te llaman, Aló! suena y muestra quién es (con su nombre)');

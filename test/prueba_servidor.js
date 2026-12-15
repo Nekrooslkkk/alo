@@ -113,14 +113,14 @@ async function cerrarBienvenida(p, quien) {
   revisar(await hasta(a, () => !document.querySelector('#app').hidden && Object.values(App._S.chats).some(ch => ch.con === 'matrix' && ch.mensajes.some(m => (m.texto || '').includes('Holaa'))), null, 12000), 'PC: después de reiniciar el servidor entra y sus chats siguen ahí');
   revisar(await c.evaluate(async () => { for (let i = 0; i < 40; i++) { if (/^Conectado/.test((App._S.conectores.matrix || {}).texto || '')) return true; await new Promise(r => setTimeout(r, 250)); } return false; }), 'celu: se reconecta solo cuando el servidor vuelve');
 
-  /* la APK, simulada: la app sale de http://appassets.androidplatform.net (como en Android: sale de adentro de la APK)
+  /* la APK, simulada: la app sale de http://localhost/ (desde 0.7.5, como en Android: sale de adentro de la APK)
      y le habla al servidor por la IP de la red, igual que el celu. */
   const ip = Object.values(os.networkInterfaces()).flat().find(x => x && x.family === 'IPv4' && !x.internal);
   if (ip) {
     const b2 = await chromium.launch();
     const cx = await b2.newContext({ ...devices['Pixel 7'] });
     const RAIZ = path.join(__dirname, '..');
-    await cx.route('http://appassets.androidplatform.net/**', ruta => {
+    await cx.route('http://localhost/**', ruta => {
       const u = new URL(ruta.request().url());
       let f = u.pathname === '/' ? '/index.html' : u.pathname;
       if (f === '/alo-config.js') return ruta.fulfill({ contentType: 'text/javascript', body: 'window.ALO_CONFIG=Object.assign(window.ALO_CONFIG||{},{nativo:"android",version:"prueba"});' });
@@ -130,7 +130,8 @@ async function cerrarBienvenida(p, quien) {
       return ruta.fulfill({ contentType: tipos[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(archivo) });
     });
     const x = await cx.newPage(); hook(x, 'APK');
-    await x.goto('http://appassets.androidplatform.net/index.html'); await x.waitForTimeout(600);
+    await x.goto('http://localhost/index.html'); await x.waitForTimeout(600);
+    revisar(await x.evaluate(() => window.isSecureContext && Llamadas.disponible()), 'APK (0.7.5): la app es un origen seguro: hay micrófono y cámara para llamar desde el celu');
     revisar(!(await x.$('.lg-descargas')), 'APK: no ofrece descargar la app (ya está instalada)');
     await x.click('#lgSrvCambiar'); await x.fill('#lgSrvInput', ip.address + ':' + PUERTO); await x.click('#lgSrvForm button[type=submit]');
     revisar(await hasta(x, () => document.querySelector('#lgLuz').dataset.luz === 'ok'), 'APK: llega al servidor por la IP de la red (' + ip.address + ')');

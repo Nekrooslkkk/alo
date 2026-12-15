@@ -2336,9 +2336,9 @@ const App = (() => {
     if (!(await soyDueno()) || !Llamadas.disponible()) return planB(c, num, video, !Llamadas.disponible() ? "Las llamadas dentro de Aló! funcionan en Aló! para Windows (el PC del servidor): en este equipo el navegador no deja usar el micrófono." : "Las llamadas dentro de Aló! usan el WhatsApp de quien maneja el servidor.");
     let e = await estadoLlamadas();
     if (!e || e.activo === false || !e.vinculado) return activarLlamadas(() => llamar(chatId, video)); /* encendidas, el programa responde sin «activo» */
-    if (video) toast({ titulo: "Videollamada", texto: "Por ahora Aló! llama con voz (el video llega en una próxima versión). Llamando con voz…", dura: 4500 });
-    abrirVentanaLlamada({ num, saliente: true });
-    try { await Matrix.alo("POST", "/_alo/llamadas/llamar", { numero: num }); }
+    const conVideo = !!video && Llamadas.hayVideo();
+    abrirVentanaLlamada({ num, saliente: true, video: conVideo });
+    try { await Matrix.alo("POST", "/_alo/llamadas/llamar", { numero: num, video: conVideo }); }
     catch (er) { anotarError("llamar: " + er.message); actualizarVentanaLlamada({ estado: "terminada", motivo: er.message }); }
   }
   /* plan B: la ventana de siempre, que la pasa a WhatsApp */
@@ -2381,12 +2381,14 @@ const App = (() => {
   }
   function abrirVentanaLlamada(e) {
     const c = contactoPorNumero(e.num);
-    LL.estado = { estado: e.saliente ? "llamando" : "sonando", entrante: !e.saliente, con: e.num };
+    LL.estado = { estado: e.saliente ? "llamando" : "sonando", entrante: !e.saliente, con: e.num, video: !!e.video };
+    LL.videoVivo = false;
     Ventanas.cerrar("llamada");
-    Ventanas.abrir({ id: "llamada", titulo: "Llamada · " + c.nombre, icono: glifo("g-tel", ""), ancho: 360, alto: 460, clase: "v-llamada", sinMax: true, redimensionable: false,
+    Ventanas.abrir({ id: "llamada", titulo: (e.video ? "Videollamada · " : "Llamada · ") + c.nombre, icono: glifo(e.video ? "g-video" : "g-tel", ""), ancho: e.video ? 520 : 360, alto: e.video ? 640 : 460, clase: "v-llamada", sinMax: !e.video, redimensionable: !!e.video,
       contenido: cuerpo => {
-        cuerpo.innerHTML = `<div class="llamada en-curso"><div class="ll-ondas"><i></i><i></i><i></i></div>${avatarHtml(c, 96, { titulo: false, punto: false })}
-          <div class="ll-nom">${esc(c.nombre)}</div><div class="ll-sub">${icoRed("wa")} <span id="llEstado">${e.saliente ? "Llamando…" : "Te está llamando por WhatsApp"}</span></div>
+        cuerpo.innerHTML = `<div class="llamada en-curso${e.video ? " con-video" : ""}"><div class="ll-video" id="llVideo"${e.video ? "" : " hidden"}><canvas id="llRemoto"></canvas><video id="llLocal" autoplay muted playsinline></video></div>
+          <div class="ll-ondas"><i></i><i></i><i></i></div>${avatarHtml(c, 96, { titulo: false, punto: false })}
+          <div class="ll-nom">${esc(c.nombre)}</div><div class="ll-sub">${icoRed("wa")} <span id="llEstado">${e.saliente ? "Llamando…" : e.video ? "Videollamada de WhatsApp" : "Te está llamando por WhatsApp"}</span></div>
           <div class="ll-niveles"><span title="Tu micrófono"><i id="llYo"></i></span><span title="Su voz"><i id="llEl"></i></span></div>
           <div class="ll-botones" id="llBotones"></div></div>`;
         LL.vista = cuerpo;
@@ -2398,6 +2400,12 @@ const App = (() => {
           if (a === "contestar") contestarLlamada();
           else if (a === "colgar") colgarLlamada();
           else if (a === "mudo") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); Llamadas.silenciar(on); Matrix.alo("POST", "/_alo/llamadas/silencio", { on }).catch(() => {}); }
+          else if (a === "camara") {
+            const on = b.getAttribute("aria-pressed") !== "true";
+            b.setAttribute("aria-pressed", on);
+            Matrix.alo("POST", "/_alo/llamadas/video/camara", { on }).catch(er => anotarError("cámara: " + er.message));
+            if (on && !LL.videoVivo) empezarVideoLlamada(); else Llamadas.camara(on);
+          }
         });
       } });
     if (e.saliente) empezarAudioLlamada();
@@ -2408,9 +2416,10 @@ const App = (() => {
     const b = LL.vista && $("#llBotones", LL.vista);
     if (!b) return;
     const sonando = LL.estado.entrante && LL.estado.estado === "sonando";
+    const cam = Llamadas.hayVideo() ? `<button type="button" class="ll-mudo ll-cam" data-ll="camara" aria-pressed="${!!LL.videoVivo}" title="Prender o apagar mi cámara">${glifo("g-video", "")}</button>` : "";
     b.innerHTML = sonando
-      ? `<button type="button" class="ll-colgar grande" data-ll="colgar" title="Rechazar">${glifo("g-x", "")}</button><button type="button" class="ll-contestar" data-ll="contestar">${glifo("g-tel", "")} Contestar</button>`
-      : `<button type="button" class="ll-mudo" data-ll="mudo" aria-pressed="false" title="Silenciar mi micrófono">${glifo("g-mic", "")}</button><button type="button" class="ll-colgar grande" data-ll="colgar" title="Colgar">${glifo("g-x", "")}</button>`;
+      ? `<button type="button" class="ll-colgar grande" data-ll="colgar" title="Rechazar">${glifo("g-x", "")}</button><button type="button" class="ll-contestar" data-ll="contestar">${glifo(LL.estado.video ? "g-video" : "g-tel", "")} Contestar</button>`
+      : `<button type="button" class="ll-mudo" data-ll="mudo" aria-pressed="false" title="Silenciar mi micrófono">${glifo("g-mic", "")}</button>${cam}<button type="button" class="ll-colgar grande" data-ll="colgar" title="Colgar">${glifo("g-x", "")}</button>`;
   }
   function actualizarVentanaLlamada(info) {
     if (!LL.vista || !LL.vista.isConnected) { clearInterval(LL.sondeo); return; }
@@ -2419,9 +2428,16 @@ const App = (() => {
     const t = $("#llEstado", LL.vista), est = LL.estado.estado;
     LL.vista.querySelector(".llamada").classList.toggle("activa", est === "en-llamada");
     if (est === "en-llamada") { const s = Math.floor((Date.now() - (info.activa || Date.now())) / 1000); t.textContent = "En llamada · " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+    /* video: el otro prendió su cámara, pidió pasar a video, o la llamada ya era con video */
+    if (est === "en-llamada" && Llamadas.hayVideo()) {
+      if (info.quiere_video) Matrix.alo("POST", "/_alo/llamadas/video/aceptar", {}).catch(() => {});
+      if ((LL.estado.video || info.video_suyo || info.quiere_video) && !LL.videoVivo) empezarVideoLlamada();
+      if (info.orientacion != null) Llamadas.girar(info.orientacion);
+    }
+    if (est === "en-llamada") { /* el tiempo ya quedó escrito arriba */ }
     else if (est === "terminada") {
       t.textContent = "Llamada terminada" + (info.motivo && !/hangup|terminate|colg/i.test(info.motivo) ? " (" + info.motivo + ")" : "");
-      clearInterval(LL.sondeo); Llamadas.pararAudio(); Llamadas.sonar(false);
+      clearInterval(LL.sondeo); Llamadas.pararAudio(); Llamadas.pararVideo(); Llamadas.sonar(false);
       setTimeout(() => Ventanas.cerrar("llamada"), 2500);
     } else t.textContent = { llamando: "Llamando…", sonando: LL.estado.entrante ? "Te está llamando por WhatsApp" : "Sonando…", conectando: "Conectando…", esperando: "Esperando…" }[est] || est;
     if (antes !== est) pintarBotonesLlamada();
@@ -2437,13 +2453,27 @@ const App = (() => {
       });
     } catch (e) { anotarError("audio de la llamada: " + e.message); toast({ titulo: "Sin micrófono", texto: "Aló! no pudo usar tu micrófono: " + e.message }); }
   }
+  /* la videollamada: tu cámara chica en la esquina y su video grande */
+  async function empezarVideoLlamada() {
+    if (!LL.vista || LL.videoVivo) return;
+    LL.videoVivo = true;
+    const s = Matrix.sesion(), caja = $("#llVideo", LL.vista);
+    caja.hidden = false;
+    LL.vista.querySelector(".llamada").classList.add("con-video");
+    const url = s.hs.replace(/^http/, "ws").replace(/\/$/, "") + "/_alo/llamadas/video?access_token=" + encodeURIComponent(s.token);
+    try {
+      await Llamadas.empezarVideo(url, $("#llLocal", caja), $("#llRemoto", caja), { alError: t => anotarError("video de la llamada: " + t), alVer: () => caja.classList.add("viendo") });
+      const b = $('[data-ll="camara"]', LL.vista); if (b) b.setAttribute("aria-pressed", "true");
+    } catch (e) { LL.videoVivo = false; anotarError("cámara: " + e.message); toast({ titulo: "Sin cámara", texto: "Aló! no pudo usar tu cámara: " + e.message }); }
+  }
   async function contestarLlamada() {
     Llamadas.sonar(false);
     await empezarAudioLlamada();
+    if (LL.estado.video) empezarVideoLlamada();
     try { await Matrix.alo("POST", "/_alo/llamadas/contestar", {}); } catch (e) { toast({ titulo: "No se pudo contestar", texto: e.message }); }
   }
   async function colgarLlamada() {
-    Llamadas.sonar(false);
+    Llamadas.sonar(false); Llamadas.pararVideo();
     try { await Matrix.alo("POST", "/_alo/llamadas/colgar", {}); } catch (e) { /* igual se cierra */ }
     actualizarVentanaLlamada({ estado: "terminada" });
   }
@@ -2455,10 +2485,10 @@ const App = (() => {
     const l = e.llamada;
     if (l.entrante && l.estado === "sonando" && LL.ultima !== l.id) {
       LL.ultima = l.id;
-      abrirVentanaLlamada({ num: l.con, saliente: false });
+      abrirVentanaLlamada({ num: l.con, saliente: false, video: !!l.video && Llamadas.hayVideo() });
       Llamadas.sonar(true);
       const c = contactoPorNumero(l.con);
-      toast({ titulo: "📞 " + c.nombre, texto: "Te está llamando por WhatsApp", dura: 20000, red: "wa", alClick: () => contestarLlamada() });
+      toast({ titulo: (l.video ? "🎥 " : "📞 ") + c.nombre, texto: l.video ? "Videollamada de WhatsApp" : "Te está llamando por WhatsApp", dura: 20000, red: "wa", alClick: () => contestarLlamada() });
       if (typeof window.aloParpadear === "function") try { window.aloParpadear(); } catch (er) { /* sin parpadeo */ }
     }
   }

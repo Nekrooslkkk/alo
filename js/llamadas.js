@@ -72,12 +72,15 @@ registerProcessor("alo-salida", Salida);`;
       nivel(null, p);
     };
     if (ctx.state === "suspended") await ctx.resume();
+    /* en el celu: pantalla encendida, modo llamada (cancelación de eco del teléfono) y que no se pause */
+    if (window.AloAndroid && window.AloAndroid.enLlamada) try { window.AloAndroid.enLlamada(true); } catch (e) { /* APK vieja */ }
     audio = a;
     return a;
   }
   function pararAudio() {
     if (!audio) return;
     const a = audio; audio = null;
+    if (window.AloAndroid && window.AloAndroid.enLlamada) try { window.AloAndroid.enLlamada(false); } catch (e) { /* APK vieja */ }
     try { a.ws.close(); } catch (e) { /* ya cerrado */ }
     a.stream.getTracks().forEach(t => t.stop());
     a.ctx.close().catch(() => {});
@@ -103,5 +106,84 @@ registerProcessor("alo-salida", Salida);`;
     ring(); t.t = setInterval(ring, 2600);
     timbre = t;
   }
-  return { disponible, empezarAudio, pararAudio, silenciar, sonar, enCurso: () => audio, MUESTRAS };
+  /* ---------- VIDEO (videollamadas): cámara → H.264 (WebCodecs) → WhatsApp; su H.264 → pantalla ----------
+     WhatsApp usa H.264 (Annex B). meowcaller no codifica imágenes: lo hace el navegador (WebCodecs, por hardware
+     cuando hay). 640×480, 15 cuadros por segundo: liviano para el PC y para el celu. */
+  let video = null;
+  const CODEC = "avc1.42E01F"; // H.264 Baseline 3.1: lo que entiende cualquier WhatsApp
+  const hayVideo = () => typeof VideoEncoder !== "undefined" && typeof VideoDecoder !== "undefined" && disponible();
+  const esClave = au => { // ¿trae SPS (7) o IDR (5)? → cuadro completo
+    for (let i = 0; i + 4 < au.length; i++) {
+      if (au[i] === 0 && au[i + 1] === 0 && (au[i + 2] === 1 || (au[i + 2] === 0 && au[i + 3] === 1))) {
+        const t = au[i + (au[i + 2] === 1 ? 3 : 4)] & 31;
+        if (t === 5 || t === 7) return true;
+      }
+    }
+    return false;
+  };
+  /* url: ws(s)://…/_alo/llamadas/video?access_token=… · local: <video> (tu cámara) · lienzo: <canvas> (su video) */
+  async function empezarVideo(url, local, lienzo, opc = {}) {
+    pararVideo();
+    const v = { ws: null, stream: null, enc: null, dec: null, t: 0, n: 0, clave: true, recibidos: 0, enviados: 0, camara: true, giro: 0 };
+    video = v;
+    const ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    v.ws = ws;
+    /* su video */
+    const ctx = lienzo.getContext("2d");
+    v.dec = new VideoDecoder({
+      output: f => {
+        if (lienzo.width !== f.displayWidth || lienzo.height !== f.displayHeight) { lienzo.width = f.displayWidth; lienzo.height = f.displayHeight; }
+        ctx.drawImage(f, 0, 0); f.close();
+        lienzo.style.transform = v.giro ? "rotate(" + v.giro * 90 + "deg)" : "";
+        if (opc.alVer) opc.alVer();
+      },
+      error: e => { if (opc.alError) opc.alError("decodificar: " + e.message); v.esperaClave = true; try { v.dec.reset(); v.dec.configure({ codec: CODEC, optimizeForLatency: true }); } catch (er) { /* nada */ } }
+    });
+    v.dec.configure({ codec: CODEC, optimizeForLatency: true });
+    v.esperaClave = true;
+    ws.onmessage = e => {
+      if (typeof e.data === "string") { try { const m = JSON.parse(e.data); if (m.keyframe) v.clave = true; } catch (er) { /* nada */ } return; }
+      const au = new Uint8Array(e.data), clave = esClave(au);
+      if (v.esperaClave && !clave) return; // el decodificador parte con un cuadro completo
+      v.esperaClave = false;
+      try { v.dec.decode(new EncodedVideoChunk({ type: clave ? "key" : "delta", timestamp: v.recibidos * 66666, data: au })); v.recibidos++; } catch (er) { v.esperaClave = true; }
+    };
+    /* tu cámara */
+    v.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" } });
+    local.srcObject = v.stream; local.muted = true; local.playsInline = true;
+    await local.play().catch(() => {});
+    v.enc = new VideoEncoder({
+      output: chunk => {
+        if (ws.readyState !== 1) return;
+        const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b);
+        ws.send(b.buffer); v.enviados++;
+      },
+      error: e => { if (opc.alError) opc.alError("codificar: " + e.message); }
+    });
+    const ancho = local.videoWidth || 640, alto = local.videoHeight || 480;
+    v.enc.configure({ codec: CODEC, width: ancho - (ancho % 2), height: alto - (alto % 2), bitrate: 600000, framerate: 15, latencyMode: "realtime", avc: { format: "annexb" } });
+    /* 15 cuadros por segundo desde el <video> (anda igual en el PC y en el celu) */
+    v.t = setInterval(() => {
+      if (!v.camara || local.readyState < 2 || v.enc.encodeQueueSize > 2) return;
+      const f = new VideoFrame(local, { timestamp: v.n * 66666 });
+      v.enc.encode(f, { keyFrame: v.clave || v.n % 90 === 0 });
+      v.clave = false; v.n++;
+      f.close();
+    }, 66);
+    return v;
+  }
+  function pararVideo() {
+    if (!video) return;
+    const v = video; video = null;
+    clearInterval(v.t);
+    try { v.ws.close(); } catch (e) { /* ya cerrado */ }
+    if (v.stream) v.stream.getTracks().forEach(t => t.stop());
+    try { if (v.enc && v.enc.state !== "closed") v.enc.close(); } catch (e) { /* nada */ }
+    try { if (v.dec && v.dec.state !== "closed") v.dec.close(); } catch (e) { /* nada */ }
+  }
+  function camara(on) { if (video) { video.camara = !!on; if (on) video.clave = true; if (video.stream) video.stream.getVideoTracks().forEach(t => { t.enabled = !!on; }); } }
+  function girar(n) { if (video) video.giro = n || 0; }
+
+  return { disponible, empezarAudio, pararAudio, silenciar, sonar, enCurso: () => audio, MUESTRAS, hayVideo, empezarVideo, pararVideo, camara, girar, videoEnCurso: () => video };
 })();

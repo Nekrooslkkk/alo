@@ -89,6 +89,7 @@ type Llamadas struct {
 	info    map[string]any
 	mic     *micro
 	oidos   map[*websocket.Conn]bool
+	ojos    map[*websocket.Conn]bool // los que ven el video (H.264 Annex B, un cuadro por mensaje)
 	clave   string
 	carpeta string
 	prueba  bool // ALO_LLAMADAS_PRUEBA=1: una llamada de mentira que devuelve tu voz (para las pruebas de Aló!)
@@ -159,6 +160,71 @@ func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool) {
 	})
 	c.Receive(meowcaller.SinkFunc(func(pcm []float32) { l.alOido(pcm) }))
 	c.Play(l.mic)
+	/* video: lo que llega se reparte a los que miran; WhatsApp avisa cuando quiere un cuadro completo */
+	l.mu.Lock()
+	l.info["video"] = c.IsVideo()
+	l.mu.Unlock()
+	c.ReceiveVideo(meowcaller.VideoSinkFunc(func(au []byte) { l.alOjo(websocket.MessageBinary, au) }))
+	c.OnVideoState(func(v meowcaller.VideoState) {
+		l.mu.Lock()
+		if l.llamada == c && l.info != nil {
+			l.info["video_suyo"], l.info["orientacion"], l.info["video"] = v.Active, v.Orientation, true
+			if v.Upgrade {
+				l.info["quiere_video"] = true
+			}
+		}
+		l.mu.Unlock()
+	})
+	c.OnVideoKeyframeRequest(func() { l.alOjo(websocket.MessageText, []byte(`{"keyframe":true}`)) })
+}
+
+func (l *Llamadas) alOjo(tipo websocket.MessageType, b []byte) {
+	l.mu.Lock()
+	ojos := make([]*websocket.Conn, 0, len(l.ojos))
+	for o := range l.ojos {
+		ojos = append(ojos, o)
+	}
+	l.mu.Unlock()
+	for _, o := range ojos {
+		ctx, listo := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		_ = o.Write(ctx, tipo, b)
+		listo()
+	}
+}
+
+/* GET /video: entra tu cámara ya codificada (H.264 Annex B) y sale la suya */
+func (l *Llamadas) videoWS(w http.ResponseWriter, r *http.Request) {
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	ws.SetReadLimit(4 << 20)
+	l.mu.Lock()
+	l.ojos[ws] = true
+	l.mu.Unlock()
+	defer func() {
+		l.mu.Lock()
+		delete(l.ojos, ws)
+		l.mu.Unlock()
+		ws.CloseNow()
+	}()
+	for {
+		tipo, b, err := ws.Read(r.Context())
+		if err != nil {
+			return
+		}
+		if tipo != websocket.MessageBinary || len(b) < 5 {
+			continue
+		}
+		l.mu.Lock()
+		c, eco := l.llamada, l.pruebaActiva() && l.info["estado"] == "en-llamada"
+		l.mu.Unlock()
+		if eco {
+			go l.alOjo(websocket.MessageBinary, b)
+		} else if c != nil {
+			_ = c.SendVideo(b)
+		}
+	}
 }
 
 /* el audio del otro → a cada Aló! que esté escuchando (float32 little endian) */
@@ -230,6 +296,7 @@ func (l *Llamadas) rutas() http.Handler {
 	m.HandleFunc("POST /llamar", func(w http.ResponseWriter, r *http.Request) {
 		var p struct {
 			Numero string `json:"numero"`
+			Video  bool   `json:"video"`
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&p)
 		num := strings.Map(func(r rune) rune {
@@ -244,7 +311,7 @@ func (l *Llamadas) rutas() http.Handler {
 		}
 		if l.prueba { // la llamada de prueba: suena 1 s, contesta y devuelve tu voz
 			l.mu.Lock()
-			l.info = map[string]any{"id": "prueba-sale", "estado": "llamando", "con": num, "entrante": false, "prueba": true, "desde": time.Now().UnixMilli()}
+			l.info = map[string]any{"id": "prueba-sale", "estado": "llamando", "con": num, "entrante": false, "prueba": true, "video": p.Video, "desde": time.Now().UnixMilli()}
 			info := l.info
 			l.mu.Unlock()
 			go func() {
@@ -264,7 +331,7 @@ func (l *Llamadas) rutas() http.Handler {
 		}
 		ctx, listo := context.WithTimeout(r.Context(), 30*time.Second)
 		defer listo()
-		c, err := l.meow.Call(ctx, "+"+num)
+		c, err := l.meow.CallWithOptions(ctx, "+"+num, meowcaller.CallOptions{Video: p.Video})
 		if err != nil {
 			responder(w, 502, map[string]string{"error": "WhatsApp no dejó llamar: " + err.Error()})
 			return
@@ -342,6 +409,48 @@ func (l *Llamadas) rutas() http.Handler {
 		go func() { time.Sleep(time.Second); os.Exit(0) }() // el servidor lo vuelve a encender (y pide QR nuevo)
 	})
 	m.HandleFunc("GET /audio", l.audio)
+	m.HandleFunc("GET /video", l.videoWS)
+	/* prender/apagar tu cámara (si la llamada era de voz, le pide a WhatsApp pasar a video) y aceptar el video del otro */
+	m.HandleFunc("POST /video/camara", func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			On bool `json:"on"`
+		}
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&p)
+		l.mu.Lock()
+		c := l.llamada
+		if l.pruebaActiva() {
+			l.info["video"] = true
+		}
+		l.mu.Unlock()
+		var err error
+		if c != nil {
+			if p.On && !c.IsSendingVideo() {
+				err = c.StartVideo()
+			} else {
+				err = c.SetVideoEnabled(p.On)
+			}
+		}
+		if err != nil {
+			responder(w, 502, map[string]string{"error": err.Error()})
+			return
+		}
+		responder(w, 200, l.estado())
+	})
+	m.HandleFunc("POST /video/aceptar", func(w http.ResponseWriter, r *http.Request) {
+		l.mu.Lock()
+		c := l.llamada
+		if l.info != nil {
+			delete(l.info, "quiere_video")
+		}
+		l.mu.Unlock()
+		if c != nil {
+			if err := c.AcceptVideo(); err != nil {
+				responder(w, 502, map[string]string{"error": err.Error()})
+				return
+			}
+		}
+		responder(w, 200, l.estado())
+	})
 	/* solo el servidor de Aló! (que sabe la clave) le habla */
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+l.clave {
@@ -372,7 +481,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("no se pudo leer el dispositivo: %v", err)
 	}
-	l := &Llamadas{wa: whatsmeow.NewClient(dev, wlog), oidos: map[*websocket.Conn]bool{}, clave: *clave, carpeta: *datos, prueba: os.Getenv("ALO_LLAMADAS_PRUEBA") == "1"}
+	l := &Llamadas{wa: whatsmeow.NewClient(dev, wlog), oidos: map[*websocket.Conn]bool{}, ojos: map[*websocket.Conn]bool{}, clave: *clave, carpeta: *datos, prueba: os.Getenv("ALO_LLAMADAS_PRUEBA") == "1"}
 	l.meow = meowcaller.NewClient(l.wa) // antes de conectar, como pide meowcaller
 	l.meow.OnIncomingCall(func(c *meowcaller.Call) { l.enganchar(c, true) })
 	l.wa.AddEventHandler(func(e any) {

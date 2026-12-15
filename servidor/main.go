@@ -50,6 +50,7 @@ type Config struct {
 	Puentes         map[string]bool `json:"puentes,omitempty"`          // los puentes encendidos (whatsapp, instagram…)
 	SinActualizar   bool            `json:"sin_actualizar,omitempty"`   // true: no buscar versiones nuevas
 	DireccionAfuera string          `json:"direccion_afuera,omitempty"` // la dirección para entrar desde internet (Tailscale Funnel)
+	LlamadasDe      string          `json:"llamadas_de,omitempty"`      // quién activó las llamadas (las usa desde el PC y desde el celu)
 }
 
 func carpetaDatos() string {

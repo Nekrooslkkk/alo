@@ -1404,7 +1404,7 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .v-llamada .v-cuerpo{display:flex}
 .llamada{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 18px 18px;text-align:center;overflow:hidden;
   background:radial-gradient(120% 70% at 50% 0%,rgba(37,211,102,.22),rgba(0,0,0,0) 60%)}
-.llamada .avatar{position:relative;z-index:1;box-shadow:0 0 0 3px rgba(37,211,102,.75),0 0 24px rgba(37,211,102,.55)}
+.llamada .av{position:relative;z-index:1;box-shadow:0 0 0 3px rgba(37,211,102,.75),0 0 24px rgba(37,211,102,.55)}
 .ll-ondas{position:absolute;left:50%;top:74px;width:0;height:0}
 .ll-ondas i{position:absolute;left:-50px;top:-50px;width:100px;height:100px;border-radius:50%;border:2px solid rgba(37,211,102,.7);animation:llOnda 2.4s ease-out infinite;opacity:0}
 .ll-ondas i:nth-child(2){animation-delay:.8s}.ll-ondas i:nth-child(3){animation-delay:1.6s}
@@ -1543,9 +1543,21 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .ll-niveles span{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
 .ll-niveles i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,#25d366,#b6ff9a);transition:transform .08s linear}
 .llamada.activa .ll-ondas i{animation-duration:3.6s;border-color:rgba(37,211,102,.35)}
-.llamada.activa .avatar{box-shadow:0 0 0 3px rgba(37,211,102,.95),0 0 34px rgba(37,211,102,.75)}
+.llamada.activa .av{box-shadow:0 0 0 3px rgba(37,211,102,.95),0 0 34px rgba(37,211,102,.75)}
 .ll-mudo{width:44px;height:44px;border-radius:50%;border:1px solid rgba(0,0,0,.7);display:grid;place-items:center;cursor:pointer;
   background:linear-gradient(180deg,#5e6670,#2d3238 50%,#1c1f23);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.45)}
 .ll-mudo svg{width:18px;height:18px;fill:#fff}
 .ll-mudo[aria-pressed="true"]{background:linear-gradient(180deg,#ffb0a0,#d62b1f 50%,#a3160c)}
 .ll-colgar.grande{width:52px;height:52px;border-radius:50%}
+/* videollamada: su video llena la ventana, tu cámara chica en la esquina (como el Messenger de antes) */
+.llamada.con-video{padding:0;justify-content:flex-end;gap:4px}
+.llamada.con-video .ll-ondas,.llamada.con-video>.av,.llamada.con-video .ll-niveles{display:none}
+.ll-video{position:relative;flex:1;width:100%;min-height:240px;background:#000;overflow:hidden;border-bottom:1px solid rgba(255,255,255,.12)}
+.ll-video[hidden]{display:none}
+.ll-video canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .4s}
+.ll-video.viendo canvas{opacity:1}
+.ll-video:not(.viendo)::after{content:"Esperando su video…";position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.6);font-size:12px}
+.ll-video video{position:absolute;right:10px;bottom:10px;width:28%;max-width:150px;aspect-ratio:4/3;object-fit:cover;border:2px solid rgba(255,255,255,.7);border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.6);transform:scaleX(-1)}
+.llamada.con-video .ll-nom{margin-top:6px;font-size:14px}
+.llamada.con-video .ll-botones{margin:6px 0 12px}
+.ll-cam[aria-pressed="true"]{background:linear-gradient(180deg,#7df0a4,#25d366 50%,#128c4a)}
