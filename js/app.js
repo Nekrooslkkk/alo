@@ -1834,7 +1834,7 @@ const App = (() => {
     const ig = Matrix.sesion() && Puentes.deRed("ig") && (Puentes.deRed("ig").cuentas || []).length;
     const tabs = ig ? `<div class="ps-tabs"><button type="button" data-ps-tab="mios" aria-pressed="${pestana === "mios"}">Mis stickers</button><button type="button" data-ps-tab="ig" aria-pressed="${pestana === "ig"}">${icoRed("ig", false)} Instagram</button></div>` : "";
     const grilla = l => l.map((x, i) => `<button type="button" class="ps-st" data-st="${i}" title="${esc(x.nombre || "Sticker")}"><img ${Matrix.medioListo(x.mxc) ? `src="${esc(Matrix.medioListo(x.mxc))}"` : `data-mxc="${esc(x.mxc)}"`} alt="${esc(x.nombre || "Sticker")}" loading="lazy"></button>`).join("");
-    const p = nodo(`<div class="panel-stickers" role="dialog" aria-label="Stickers">${tabs}<div class="ps-cab"><b>${pestana === "ig" ? "Stickers de Instagram" : "Stickers"}</b><small>${pestana === "ig" ? "Salen como sticker de Instagram" : S.stickers.length ? S.stickers.length + " de tus chats y los tuyos" : ""}</small>${pestana === "mios" ? '<button type="button" class="btn" data-ps="crear">＋ Crear de una foto</button><input type="file" accept="image/*" hidden>' : ""}</div>
+    const p = nodo(`<div class="panel-stickers" role="dialog" aria-label="Stickers">${tabs}<div class="ps-cab"><b>${pestana === "ig" ? "Stickers de Instagram" : "Stickers"}</b><small>${pestana === "ig" ? "Salen como sticker de Instagram" : S.stickers.length ? S.stickers.length + " de tus chats y los tuyos" : ""}</small>${pestana === "mios" ? '<button type="button" class="btn" data-ps="crear">＋ Crear de una foto</button><button type="button" class="btn" data-ps="llevar" aria-pressed="false" title="Convierte un sticker (de WhatsApp o de donde sea) en un sticker tuyo de Instagram">' + icoRed("ig", false) + ' Llevar a Instagram</button><input type="file" accept="image/*" hidden>' : ""}</div>
       <div class="ps-grilla">${pestana === "ig" ? '<p class="nota">Trayendo tus paquetes de Instagram…</p>' : S.stickers.length ? grilla(S.stickers) : '<p class="nota">Aquí van a aparecer los stickers que te manden, para que los reutilices. También puedes crear uno con cualquier foto.</p>'}</div></div>`);
     p._boton = boton;
     let lista = pestana === "mios" ? S.stickers : [];
@@ -1877,7 +1877,10 @@ const App = (() => {
       const pk = e.target.closest("[data-pk]");
       if (pk) return verPaquete((await paquetesIg())[+pk.dataset.pk]);
       const st = e.target.closest("[data-st]");
+      if (st && p._llevar) { cerrarStickers(); return llevarAInstagram(lista[+st.dataset.st]); }
       if (st) { cerrarStickers(); return enviarSticker(v, lista[+st.dataset.st]); }
+      const ll = e.target.closest("[data-ps=llevar]");
+      if (ll) { p._llevar = !p._llevar; ll.setAttribute("aria-pressed", p._llevar); $(".ps-cab small", p).textContent = p._llevar ? "Elige el sticker que quieres llevar" : ""; return; }
       if (e.target.closest("[data-ps=crear]") && inp) inp.click();
     });
     if (inp) inp.addEventListener("change", async () => {
@@ -1887,6 +1890,36 @@ const App = (() => {
       try { enviarSticker(v, { archivo: await crearSticker(f), w: 512, h: 512, nuevo: true }); } catch (e) { toast({ titulo: "No se pudo crear el sticker", texto: (e && e.message) || "" }); }
     });
     setTimeout(() => document.addEventListener("pointerdown", function fuera(e) { if (!p.contains(e.target) && e.target !== boton) { cerrarStickers(); document.removeEventListener("pointerdown", fuera, true); } }, true), 0);
+  }
+  /* 0.7.5 · «Llevar a Instagram»: Instagram no deja subir stickers propios desde afuera, pero sí crear un «recorte» con
+     una imagen. Aló! deja el sticker listo (PNG transparente de 512) y en el celu lo abre directo en Instagram: ahí tocas
+     «Crear recorte» y queda como sticker tuyo para siempre (y aparece en la pestaña Instagram de este panel). */
+  async function stickerComoPng(st) {
+    let url = st.archivo ? URL.createObjectURL(st.archivo) : (Matrix.medioListo(st.mxc) || await Matrix.bajarMedio(st.mxc));
+    if (!url) throw new Error("No se pudo bajar el sticker");
+    const img = new Image();
+    img.decoding = "async";
+    await new Promise((ok, mal) => { img.onload = ok; img.onerror = () => mal(new Error("El sticker no se pudo abrir")); img.src = url; });
+    const c = document.createElement("canvas"); c.width = c.height = 512;
+    const k = Math.min(512 / (img.naturalWidth || 512), 512 / (img.naturalHeight || 512)), w = (img.naturalWidth || 512) * k, h = (img.naturalHeight || 512) * k;
+    c.getContext("2d").drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h);
+    return new Promise((ok, mal) => c.toBlob(b => (b ? ok(b) : mal(new Error("No se pudo convertir"))), "image/png"));
+  }
+  async function llevarAInstagram(st) {
+    try {
+      const png = await stickerComoPng(st), nombre = "sticker-alo-" + Date.now().toString(36) + ".png";
+      const A = window.AloAndroid;
+      if (A && typeof A.compartirImagen === "function") {
+        const b64 = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(png); });
+        A.compartirImagen(b64, "image/png", nombre, "com.instagram.android");
+        toast({ titulo: "Llevar a Instagram", texto: "Se abrió Instagram con tu sticker. Elige un chat, toca el sticker ☺ ▸ Recortes ▸ Crear, y queda tuyo para siempre.", dura: 12000, red: "ig" });
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(png); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast({ titulo: "Sticker listo para Instagram", texto: "Se guardó como PNG transparente. En el celu: Instagram ▸ un chat ▸ ☺ ▸ Recortes ▸ Crear ▸ elige esta imagen (o usa «Llevar a Instagram» desde Aló! en el celu y se abre solo).", dura: 14000, red: "ig" });
+    } catch (e) { toast({ titulo: "No se pudo llevar el sticker", texto: (e && e.message) || "" }); anotarError("llevar sticker a Instagram: " + ((e && e.message) || e)); }
   }
   /* los paquetes de Instagram (los pide al puente; se guardan mientras la app esté abierta) */
   async function paquetesIg() {

@@ -17,6 +17,12 @@ import android.view.WindowManager;
 import android.webkit.PermissionRequest;
 import android.app.DownloadManager;
 import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.util.Base64;
+import java.io.OutputStream;
 import android.content.Context;
 import android.database.Cursor;
 import android.os.Environment;
@@ -390,6 +396,18 @@ public class MainActivity extends Activity {
             });
         }
 
+        /* 0.7.5 · «Llevar a Instagram»: guarda la imagen (un sticker de WhatsApp hecho PNG transparente) en Imágenes/Aló!
+           y la abre en otra app (Instagram si está; si no, el «Compartir» de Android) */
+        @JavascriptInterface
+        public void compartirImagen(final String b64, final String mime, final String nombre, final String paquete) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.compartirImagen(b64, mime, nombre, paquete);
+                }
+            });
+        }
+
         /* APK nueva: se baja con el gestor de descargas del celu y se abre el «Instalar» de Android */
         @JavascriptInterface
         public void instalarApk(final String url, final String version) {
@@ -399,6 +417,44 @@ public class MainActivity extends Activity {
                     MainActivity.this.instalarApk(url, version);
                 }
             });
+        }
+    }
+
+    void compartirImagen(String b64, String mime, String nombre, String paquete) {
+        try {
+            byte[] datos = Base64.decode(b64, Base64.DEFAULT);
+            if (Build.VERSION.SDK_INT < 29) {
+                avisar("window.App&&App.toast({titulo:'Llevar a Instagram',texto:'En este Android hay que hacerlo a mano: mantén apretado el sticker y guárdalo.',dura:6000})");
+                return;
+            }
+            ContentResolver cr = getContentResolver();
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Images.Media.DISPLAY_NAME, nombre.replaceAll("[^A-Za-z0-9._-]", "_"));
+            v.put(MediaStore.Images.Media.MIME_TYPE, mime.startsWith("image/") ? mime : "image/png");
+            v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Alo");
+            Uri u = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            if (u == null) throw new IOException("sin lugar en Imágenes");
+            OutputStream os = cr.openOutputStream(u);
+            if (os == null) throw new IOException("no se pudo escribir");
+            try {
+                os.write(datos);
+            } finally {
+                os.close();
+            }
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType(mime);
+            i.putExtra(Intent.EXTRA_STREAM, u);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (paquete != null && !paquete.isEmpty()) {
+                Intent directo = new Intent(i).setPackage(paquete);
+                if (directo.resolveActivity(getPackageManager()) != null) {
+                    startActivity(directo);
+                    return;
+                }
+            }
+            startActivity(Intent.createChooser(i, "Llevar el sticker a…"));
+        } catch (Exception e) {
+            avisar("window.App&&App.toast({titulo:'Llevar a Instagram',texto:'No se pudo: " + String.valueOf(e.getMessage()).replace("'", " ") + "',dura:6000})");
         }
     }
 
