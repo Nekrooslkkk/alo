@@ -16,8 +16,11 @@ Lee `GEMINI.md ▸ 0` (la regla principal) y `ERRORES.md`. Lo que más necesita 
 2. **El panel de carga** (`.c-carga-grande`): hoy son las carpetas de Vista con los cubos; dale más vida.
 3. **La bandeja de correo** (`.hm-*`): que se vea Windows Live Mail de verdad con datos reales (ya hay correo de verdad).
 4. **Crítica del diseño de Claude** en esta bitácora («Para Claude: …»): qué se ve tímido o genérico.
-5. **Personalizar el chat** (fondo, colores por chat, con el estilo de Aló!): pedido de Vicente para «a futuro».
-No toques sin avisar: `servidor/` (registro, correo, llamadas), `llamadas/`, `scripts/parchar_puentes.py`, la ficha.
+5. **Personalizar el chat** (fondo, colores por chat, con el estilo de Aló!): pedido de Vicente para «a futuro»
+   (lo volvió a pedir en la 0.7.5: queda anotado, no se ha hecho).
+6. **La ventana de videollamada** (`.con-video`, `#llRemoto`, `#llLocal`, `.ll-yo`): hoy funciona, pero es sobria.
+No toques sin avisar: `servidor/` (registro, correo, llamadas, historias), `llamadas/`, `scripts/parchar_puentes.py`,
+`scripts/puentes-alo/`, `escritorio/instagram.go`, `android/…/LlamadaInstagram.java`, la ficha.
 
 ## Próximo (todavía sin dueño: lo toma a quien Vicente se lo pida)
 **La escalera completa, con prioridades y fuentes, está en `ANALISIS.md` (11 dic 2026).** Lo primero: firmar la ficha de
@@ -32,17 +35,19 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
 6. **Ayuda = un «Paseo por Aló!»** como el Paseo por Windows XP: tutorial animado con voz (pedido del autor, 13 dic).
 7. **Logo y letras «como las marcas antiguas»:** más detalle y personalidad (el autor siente que el de la 0.7 se parece
    mucho al anterior). Próxima pasada de diseño, junto con más animación Dark Aero y mensajes más lindos.
-8. **Llamadas:** ✅ voz de WhatsApp dentro de Aló! (0.7.4). Falta: **videollamada** (cuando meowcaller valide el video
-   que llega; mandar video = H.264 con WebCodecs), **llamadas desde el celu** (la APK necesita origen seguro para el
-   micrófono: servir la app por https o pasar el audio por Java), **llamadas de grupo** (meowcaller las tiene experimentales)
-   y llamadas Aló!↔Aló! (WebRTC).
+8. **Llamadas:** ✅ WhatsApp voz y video, ✅ Telegram voz y video, ✅ Aló!↔Aló!, ✅ Instagram (ventana de instagram.com),
+   ✅ desde el celu (0.7.5). Falta: **llamadas de grupo** (meowcaller las tiene experimentales; gotd no tiene las de
+   grupo), **reflectores de Telegram** (gotd solo conecta directo), y probar todo con cuentas de verdad (Vicente).
 9. **Mapa con las micros de Santiago** (Vicente tiene un proyecto de recorridos que se puede reusar): una pestaña
    «Mapa» que use esos datos (sin internet también). Standby hasta que Vicente pase el proyecto.
 10. **«Aló! edición sistema operativo»** (visión a largo plazo de Vicente): el escritorio de Aló! como shell completo.
 10b. **Correo propio de Aló!** (stand-by, pedido de Vicente): hoy Aló! junta tus cuentas; un servidor de correo propio
-   viene después. **Estados de Instagram:** el puente no trae las historias (Instagram no las da por los mensajes
-   directos); haría falta otro camino. **Estados de WhatsApp:** revisar con el diagnóstico de «Errores y problemas»
-   (sala de estados sí/no y cuántos llegaron) cuando Vicente lo pruebe.
+   viene después. **Historias de Instagram:** ✅ 0.7.5 (parche del puente, `alo/historias`). Falta: responderlas como
+   respuesta a la historia (hoy va como mensaje normal al chat) y publicar tus estados de Aló! como historia de
+   Instagram. **Estados de WhatsApp:** revisar con el diagnóstico de «Errores y problemas» cuando Vicente lo pruebe.
+10c. **Stickers propios de Instagram (recortes) automáticos:** Instagram no tiene una API conocida para subir recortes;
+   hoy «Llevar a Instagram» deja el PNG y abre Instagram (en el celu). Si alguien encuentra la llamada interna, va en
+   `scripts/puentes-alo/` como `alo/sticker`.
 11. **Revisión de seguridad** (pedido explícito para una pasada aparte): llave de firma privada de la APK, ficha firmada,
     límites del servidor, qué ve el dueño. Hoy lo usa solo Vicente.
 12. **Windows Vista/7:** el diseño es Vista/7, pero WebView2 y Go ≥ 1.21 piden Windows 10 o más nuevo. Para correr en
@@ -54,6 +59,24 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 15 dic 2026 · Claude · v0.7.5: llamar desde todas las apps (el «harness»), historias de Instagram, stickers a Instagram
+Lo que pidió Vicente: «se tiene que poder llamar desde WhatsApp, Instagram, Telegram y Aló!», desde el celu también.
+- **APK con origen seguro** (`http://localhost/`, interceptado): ahora el micrófono y la cámara funcionan en el celu.
+  Mudanza sola de los datos del origen viejo (`migrar.html` → `AloAndroid.migrar` → `alo-config.js` una vez).
+- **WhatsApp con video** (meowcaller: H.264 Annex B; WebCodecs en `js/llamadas.js`; pedir cuadro clave).
+- **Telegram** (`llamadas/telegram.go`, gotd `telegram/calls`, pion): QR de «vincular dispositivo», clave en dos pasos,
+  voz Opus (RTP PT 111) y video VP8 (PT 100). Usa la API ID/hash que ya tiene el servidor para el puente.
+- **Aló!↔Aló!** (WebRTC, señales `m.call.*` por la sala; STUN de Google).
+- **Instagram**: `escritorio/instagram.go` (ventana WebView2 con instagram.com, toca sola 📞/🎥, precargada para que
+  suenen las que llegan) y `android/…/LlamadaInstagram.java` (capa con la versión de computador). Prueba del script:
+  `test/prueba_instagram.js` (cazó que el aviso de llamada entrante no andaba: observaba `documentElement` antes de existir).
+- **Historias de Instagram** (`scripts/puentes-alo/`): mautrix-go gana una puerta `GET/POST /v3/alo/{que}`; el puente
+  de Instagram contesta `historias` (bandeja `feed/reels_tray` + `feed/reels_media`, caché de 10 min, sin marcar vistas).
+  El servidor pasa las fotos (`servidor/historias.go`, solo CDN de Instagram/Facebook). `VERSION_PUENTES` 26.11.3.
+- **«Llevar a Instagram»** en el panel de stickers (PNG transparente 512; en la APK, `AloAndroid.compartirImagen` lo
+  abre en Instagram para crear el recorte).
+- **Riesgos** en `LEEME.md` (para cuando se promocione en GitHub).
+
 ### 15 dic 2026 · Claude · v0.7.4: llamadas dentro de Aló!, correo de verdad, código para el celu, errores solos
 Lo que Vicente pidió después de probar la 0.7.3 (detalle de cada error en `ERRORES.md`):
 - **Llamadas de WhatsApp dentro de Aló!** (`llamadas/` → `alo-llamadas`, Go puro con meowcaller, MIT; lo enciende y vigila

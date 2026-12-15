@@ -11,6 +11,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"unsafe"
@@ -25,6 +26,7 @@ var (
 	procOriginalIG uintptr
 	procIGCb       = windows.NewCallback(procIG)
 	datosWebView   string
+	igMostrable    = true // false: la ventana nace escondida (precargada para que suenen las llamadas que llegan)
 )
 
 /* lo que corre dentro de instagram.com: toca el botón de llamar (si se pidió) y avisa cuando te llaman */
@@ -65,6 +67,10 @@ const scriptIG = `(function () {
 
 func procIG(hwnd, msg, wp, lp uintptr) uintptr {
 	switch msg {
+	case wmWindowPosChang:
+		if !igMostrable {
+			noMostrar(lp)
+		}
 	case wmClose:
 		pMostrar.Call(hwnd, swHide)
 		if igW != nil {
@@ -115,6 +121,7 @@ func mostrarVentanaIG() {
 	if hwndIG == 0 {
 		return
 	}
+	igMostrable = true
 	pMostrar.Call(hwndIG, swShow)
 	if i, _, _ := pIsIconic.Call(hwndIG); i != 0 {
 		pMostrar.Call(hwndIG, swRestore)
@@ -145,6 +152,7 @@ func llamadaInstagram(datos string) string {
 	if strings.Contains(d.URL, "?") {
 		sep = "&"
 	}
+	_ = os.WriteFile(filepath.Join(filepath.Dir(datosWebView), "instagram-usado"), []byte("1"), 0o644)
 	w.Dispatch(func() {
 		if !crearVentanaIG() {
 			abrirFuera(d.URL)
@@ -154,6 +162,22 @@ func llamadaInstagram(datos string) string {
 		mostrarVentanaIG()
 	})
 	return "ok"
+}
+
+/* si ya usaste Instagram en Aló!, la ventana queda precargada y escondida: así, si te llaman, aparece y suena */
+func precargarInstagram() {
+	if datosWebView == "" {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(datosWebView), "instagram-usado")); err != nil {
+		return
+	}
+	igMostrable = false
+	if crearVentanaIG() {
+		igW.Navigate("https://www.instagram.com/direct/inbox/")
+	} else {
+		igMostrable = true
+	}
 }
 
 func parpadearVentana(hwnd uintptr) {

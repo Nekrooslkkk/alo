@@ -75,6 +75,13 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   en `llamadas/` (módulo aparte, Go 1.26, `ALO_LLAMADAS_PRUEBA=1` = llamada de mentira con eco) y `servidor/llamadas.go`;
   código para otro equipo en `/_alo/vincular`. AloServidor.exe va con `-H=windowsgui` (sin consola: los comandos sueltos
   la piden con `consolaParaComandos`).
+- **0.7.5 (llamadas desde todas las apps):** Telegram en `llamadas/telegram.go` (gotd `telegram/calls`; en modo prueba
+  queda «vinculado» de mentira); Aló!↔Aló! por WebRTC (`m.call.*` → `App.senalLlamada`); Instagram con la ventana de
+  instagram.com (`escritorio/instagram.go`, `android/…/LlamadaInstagram.java`; su script se prueba con
+  `node test/prueba_instagram.js`). La APK sirve la app en `http://localhost/` (origen seguro = micrófono). Historias de
+  Instagram: `scripts/puentes-alo/` (puerta `alo/{que}` en mautrix-go; el puente de prueba también la tiene) y
+  `servidor/historias.go` (solo CDN de IG). Si cambias algo de `scripts/puentes-alo/`, sube `VERSION_PUENTES`.
+  Antes de `prueba_puentes.js`: `cp llamadas/bin/alo-llamadas test/puente-prueba/bin/` y `bash scripts/empaquetar.sh servidor`.
 - **APK (0.7.3):** la app de adentro revisa la ficha (`android.version`) y ofrece la APK nueva; `AloAndroid.instalarApk`
   la baja con el gestor de descargas y abre el «Instalar» de Android.
 - GitHub Releases no se pueden crear desde la sesión en la nube: lo grande va en `descargas/` (Pages, < 100 MB por archivo).

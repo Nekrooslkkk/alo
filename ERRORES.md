@@ -32,6 +32,16 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.7.5 · 15 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| No se puede llamar desde el celu | El WebView servía la app en `http://appassets.androidplatform.net`, que Android no considera seguro: sin micrófono | La app vive en `http://localhost/` (seguro para Chrome); la APK pide micrófono y cámara; los datos se mudan solos |
+| Las llamadas tienen que salir de WhatsApp, Instagram, Telegram y Aló! | Solo había voz de WhatsApp | Video de WhatsApp, Telegram (voz y video), Aló!↔Aló! e Instagram (ventana de instagram.com dentro de Aló!) |
+| Las historias de Instagram no aparecen en Estados | El puente no las pide (Instagram no las manda por los mensajes directos) | Parche del puente (`alo/historias`) + Estados las muestra |
+| El sticker de WhatsApp llega a Instagram como GIF | Instagram no deja subir stickers propios desde afuera (los «recortes» se crean en la app) | «Llevar a Instagram»: PNG transparente y, en el celu, se abre directo en Instagram para crear el recorte |
+| (encontrado por la prueba) La ventana de Instagram no avisaba cuando te llaman | El script observaba `document.documentElement` antes de que existiera | Observa `document` |
+| (encontrado por la prueba) El 2.º `AloServidor.exe` (el del instalador de Aló!) seguía siendo de consola | `scripts/escritorio.sh` lo armaba sin `-H=windowsgui` | Arreglado en 0.7.4; revisado de nuevo en esta versión |
+
 ### 0.7.4 · 15 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|

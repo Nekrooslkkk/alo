@@ -1,92 +1,92 @@
 {
-  "version": "0.7.4",
+  "version": "0.7.5",
   "fecha": "2026-12-15",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 9464414,
-    "sha256": "b4aeb93b112756c0c800ceb4f0b91a742f3010067d05803e05f6ca4e30810ce2"
+    "bytes": 9489440,
+    "sha256": "366aabc9be4a27baf110b92a7a2587805c2de5727b10e122b7b9ce3947449f62"
   },
   "android": {
-    "version": "0.7.4",
+    "version": "0.7.5",
     "archivo": "Alo.apk",
-    "bytes": 773935,
-    "sha256": "e907dd36dd6b908fe99a7c8836059294ae847d9f87f717f06f4c41783b8bd483"
+    "bytes": 790319,
+    "sha256": "d5be9ae4ac66058832faf644fdfc2a29c4bc40c801741ffcdb7d8e593d01f3ac"
   },
   "app": {
-    "version": "0.7.4",
+    "version": "0.7.5",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 607819,
-    "sha256": "3c03c25739374ed351fd718e02a0779e92f1e9df344cf30526e4efbd99ed4961"
+    "bytes": 617802,
+    "sha256": "843a1553a7f5c81b122876a163cc176f7329d5b07b23b3fa437d9a62f0b68278"
   },
   "servidor": {
-    "version": "0.7.4",
+    "version": "0.7.5",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 10864128,
-        "sha256": "9c40fc5d0d6a1105fb6c6f0b00fb6508c3f0e94ed54733099224ed2ea913d981"
+        "bytes": 10919424,
+        "sha256": "7ded9c52d7c874c2f1c149493d49b26c0b40ac7dbe4349588bc9f4770ea1a63f"
       }
     }
   },
   "escritorio": {
-    "version": "0.7.4",
+    "version": "0.7.5",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 8735232,
-        "sha256": "c314cf6fcf41bd0f642c2fa4070daa434bb3c89f1aba487eed185896b9896ffd"
+        "bytes": 8782848,
+        "sha256": "55c0342661e9103ced2727f281daccdbdb4ff87197f130b76a9b5b3319ffd920"
       }
     }
   },
   "puentes": {
     "mautrix-whatsapp": {
-      "version": "26.11.2",
+      "version": "26.11.3",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-whatsapp-windows-amd64.zip",
-          "bytes": 12149030,
-          "sha256": "982df07b3845889574329d2d67eed1585d18b55e3235b647eed10bda3e401fc4"
+          "bytes": 12151823,
+          "sha256": "e246819943e754ee1f6caa6a690022f781e8543cf5db4da619e271d73166efba"
         }
       }
     },
     "mautrix-instagram": {
-      "version": "26.11.2",
+      "version": "26.11.3",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-instagram-windows-amd64.zip",
-          "bytes": 14435365,
-          "sha256": "02b828063273da39fc33085fae5859cbf919cac2f23c597e7b730b27cf303ac1"
+          "bytes": 14451171,
+          "sha256": "30687effa173c976227d20fa9bcc7c585e4724cea471935c38cb62cff941bdb8"
         }
       }
     },
     "mautrix-meta": {
-      "version": "26.11.2",
+      "version": "26.11.3",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-meta-windows-amd64.zip",
-          "bytes": 15148432,
-          "sha256": "891da500260595764d752fa8e0f7250b3b4f38cc810f58ae7bf3f79e00c80018"
+          "bytes": 15148640,
+          "sha256": "9cf15ec6eab2a491f6265308a2e139762875c157cd2c1416daedf252855c4cb7"
         }
       }
     },
     "mautrix-telegram": {
-      "version": "26.11.2",
+      "version": "26.11.3",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-telegram-windows-amd64.zip",
-          "bytes": 18106340,
-          "sha256": "82636e4ca9ae0ab6af209a408025e172c2e26560ddffe8d91cebe8acdc1621ae"
+          "bytes": 18107646,
+          "sha256": "9f7021bb0117a63a1ecec4f82dc72a47d6e76a3533842b25d1b9aeebf83aa5f2"
         }
       }
     },
     "alo-llamadas": {
-      "version": "0.7.4",
+      "version": "0.7.5",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/alo-llamadas-windows-amd64.zip",
-          "bytes": 9284511,
-          "sha256": "2d500a7fe522f61443bcaff8eac112b0691ec1351437d1a884da9ba5fbaf5f2b"
+          "bytes": 20522732,
+          "sha256": "c1981f07d3eec51cc51cc64fe8886220f73c5f7d3fd374d6b48cc631d32272f8"
         }
       }
     }

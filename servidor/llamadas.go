@@ -151,17 +151,25 @@ func (l *Llamadas) rutas(m *http.ServeMux) {
 			h(w, r)
 		})
 	}
-	m.HandleFunc("GET /_alo/llamadas/estado", soloDueno(func(w http.ResponseWriter, r *http.Request) {
-		l.mu.Lock()
-		activo := l.activo
-		l.mu.Unlock()
-		if !activo {
-			responder(w, 200, map[string]any{"activo": false})
-			return
-		}
-		r.URL.Path = "/estado"
-		l.proxy.ServeHTTP(w, r)
-	}))
+	/* el estado se pregunta cada 3 s: apagadas o encendiéndose contesta 200 (no 503), para no llenar de errores la consola */
+	estado := func(ruta string) http.HandlerFunc {
+		return soloDueno(func(w http.ResponseWriter, r *http.Request) {
+			l.mu.Lock()
+			activo := l.activo
+			l.mu.Unlock()
+			if !activo {
+				responder(w, 200, map[string]any{"activo": false})
+				return
+			}
+			r.URL.Path = ruta
+			p := *l.proxy
+			p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+				responder(w, 200, map[string]any{"activo": true, "encendiendo": true})
+			}
+			p.ServeHTTP(w, r)
+		})
+	}
+	m.HandleFunc("GET /_alo/llamadas/estado", estado("/estado"))
 	m.HandleFunc("POST /_alo/llamadas/activar", l.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		if !l.s.esDueno(ses, r) {
 			fallo(w, 403, "M_FORBIDDEN", "Las llamadas las activa el dueño del servidor")
@@ -177,10 +185,7 @@ func (l *Llamadas) rutas(m *http.ServeMux) {
 		l.activar()
 		responder(w, 200, map[string]any{"activo": true})
 	}))
-	m.HandleFunc("GET /_alo/llamadas/tg/estado", soloDueno(func(w http.ResponseWriter, r *http.Request) {
-		r.URL.Path = "/tg/estado"
-		l.proxy.ServeHTTP(w, r)
-	}))
+	m.HandleFunc("GET /_alo/llamadas/tg/estado", estado("/tg/estado"))
 	for _, a := range []string{"llamar", "contestar", "colgar", "silencio", "desvincular", "prueba/entrante", "video/camara", "video/aceptar",
 		"tg/llamar", "tg/contestar", "tg/colgar", "tg/clave", "tg/prueba/entrante"} {
 		a := a

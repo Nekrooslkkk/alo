@@ -47,6 +47,19 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.7.5
+- **Llamadas y videollamadas desde las 4 apps, dentro de Aló!** (el «harness»: no abres WhatsApp, Instagram ni Telegram):
+  - **WhatsApp:** voz y **video** (H.264), entrantes y salientes.
+  - **Telegram:** voz y video 1 a 1, con tu cuenta (se vincula con un QR, como Telegram Desktop).
+  - **Aló! a Aló!:** voz y video directo entre dos cuentas de Aló! (WebRTC).
+  - **Instagram:** el cliente de llamadas de instagram.com en una ventana de Aló! (Windows y celu): tocas 📞 y llama sola.
+  - **Desde el celu:** la APK ya puede usar micrófono y cámara (ver «Llamadas» abajo).
+- **Historias de Instagram en Estados**, junto a los estados de WhatsApp, sin reels ni publicidad. Verlas en Aló! **no**
+  le avisa a nadie que las viste.
+- **«Llevar a Instagram»**: convierte un sticker de WhatsApp (o cualquiera) en PNG transparente y, en el celu, lo abre
+  directo en Instagram para crear el **recorte** (sticker tuyo para siempre).
+- Al actualizar la APK, tus datos se mudan solos (la app ahora vive en `http://localhost/`, lo que deja usar el micrófono).
+
 ## Lo nuevo de la 0.7.4
 - **Llamadas de WhatsApp DENTRO de Aló!** (voz, entrantes y salientes), sin instalar WhatsApp en el PC: se activan una
   vez escaneando un QR (Aló! queda como otro dispositivo vinculado). Ver «Llamadas» abajo.
@@ -58,12 +71,39 @@ información ▸ Ejecutar de todas formas*. Android pide permitir «instalar app
 - **Bandeja de Windows** con atajos (nuevo chat, mi estado, no molestar 1 hora, errores, reiniciar el servidor…).
 - **Carga de mensajes con progreso** («87 de 142 chats»), stickers de Instagram, enlaces en la info del chat.
 
-## Llamadas (0.7.4)
-Las hace **alo-llamadas** (`llamadas/`), que el servidor enciende cuando el dueño las activa. Usa
-[meowcaller](https://github.com/purpshell/meowcaller) (MIT), la pila de llamadas de WhatsApp Web hecha en Go puro (códec
-MLow). Se vincula a tu WhatsApp como otro dispositivo (QR una vez). Por ahora: **voz 1 a 1**; el video que llega todavía
-no está validado en meowcaller. Funcionan en Aló! para Windows (el PC del servidor): en otros equipos el navegador no
-deja usar el micrófono por http, y queda el plan B (abrirla en WhatsApp). Es tecnología no oficial, como los puentes.
+## Llamadas (0.7.5)
+| App | Cómo llama Aló! | Se activa |
+|---|---|---|
+| **WhatsApp** | **alo-llamadas** (`llamadas/`) con [meowcaller](https://github.com/purpshell/meowcaller) (MIT): la pila de llamadas de WhatsApp Web en Go puro. Voz (MLow) y video (H.264) | QR una vez (Aló! queda como otro dispositivo vinculado) |
+| **Telegram** | **alo-llamadas** con [gotd/td `telegram/calls`](https://github.com/gotd/td) (MIT): voz (Opus) y video (VP8) 1 a 1 | QR una vez en Telegram ▸ Dispositivos ▸ Vincular dispositivo de escritorio (y tu clave en dos pasos si tienes) |
+| **Aló! a Aló!** | WebRTC directo entre los dos (las señales van por tu servidor) | nada |
+| **Instagram** | El cliente de llamadas de instagram.com en una ventana de Aló! (Windows: WebView2; celu: una capa con la versión de computador). Aló! abre el chat y toca solo 📞 o 🎥 | entras una vez con tu cuenta de Instagram en esa ventana |
+
+- Las llamadas de WhatsApp y Telegram usan **las cuentas de quien maneja el servidor** (el dueño, o quien las activó).
+- **En el celu:** la APK pide micrófono y cámara la primera vez. La voz va del celu a tu servidor y de ahí a WhatsApp o
+  Telegram: el PC del servidor tiene que estar prendido.
+- **Instagram** no tiene un protocolo de llamadas abierto (nadie lo ha implementado fuera de Meta), por eso Aló! usa su
+  propia página. Si Instagram cambia sus botones, el «toca solo» puede fallar y tocas tú el 📞 (la llamada igual es
+  dentro de Aló!). En Windows, después de usarla una vez, queda precargada y escondida: si te llaman, aparece y suena.
+- **Telegram:** solo conexión directa por ahora (los «reflectores» de Telegram no están implementados en gotd): si
+  alguno de los dos está detrás de una red muy cerrada, la llamada puede no conectar.
+
+## Riesgos (léelo antes de usar Aló! con tus cuentas)
+Aló! conecta tus cuentas de verdad usando **tecnología no oficial**. Funciona, pero tiene que quedar claro:
+- **WhatsApp, Instagram, Messenger y Telegram no autorizan a Aló!.** Los puentes ([mautrix](https://github.com/mautrix),
+  AGPL) y las llamadas (meowcaller, gotd) hablan con esas apps como si fueran WhatsApp Web, Instagram Web o Telegram
+  Desktop. Meta y Telegram pueden **cerrar la sesión, pedir verificación o, en el peor caso, suspender la cuenta**. Es
+  raro con uso normal, pero pasa. Usa Aló! con cuentas que aceptes arriesgar.
+- **Instagram es la más delicada.** Aló! pide las historias como mucho cada 10 minutos y nunca más de 60 personas por
+  vuelta, para no parecer un robot; aun así, Instagram puede pedirte confirmar que eres tú.
+- **Tus mensajes pasan por tu PC** (el Servidor de Aló!), no por un servidor de Aló!: si tu PC está apagado, no llegan
+  a Aló! (siguen llegando a tu celu normal). Quien maneje el servidor puede ver lo que pasa por él: **no instales el
+  servidor de otra persona si no confías en ella**.
+- **Las llamadas de WhatsApp y Telegram salen con la cuenta del dueño del servidor.**
+- **La APK de prueba está firmada con una llave pública** (`android/alo-pruebas.jks`): sirve para probar, no para
+  repartirla masivamente. Antes de Google Play se cambia por una llave privada.
+- **Aló! no es un producto terminado**: es un proyecto personal, sin garantías. Los errores se anotan solos en tu
+  servidor (`errores.jsonl`) y nada sale a internet.
 
 ## Correo (0.7.4)
 Aló! ▸ Correo ▸ **Cuentas**. El servidor lee y manda por IMAP/SMTP ([emersion/go-imap](https://github.com/emersion/go-imap), MIT).
@@ -202,13 +242,17 @@ js/
 ├── reproductor.js    interfaz del Reproductor de Aló! (WMP11 + WM6.5, IndexedDB, playlists y editor)
 ├── medios.js         notas de voz en OGG/Opus (como las pide WhatsApp), WAV y Opus hechos a mano
 ├── visor.js          Visualizador de fotos (estilo Vista) y Reproductor de video (estilo WMP11)
+├── llamadas.js       llamadas y videollamadas: micrófono/parlante (AudioWorklet), Opus y video H.264/VP8 (WebCodecs), WebRTC Aló!↔Aló!
 └── app.js            la app: login, barra con orbe y menú, chat, correo Hotmail, estados con fotos, perfiles, cuentas, opciones
 alo-config.js         configuración de esta copia (vacía en Pages; el servidor, el .exe y la APK entregan la suya)
 img/logo.svg          logo (0.7) generado por scripts/logo.py, con logo-chico.svg y alo-letras.svg; img/iconos/ en PNG
 aviso.html            el globito de avisos de Aló! para Windows (abajo a la derecha, como el de MSN)
 servidor/             Servidor de Aló! en Go: cuentas, chats y sync (lo básico de Matrix), sirve la app; un solo .exe
-escritorio/           Aló! para Windows en Go + WebView2 (ventana propia, ícono, una sola instancia)
-android/              Aló! para Android (WebView con la app adentro), sin Gradle: scripts/apk.sh
+                      (correo.go: IMAP/SMTP · llamadas.go: enciende alo-llamadas · historias.go: fotos de las historias de IG)
+llamadas/             alo-llamadas (Go puro): llamadas de WhatsApp (meowcaller) y de Telegram (telegram.go, gotd)
+escritorio/           Aló! para Windows en Go + WebView2 (ventana propia, ícono, una sola instancia; instagram.go: llamadas de IG)
+android/              Aló! para Android (WebView con la app adentro), sin Gradle: scripts/apk.sh (LlamadaInstagram.java: llamadas de IG)
+scripts/puentes-alo/  lo que Aló! le agrega a los puentes de mautrix (la puerta alo/{que} y las historias de Instagram)
 instalador/           el instalador NSIS de la época (avisos de Cuidandroga y Futbolini) y sus imágenes
 scripts/empaquetar.sh arma todo: servidor, escritorio, instalador, apk (bash scripts/empaquetar.sh todo)
 descargas/            lo que se baja desde la web (instalador, APK y version.json)
@@ -218,7 +262,7 @@ sw.js                 caché para abrir sin internet
 test/                 pruebas con Playwright + servidor Matrix local
 ```
 
-Orden de carga: `alo-config → util → qr → emoji → fondo-hilo → fondo → ventanas → redes → demo → matrix → puentes → musica → reproductor → medios → visor → app` (todo con `defer`).
+Orden de carga: `alo-config → util → qr → emoji → fondo-hilo → fondo → ventanas → redes → demo → matrix → puentes → musica → reproductor → medios → visor → llamadas → app` (todo con `defer`).
 Estilo: identificadores en español, `"use strict"`, funciones cortas.
 
 ## Probar
@@ -236,6 +280,8 @@ node test/prueba_actualizar.js                   # el servidor se actualiza solo
 bash test/prueba_actualizador_apk.sh             # el actualizador de la APK, en el PC (Java + org.json)
 (cd test/correo-prueba && go build -o bin/correo-prueba .)   # correo de mentira (IMAP+SMTP) para prueba_servidor.js
 (cd llamadas && go build -o bin/alo-llamadas .)              # las llamadas (Go 1.26), con modo prueba para prueba_puentes.js
+cp llamadas/bin/alo-llamadas test/puente-prueba/bin/         # (prueba_puentes.js lo busca junto al puente de prueba)
+node test/prueba_instagram.js                    # el «toca solo 📞» de Instagram contra una página falsa de Instagram
 (cd comun && go test ./...) ; (cd servidor && go test ./...)
 ```
 Los puentes de verdad para Windows se arman con `bash scripts/puentes.sh` (Go 1.26 y MinGW: `apt install gcc-mingw-w64-x86-64`).

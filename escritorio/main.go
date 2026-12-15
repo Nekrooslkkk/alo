@@ -40,7 +40,7 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.7.4"
+var VERSION = "0.7.5"
 
 const puertoFijo = "47120"
 
@@ -540,6 +540,7 @@ func main() {
 	if config().Avisos {
 		crearAviso(datos, base)
 	}
+	precargarInstagram()
 	go actualizarSolo()
 	migrarInicioServidor()
 	w.Run()
