@@ -27,7 +27,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 	"unsafe"
 
@@ -40,7 +39,7 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.7.6"
+var VERSION = "0.7.7"
 
 const puertoFijo = "47120"
 
@@ -59,14 +58,6 @@ func carpetaExe() string {
 		return filepath.Dir(e)
 	}
 	return "."
-}
-
-func rutaServidor() string {
-	r := filepath.Join(carpetaExe(), "AloServidor.exe")
-	if _, err := os.Stat(r); err == nil {
-		return r
-	}
-	return ""
 }
 
 func aviso(texto string) {
@@ -126,82 +117,6 @@ func traerAlFrente() {
 	})
 }
 
-/*
----------- el Servidor de Aló! siempre encendido ----------
-
-	Aló! lo prende escondido (sin la ventana negra) y lo vigila: si se cae o alguien lo cierra, lo vuelve a prender.
-	Corre aparte: aunque cierres Aló!, el servidor sigue (tus amigos y los puentes no se cortan).
-*/
-var servidorMu sync.Mutex
-
-func puertoServidor() int {
-	if d, err := os.UserConfigDir(); err == nil {
-		if b, err := os.ReadFile(filepath.Join(d, "Alo", "servidor", "config.json")); err == nil {
-			var c struct {
-				Puerto int `json:"puerto"`
-			}
-			if json.Unmarshal(b, &c) == nil && c.Puerto > 0 {
-				return c.Puerto
-			}
-		}
-	}
-	return 8008
-}
-
-func servidorVivo() bool {
-	c := http.Client{Timeout: 2 * time.Second}
-	r, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/_matrix/client/versions", puertoServidor()))
-	if err != nil {
-		return false
-	}
-	defer r.Body.Close()
-	return r.StatusCode == 200
-}
-
-func encenderServidor() bool {
-	r := rutaServidor()
-	if r == "" {
-		return false
-	}
-	servidorMu.Lock()
-	defer servidorMu.Unlock()
-	if servidorVivo() {
-		return true
-	}
-	ruta := filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo", "servidor.log")
-	if fi, err := os.Stat(ruta); err == nil && fi.Size() > 5<<20 {
-		_ = os.Rename(ruta, ruta+".1") // el registro no crece para siempre
-	}
-	f, _ := os.OpenFile(ruta, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	cmd := exec.Command(r, "-sin-pausa")
-	cmd.Dir = filepath.Dir(r)
-	if f != nil {
-		cmd.Stdout, cmd.Stderr = f, f
-	}
-	/* CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP: sin ventana y aparte de Aló! (si cierras Aló!, sigue) */
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000 | 0x00000200}
-	if err := cmd.Start(); err != nil {
-		anotar("no se pudo encender el servidor: %v", err)
-		return false
-	}
-	anotar("servidor encendido (escondido), pid %d", cmd.Process.Pid)
-	go func() { _ = cmd.Wait(); anotar("el servidor se cerró") }()
-	return true
-}
-
-/* cada 20 s: ¿el servidor responde? si no, se prende (si este PC lo tiene) */
-func vigilarServidor() {
-	if rutaServidor() == "" {
-		return
-	}
-	for {
-		if !servidorVivo() {
-			encenderServidor()
-		}
-		time.Sleep(20 * time.Second)
-	}
-}
-
 /* para «Reportar un error»: lo último de ventana.log y servidor.log (así nadie tiene que ir a buscarlos a LOCALAPPDATA) */
 func registrosDeWindows() string {
 	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Alo")
@@ -238,23 +153,7 @@ func anotar(formato string, a ...any) {
 
 /* el código de invitación del servidor de ESTE PC (lo guarda en %APPDATA%\Alo\servidor\config.json) */
 func invitacionLocal() string {
-	if rutaServidor() == "" {
-		return ""
-	}
-	d, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	b, err := os.ReadFile(filepath.Join(d, "Alo", "servidor", "config.json"))
-	if err != nil {
-		return ""
-	}
-	var c struct {
-		Invitacion string `json:"invitacion"`
-	}
-	if json.Unmarshal(b, &c) != nil {
-		return ""
-	}
+	c, _ := leerConfigServidor()
 	return c.Invitacion
 }
 
@@ -359,7 +258,7 @@ func lanzarMasNuevo() bool {
 		}
 	}
 	cmd := exec.Command(ruta, os.Args[1:]...)
-	cmd.Env = append(os.Environ(), "ALO_LANZADO=1")
+	cmd.Env = append(os.Environ(), "ALO_LANZADO=1", envInstalado+"="+carpetaExe()) // le dice dónde está el servidor
 	if err := cmd.Start(); err != nil {
 		apartarMalo(ruta)
 		return false
@@ -399,8 +298,8 @@ func configJS() string {
 	if marcoPropio {
 		cfg["marco"] = "propio" // la app dibuja la barra con los botones de Aló! (sin la barra de Windows)
 	}
-	if rutaServidor() != "" {
-		cfg["servidor"] = "http://localhost:8008"
+	if esPCServidor() {
+		cfg["servidor"] = fmt.Sprintf("http://localhost:%d", puertoServidor())
 		cfg["servidorLocal"] = true
 	}
 	/* %APPDATA%\Alo\config.json puede fijar otro servidor por defecto: {"servidor": "http://192.168.1.5:8008"} */
@@ -435,19 +334,22 @@ func main() {
 	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:"+puertoFijo)
-	/* "Reiniciar Aló!": el Aló! de antes todavía está soltando el puerto */
-	for i := 0; err != nil && i < 30 && len(os.Args) > 1 && os.Args[1] == "--reinicio"; i++ {
+	reinicio := len(os.Args) > 1 && os.Args[1] == "--reinicio"
+	for i := 0; err != nil && i < 40; i++ {
+		/* ¿ya hay un Aló! abierto? entonces se trae al frente ese y listo */
+		if !reinicio {
+			if r, err2 := (&http.Client{Timeout: 3 * time.Second}).Get("http://127.0.0.1:" + puertoFijo + "/_alo/traer"); err2 == nil {
+				r.Body.Close()
+				if r.StatusCode == 200 {
+					return
+				}
+			}
+		}
+		/* el Aló! de antes todavía está soltando el puerto: se espera, porque con otro puerto la ventana «olvida» tu cuenta */
 		time.Sleep(200 * time.Millisecond)
 		ln, err = net.Listen("tcp", "127.0.0.1:"+puertoFijo)
 	}
 	if err != nil {
-		/* ¿ya hay un Aló! abierto? entonces se trae al frente ese y listo */
-		if r, err2 := http.Get("http://127.0.0.1:" + puertoFijo + "/_alo/traer"); err2 == nil {
-			r.Body.Close()
-			if r.StatusCode == 200 {
-				return
-			}
-		}
 		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 			aviso("Aló! no pudo abrirse: " + err.Error())
 			return
@@ -517,7 +419,24 @@ func main() {
 	w.SetSize(880, 560, webview2.HintMin)
 	_ = w.Bind("aloAbrirFuera", func(url string) { abrirFuera(url) })
 	_ = w.Bind("aloParpadear", func() { parpadear() })
-	_ = w.Bind("aloEncenderServidor", func() bool { return encenderServidor() })
+	/* el servidor de este PC: cómo está, prenderlo, entrar sin contraseña, poner una nueva y dejar entrar al celu.
+	   (Estas funciones corren en el hilo de la ventana: lo que puede demorar va aparte.) */
+	_ = w.Bind("aloEncenderServidor", func() bool { ponerFalla(""); go encenderServidor(); return true })
+	_ = w.Bind("aloServidor", func() EstadoServidor { return mirarServidor() })
+	_ = w.Bind("aloCuentasPC", func() map[string]any { return pedirAdmin("/_alo/admin/cuentas", map[string]string{}) })
+	_ = w.Bind("aloEntrarPC", func(usuario string) map[string]any {
+		return pedirAdmin("/_alo/admin/entrar", map[string]string{"usuario": usuario})
+	})
+	_ = w.Bind("aloClaveNueva", func(usuario, clave string) map[string]any {
+		return pedirAdmin("/_alo/admin/clave", map[string]string{"usuario": usuario, "clave": clave})
+	})
+	_ = w.Bind("aloDejarCelu", func() {
+		go func() { evaluar(fmt.Sprintf("window.AloCeluListo&&window.AloCeluListo(%v)", dejarCelu())) }()
+	})
+	_ = w.Bind("aloCeluPuede", func() {
+		go func() { evaluar(fmt.Sprintf("window.AloCeluPuede&&window.AloCeluPuede(%v)", celuPuede())) }()
+	})
+	_ = w.Bind("aloTraer", func() { traerAlFrente() })
 	_ = w.Bind("aloRegistros", func() string { return registrosDeWindows() })
 	_ = w.Bind("aloVentana", func(a string) string { return accionVentana(a) })
 	_ = w.Bind("aloTemblar", func() { temblarVentana() })
@@ -633,6 +552,9 @@ func reiniciarAlo() {
 	}
 	cmd := exec.Command(exe, "--reinicio")
 	cmd.Env = append(os.Environ(), "ALO_LANZADO=1")
+	if os.Getenv(envInstalado) == "" && filepath.Dir(rutaExeBajado()) != carpetaExe() {
+		cmd.Env = append(cmd.Env, envInstalado+"="+carpetaExe())
+	}
 	if cmd.Start() == nil {
 		salirDelTodo()
 	}

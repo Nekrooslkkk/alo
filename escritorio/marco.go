@@ -19,10 +19,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 	"unsafe"
 
@@ -725,10 +723,7 @@ func menuBandeja(h uintptr) {
 
 /* «Reiniciar el servidor»: se cierra el que está y Aló! enciende uno nuevo (sin ventanas) */
 func reiniciarServidor() {
-	k := exec.Command("taskkill", "/f", "/im", "AloServidor.exe")
-	k.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-	_ = k.Run()
-	time.Sleep(1500 * time.Millisecond)
+	matarServidor()
 	ok := encenderServidor()
 	anotar("servidor reiniciado desde la bandeja: %v", ok)
 	evaluar(fmt.Sprintf("window.AloBandeja&&window.AloBandeja(%q)", map[bool]string{true: "servidor:ok", false: "servidor:no"}[ok]))

@@ -32,6 +32,16 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.7.7 · 21 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| **«En el PC no responde el servidor»** | Desde la 0.7.1 Aló!.exe se actualiza solo y corre desde `%LOCALAPPDATA%\Alo\bin`, pero buscaba `AloServidor.exe` al lado suyo: creía que el PC no tenía servidor. Desde la 0.7.4 nadie más lo prendía, así que al reiniciar el PC quedaba apagado para siempre. Reproducido en Wine con el programa publicado | Lo busca donde lo dejó el instalador (registro de Windows, Archivos de programa, `bin`), y si no está lo baja. Prueba: `escritorio/servidor_test.go` |
+| «Se me olvidó la contraseña» | La única salida era un `.cmd` escondido en el menú Inicio | En el PC del servidor se entra con un clic y se puede poner una nueva sin la vieja |
+| «En el celu me dice que tengo que poner un servidor» | Había que escribir la IP del PC a mano; y Windows marca casi todos los WiFi como «red pública», que el instalador no abría: aunque la escribieras, no llegaba | La APK busca sola en el WiFi, el PC pregunta si lo dejas entrar, y el permiso del Firewall se da con un clic (cualquier red, solo equipos del mismo WiFi) |
+| (encontrado al revisar) El servidor contestaba recién después de leer todos los chats, y Aló! prendía otro encima | El puerto se abría al final | Se abre primero y contesta «encendiendo» con el avance; lee en paralelo |
+| (encontrado al revisar) Después de cada actualización quedaban en memoria el servidor viejo y el nuevo, con todos los chats cada uno | El viejo esperaba al nuevo para siempre | Se va apenas el nuevo contesta |
+| (encontrado al revisar) Si se cortaba la luz guardando la configuración, se perdía (dueño, puentes encendidos) | Se escribía encima | Se escribe aparte y se cambia de una vez |
+
 ### 0.7.6 · 21 dic 2026 · Claude (revisión pedida por Vicente; los encontró la revisión, no un reporte)
 | Qué pasaba | Causa | Arreglo |
 |---|---|---|

@@ -126,8 +126,14 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 				personas++
 			}
 		}
-		responder(w, 200, map[string]any{"version": VERSION, "nombre": s.cfg.Nombre, "personas": personas, "salas": len(s.salas),
-			"pide_invitacion": s.cfg.Invitacion != "", "puentes": s.gestor != nil, "app": s.versionWeb(), "revision": s.revision})
+		e := map[string]any{"version": VERSION, "nombre": s.cfg.Nombre, "personas": personas, "salas": len(s.salas),
+			"pide_invitacion": s.cfg.Invitacion != "", "puentes": s.gestor != nil, "app": s.versionWeb(), "revision": s.revision, "id": s.cfg.ID}
+		if desdeLaCasa(r) { // en el WiFi de la casa: «El Aló! de Vicente» (hacia internet no se dice de quién es)
+			if u := s.usuarios[s.cfg.Dueno]; u != nil {
+				e["de"] = u.Nombre
+			}
+		}
+		responder(w, 200, e)
 	})
 	/* "Buscar actualizaciones ahora" (solo el dueño): el servidor revisa al tiro en vez de esperar la hora */
 	m.HandleFunc("POST /_alo/actualizar", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
@@ -157,6 +163,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	m.HandleFunc("POST /_alo/admin/clave", s.admin(s.adminClave))
 	m.HandleFunc("POST /_alo/admin/invitacion", s.admin(s.adminInvitacion))
 	s.rutasExtra(m)
+	s.rutasEntrada(m)
 	if s.gestor != nil {
 		s.gestor.rutas(m)
 	}

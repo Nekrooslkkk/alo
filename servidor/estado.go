@@ -144,6 +144,11 @@ type Revision struct {
 }
 
 func nuevoServidor(cfg Config, carpeta string) (*Servidor, error) {
+	return nuevoServidorCon(cfg, carpeta, nil)
+}
+
+/* con una puerta: mientras lee el registro, la puerta va contando el avance (encender.go) */
+func nuevoServidorCon(cfg Config, carpeta string, p *puerta) (*Servidor, error) {
 	s := &Servidor{cfg: cfg, carpeta: carpeta,
 		usuarios: map[string]*Usuario{}, sesiones: map[string]*Sesion{}, salas: map[string]*Sala{},
 		recibos: map[string]map[string]*Recibo{}, datos: map[string]map[string]*Dato{}, presencia: map[string]*Presencia{},
@@ -155,29 +160,14 @@ func nuevoServidor(cfg Config, carpeta string) (*Servidor, error) {
 		return nil, err
 	}
 	ruta := filepath.Join(carpeta, "registro.jsonl")
-	if f, err := os.Open(ruta); err == nil {
-		lector := bufio.NewScanner(f)
-		lector.Buffer(make([]byte, 1<<20), 64<<20)
-		n, malos := 0, 0
-		for lector.Scan() {
-			var r Registro
-			if json.Unmarshal(lector.Bytes(), &r) != nil {
-				malos++ // un renglón a medio escribir (se cortó la luz): se ignora
-				continue
-			}
-			s.aplicar(&r)
-			n++
-		}
-		f.Close()
-		if malos > 0 {
-			log.Printf("ojo: %d renglones dañados en el registro se ignoraron", malos)
-		}
-		log.Printf("registro leído: %d cambios, %d personas, %d salas", n, len(s.usuarios), len(s.salas))
+	if err := s.leerRegistro(ruta, p); err != nil {
+		return nil, err // el disco falló a la mitad: mejor no partir que partir con la mitad de los chats
 	}
 	f, err := os.OpenFile(ruta, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, err
 	}
+	cerrarUltimaLinea(f, ruta)
 	s.archivo, s.esc = f, bufio.NewWriter(f)
 	for u, p := range s.presencia {
 		p.Ahora = "offline" // al encender nadie está conectado todavía

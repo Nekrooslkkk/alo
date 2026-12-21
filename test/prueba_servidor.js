@@ -168,7 +168,7 @@ async function cerrarBienvenida(p, quien) {
 
   /* 0.7.4: entrar en otro equipo (el celu) con un código del PC, sin contraseña, y con los mismos chats */
   await a.click('#orbe'); await a.click('.inicio [data-m="vincular"]');
-  revisar(await hasta(a, () => /^\d{3}\d{3}$/.test((document.querySelector('.vc-codigo') || {}).textContent || ''), null, 8000), '0.7.4: «Entrar en otro equipo» muestra un código de 6 números');
+  revisar(await hasta(a, () => /^\d{3}\d{3}$/.test((document.querySelector('.vc-codigo') || {}).textContent || ''), null, 8000), '0.7.4: «Conectar mi celu» muestra un código de 6 números');
   const codigoPc = await a.evaluate(() => document.querySelector('.vc-codigo').textContent);
   await a.screenshot({ path: OUT + 's8-codigo.png' });
   const b3 = await chromium.launch(), y = await (await b3.newContext({ ...devices['Pixel 7'] })).newPage(); hook(y, 'Celu2');
@@ -232,6 +232,7 @@ async function cerrarBienvenida(p, quien) {
     await a.route('https://espia.example/**', r => r.fulfill({ status: 200, contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACw=', 'base64') }));
     await a.click('.hm-barra-marco [data-m="img"]'); await espera(600);
     revisar(espia.length === 1, '0.7.6: «Mostrar imágenes» las pide recién ahí');
+    await hasta(a, () => { const d = document.querySelector('.hm-marco').contentDocument; return d && d.readyState === 'complete' && !!d.querySelector('#enlace'); }, null, 8000);
     await a.evaluate(() => { window._fuera = []; window.aloAbrirFuera = u => window._fuera.push(u); document.querySelector('.hm-marco').contentDocument.querySelector('#enlace').click(); });
     revisar(await a.evaluate(() => window._fuera[0] === 'https://biblioteca.example/libros'), '0.7.6: los enlaces del correo se abren afuera, en el navegador');
     await a.evaluate(() => { delete window.aloAbrirFuera; });

@@ -75,6 +75,13 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   en `llamadas/` (módulo aparte, Go 1.26, `ALO_LLAMADAS_PRUEBA=1` = llamada de mentira con eco) y `servidor/llamadas.go`;
   código para otro equipo en `/_alo/vincular`. AloServidor.exe va con `-H=windowsgui` (sin consola: los comandos sueltos
   la piden con `consolaParaComandos`).
+- **0.7.7 (entrar fácil + el servidor siempre parte):** `escritorio/servidor.go ▸ lugaresServidor()` busca AloServidor.exe en todos
+  lados: **Aló!.exe actualizado corre desde `%LOCALAPPDATA%\Alo\bin`, nunca supongas que algo está «al lado»**.
+  `servidor/encender.go`: el puerto se toma ANTES de leer el registro y mientras tanto contesta 503 `ALO_ENCENDIENDO` con el avance.
+  `servidor/entrada.go`: entrar desde el PC (clave de administración, que CORS no deja pasar) y «¿dejas entrar?» para el celu
+  (solo red de la casa, número que calza, 2 minutos, una vez). `js/entrada.js` es el login fácil; `Matrix.esElMio()` comprueba que
+  el servidor sea el tuyo (HMAC) antes de mandarle la sesión a otra dirección: no lo saques. Para probar la ventana de
+  Windows sin Windows: Wine, con el Aló! viejo instalado y el nuevo en `bin` (así se cazó este error).
 - **0.7.6 (revisión de las piezas de Gemini + diseño):** `js/reproductor.js` tiene un solo `<audio>` y un solo `<video>` para
   siempre (la tarjeta se arma una vez y cambian los textos: no la rehagas con `innerHTML` o el video se corta);
   `Reproductor.callar(true/false)` lo usan las llamadas y las notas de voz. El correo con diseño: `servidor/correo_html.go`

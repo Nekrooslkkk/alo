@@ -200,7 +200,7 @@ func (g *Gestor) actualizarPuentes(ctx context.Context, f *comun.Ficha) []string
 }
 
 /* al partir: si en <datos>/bin hay un servidor más nuevo que este, se le pasa la posta */
-func lanzarMasNuevo(datos string) bool {
+func lanzarMasNuevo(datos string, puerto int) bool {
 	if os.Getenv("ALO_SERVIDOR_LANZADO") == "1" {
 		return false
 	}
@@ -218,13 +218,16 @@ func lanzarMasNuevo(datos string) bool {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	sinVentanaNueva(cmd)
 	cmd.Env = append(os.Environ(), "ALO_SERVIDOR_LANZADO=1")
-	inicio := time.Now()
-	if err := cmd.Run(); err != nil && time.Since(inicio) < 15*time.Second {
-		/* el nuevo no partió: se aparta y sigue este */
-		log.Printf("el servidor %s no partió (%v): se sigue con el %s", strings.TrimSpace(string(b)), err, VERSION)
-		_ = os.Rename(ruta, ruta+".malo")
-		_ = os.Remove(ruta + ".version")
-		return false
+	if vivo, _ := contesta(puerto); vivo {
+		return false // ya hay uno andando: que lo note el que sigue (el puerto está ocupado) y se vaya
 	}
-	return true
+	err = cmd.Start()
+	if err == nil && pasarLaPosta(cmd, puerto) {
+		return true
+	}
+	/* el nuevo no partió: se aparta y sigue este */
+	log.Printf("el servidor %s no partió (%v): se sigue con el %s", strings.TrimSpace(string(b)), err, VERSION)
+	_ = os.Rename(ruta, ruta+".malo")
+	_ = os.Remove(ruta + ".version")
+	return false
 }

@@ -108,6 +108,47 @@ const Matrix = (() => {
     return Object.assign({ nombre: await nombrePropio() }, ses);
   }
 
+  /* 0.7.7 · entrar con la sesión que ya dio el servidor (desde su PC, o porque en el PC dijeron que sí) */
+  async function entrarConDatos(servidor, datos) {
+    const hs = normalizar(servidor);
+    guardarSesion(datos, hs);
+    if (Array.isArray(datos.direcciones)) Almacen.escribir("direcciones", { id: "", direcciones: datos.direcciones });
+    arrancar();
+    return Object.assign({ nombre: await nombrePropio() }, ses);
+  }
+  const equipo = () => { const m = /Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))/.exec(navigator.userAgent); return dispositivo() + (m && !/^(K|wv)$/.test(m[1].trim()) ? " · " + m[1].trim() : ""); };
+  const pedirEntrar = hs => api("POST", "/_alo/entrar/pedir", { equipo: equipo() }, { hs, signal: limite(8000) });
+  const esperarEntrar = (hs, pedido) => api("POST", "/_alo/entrar/esperar", { id: pedido }, { hs, signal: limite(8000) });
+
+  /* ---------- las direcciones de tu servidor: en la casa, afuera, o la nueva si el router se la cambió ----------
+     Antes de mandarle tu sesión a otra dirección se comprueba que sea TU servidor: tiene que firmar un número al azar con la
+     clave de esta sesión, que solo él conoce. Así un equipo ajeno del WiFi no puede hacerse pasar por él. */
+  async function esElMio(hs) {
+    if (!ses || !hs || bloqueadoPorHttps(hs) || !(crypto && crypto.subtle)) return false;
+    try {
+      const reto = Array.from(crypto.getRandomValues(new Uint8Array(24))).map(b => b.toString(16).padStart(2, "0")).join("");
+      const r = await api("POST", "/_alo/soy-yo", { dispositivo: ses.dispositivo, reto }, { hs, signal: limite(4000) });
+      const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(ses.token), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const f = Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("alo:" + reto)))).map(b => b.toString(16).padStart(2, "0")).join("");
+      return r.firma === f;
+    } catch (e) { return false; }
+  }
+  async function aprenderDirecciones() {
+    try { const d = await api("GET", "/_alo/direcciones"); if (d.id) Almacen.escribir("direcciones", { id: d.id, direcciones: d.direcciones || [] }); } catch (e) { /* servidor de antes de la 0.7.7 */ }
+  }
+  async function otraDireccion() {
+    const probar = async l => { const r = await Promise.all(l.map(async hs => (await esElMio(hs)) && hs)); return r.find(Boolean); };
+    const d = Almacen.leer("direcciones", null) || {}, actual = ses.hs;
+    let hs = await probar([...new Set((d.direcciones || []).filter(x => x !== actual))]);
+    if (!hs && Entrada.enCelu() && Date.now() - (otraDireccion.busco || 0) > 60000) {
+      otraDireccion.busco = Date.now();
+      hs = await probar((await Entrada.buscar()).map(x => x.hs).filter(x => x !== actual));
+    }
+    if (!hs || !ses || ses.hs !== actual) return false;
+    ses.hs = hs; Almacen.escribir("matrix", ses); Almacen.escribir("servidor", hs);
+    return true;
+  }
+
   /* crear cuenta: primero pregunta qué pide el servidor (invitación o nada) y después la crea */
   async function crearCuenta(servidor, usuario, clave, invitacion) {
     const hs = await descubrir(servidor);
@@ -158,10 +199,12 @@ const Matrix = (() => {
     corriendo = true;
     App.conector(id, { ok: true, texto: "Conectando como " + ses.usuario + "…" });
     bucle();
+    setTimeout(() => { if (corriendo) aprenderDirecciones(); }, 8000);
+    if (!arrancar.t) arrancar.t = setInterval(() => { if (corriendo) aprenderDirecciones(); }, 3600000);
   }
 
   async function bucle() {
-    let espera = 1000;
+    let espera = 1000, fallas = 0;
     const filtro = JSON.stringify({ room: { timeline: { limit: 30 }, state: { lazy_load_members: true } } });
     while (corriendo && ses) {
       ctrl = new AbortController();
@@ -172,14 +215,18 @@ const Matrix = (() => {
         since = d.next_batch;
         procesar(d, inicial);
         if (inicial || espera > 1000) App.conector(id, { ok: true, texto: "Conectado como " + ses.usuario + " · " + Object.keys(salas).length + " chats" });
-        espera = 1000;
+        espera = 1000; fallas = 0;
       } catch (e) {
         if (!corriendo) return;
         if (e.codigo === "M_UNKNOWN_TOKEN") { App.conector(id, { ok: false, texto: "La sesión expiró: vuelve a entrar." }); corriendo = false; Almacen.escribir("matrix", null); if (App.sesionExpirada) App.sesionExpirada(); return; }
         /* Aló! para Windows con el servidor en el mismo PC: si no responde es que está partiendo; se enciende y se reintenta al tiro */
         const local = (window.ALO_CONFIG || {}).servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(ses.hs);
         if (local && typeof window.aloEncenderServidor === "function" && Date.now() - (bucle.encendido || 0) > 15000) { bucle.encendido = Date.now(); try { window.aloEncenderServidor(); } catch (er) { /* sin .exe */ } }
-        App.conector(id, { ok: false, cargando: true, texto: local ? "Encendiendo el servidor de este PC…" : "Buscando tu servidor… (se reintenta solo)" });
+        const leyendo = e.codigo === "ALO_ENCENDIENDO", av = leyendo && e.datos && e.datos.avance > 0 ? " " + Math.round(e.datos.avance * 100) + " %" : "";
+        App.conector(id, { ok: false, cargando: true, texto: leyendo ? "Tu servidor se está encendiendo" + (av ? ": leyendo tus chats," + av : "…") : local ? "Encendiendo el servidor de este PC…" : "Buscando tu servidor… (se reintenta solo)" });
+        if (leyendo) { await new Promise(r => setTimeout(r, 1200)); continue; }
+        /* no contesta por esta dirección: ¿estará en otra? (saliste de la casa, volviste, o el router le cambió el número) */
+        if (!local && e instanceof TypeError && ++fallas % 3 === 2 && await otraDireccion()) { espera = 1000; continue; }
         await new Promise(r => setTimeout(r, local ? Math.min(espera, 1500) : espera));
         espera = Math.min(espera * 2, local ? 4000 : 30000);
       }
@@ -782,7 +829,7 @@ const Matrix = (() => {
   }
   /* el ID del chat en la otra app (para Instagram: instagram.com/direct/t/<este>/) */
   const canalPuente = chat => { const s = salaChat(chat); return (s && s.puente && s.puente.canal) || ""; };
-  return { subir, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+  return { entrarConDatos, pedirEntrar, esperarEntrar, esElMio, subir, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

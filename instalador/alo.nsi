@@ -137,6 +137,9 @@ SectionGroup /e "Servidor de Aló! (este PC como servidor)" GrpServidor
     ; por puerto también: el servidor se actualiza solo y la versión nueva corre desde otra carpeta
     nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${REGLA_FIREWALL} (puerto 8008)"'
     nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${REGLA_FIREWALL} (puerto 8008)" dir=in action=allow protocol=TCP localport=8008 enable=yes profile=private,domain'
+    ; 0.7.7: Windows marca casi todos los WiFi como «red pública». En cualquier red, pero SOLO los equipos del mismo WiFi
+    nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Alo en el WiFi de la casa"'
+    nsExec::ExecToLog 'netsh advfirewall firewall add rule name="Alo en el WiFi de la casa" dir=in action=allow protocol=TCP localport=8008 profile=any remoteip=localsubnet'
   SectionEnd
   Section "Encender el servidor al iniciar Windows" SecInicio
     SectionIn 1
@@ -244,6 +247,7 @@ Section "Uninstall"
   nsExec::ExecToLog 'taskkill /f /im mautrix-telegram.exe'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${REGLA_FIREWALL}"'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${REGLA_FIREWALL} (puerto 8008)"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Alo en el WiFi de la casa"'
   SetShellVarContext current
   Delete "$SMSTARTUP\Servidor de Aló!.lnk"
   SetShellVarContext all

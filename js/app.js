@@ -163,7 +163,7 @@ const App = (() => {
   /* ================= LOGIN (como Windows 7) =================
      Con servidor: entra o crea la cuenta en el servidor de Aló! (la misma cuenta sirve en el PC, el celu y la web).
      Sin servidor: la cuenta vive solo en este equipo (modo local, con chats de muestra). */
-  let modoLogin = "entrar", pruebaServidor = null;
+  let modoLogin = Entrada.modoInicial(), pruebaServidor = null;
   function pintarLogin(error = "") {
     const L = $("#login"), c = S.cuenta, hs = servidorActual(), crear = !!hs && modoLogin === "crear";
     document.documentElement.classList.add("en-login");
@@ -176,9 +176,11 @@ const App = (() => {
     const pide = !pruebaServidor || !pruebaServidor.ok || !pruebaServidor.alo || pruebaServidor.alo.pide_invitacion;
     const pista = hs ? (crear ? "Elige un nombre de usuario (sin espacios) y una contraseña de 6 caracteres o más." : "") :
       (c && c.modo !== "servidor" ? "" : "Primera vez: elige un nombre y una contraseña y tu cuenta se crea en este equipo.");
+    const facil = modoLogin === "pc" || modoLogin === "buscar";
     L.innerHTML = `<div class="lg-caja">
       <div class="lg-tile"><div class="lg-logo"><img src="img/logo.svg" alt="Logo de Aló!: un celular antiguo de ojo, un auricular de sonrisa y el disco de un teléfono de rueda"></div></div>
       <h1 class="marca letras"><img src="img/alo-letras.svg" alt="Aló!"></h1>
+      ${facil ? `${error ? `<div class="lg-error mal" role="alert">${esc(error)}</div>` : ""}<div class="lg-facil" id="lgFacil"></div></div>` : `
       <form class="lg-form" novalidate>
         <div class="lg-fila"><input type="text" id="lgNombre" placeholder="${hs ? "Usuario" : "Nombre"}" aria-label="${hs ? "Usuario" : "Nombre"}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" value="${esc(usuario || "")}"></div>
         <div class="lg-fila"><input type="password" id="lgClave" placeholder="Contraseña" aria-label="Contraseña" autocomplete="${crear || !c ? "new-password" : "current-password"}">
@@ -199,15 +201,20 @@ const App = (() => {
         <button class="btn" type="submit">Usar</button>${hs ? '<button class="btn" type="button" id="lgSrvQuitar">Sin servidor</button>' : ""}</form>
       <div class="lg-srv-msj" id="lgSrvMsj"></div>
       ${hs ? "" : `<div class="lg-redes">${["ig", "wa", "tg"].map(r => `<div><button type="button" class="lg-red" data-red="${r}" aria-pressed="${S.prefs.redesDemo[r] !== false}" title="${esc(red(r).nombre)}: mostrar sus chats de muestra">${icoRed(r, false)}</button><div class="lg-red-txt">${esc(red(r).corto)}</div></div>`).join("")}</div>`}
-    </div>
+      ${Entrada.enPC() || Entrada.enCelu() ? `<button type="button" class="lg-modo" id="lgFacilVolver">${Entrada.enPC() ? "Entrar sin contraseña (estás en tu PC)" : "Buscar mi Aló! en el WiFi"}</button>` : ""}
+    </div>`}
     <div class="lg-pie"><button class="cromo" data-tema-btn>${glifo("g-tema", "")}</button>
       <span class="lg-centro"><span class="lg-edicion"></span>${CFG.nativo ? "" : `<span class="lg-descargas">Aló! para <a href="${DESCARGAS}Alo-Instalador.exe" data-descarga="windows">Windows</a> · <a href="${DESCARGAS}Alo.apk" data-descarga="android">Android</a></span>`}</span>
       <button class="cromo" id="lgAyuda" title="Ayuda">${glifo("g-ayuda", "")}</button></div>`;
     aplicarTema();
-    $(".lg-form", L).addEventListener("submit", e => { e.preventDefault(); entrar(); });
     $("[data-tema-btn]", L).addEventListener("click", () => ponerTema(S.prefs.tema === "oscuro" ? "claro" : "oscuro"));
-    if ($("#lgOlvide")) $("#lgOlvide").addEventListener("click", olvideClave);
     $("#lgAyuda").addEventListener("click", mostrarAyudaEnLogin);
+    if (facil) return Entrada.pintar(modoLogin, { panel: $("#lgFacil"), usuario: c && c.modo === "servidor" ? c : null, modo: m => { modoLogin = m; pintarLogin(); },
+      entrarCon: async (servidor, datos) => { Sonido.despertar(); Almacen.escribir("servidor", servidor); terminarEntrada(await Matrix.entrarConDatos(servidor, datos), { recordar: true }); } });
+    if (Entrada.ventanaVieja()) { const v = nodo('<div class="lg-facil"></div>'); $(".lg-form", L).before(v); Entrada.avisarVentanaVieja(v); }
+    $(".lg-form", L).addEventListener("submit", e => { e.preventDefault(); entrar(); });
+    if ($("#lgFacilVolver")) $("#lgFacilVolver").addEventListener("click", () => { modoLogin = Entrada.modoInicial(); pintarLogin(); });
+    if ($("#lgOlvide")) $("#lgOlvide").addEventListener("click", olvideClave);
     if ($("#lgModo")) $("#lgModo").addEventListener("click", () => { modoLogin = modoLogin === "entrar" ? "crear" : "entrar"; pintarLogin(); });
     /* entrar con un código de otro equipo (el celu: sin escribir usuario ni contraseña) */
     if (servidorActual() && modoLogin !== "crear") {
@@ -216,7 +223,7 @@ const App = (() => {
         $$(".lg-fila", f).forEach(x => { x.hidden = true; });
         if ($("#lgOlvide", f)) $("#lgOlvide", f).hidden = true;
         f.insertAdjacentHTML("afterbegin", `<div class="lg-fila lg-fila-codigo"><input type="text" id="lgCodigo" class="lg-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="Código de 6 números"><button class="flecha" type="submit" aria-label="Entrar" title="Entrar">${glifo("g-flecha", "")}</button></div>
-          <small class="lg-pista lg-pista-codigo">En el equipo donde ya entraste: orbe de Aló! ▸ <b>Entrar en otro equipo</b>. Te da un código de 6 números (dura 5 minutos). Entras con tu misma cuenta y con tu WhatsApp, Instagram y todo lo conectado.</small>`);
+          <small class="lg-pista lg-pista-codigo">En el equipo donde ya entraste: orbe de Aló! ▸ <b>Conectar mi celu</b>. Te da un código de 6 números (dura 5 minutos). Entras con tu misma cuenta y con tu WhatsApp, Instagram y todo lo conectado.</small>`);
         if ($("#lgModo")) $("#lgModo").textContent = "Entrar con usuario y contraseña";
         setTimeout(() => { const c = $("#lgCodigo"); if (c) c.focus(); }, 50);
       } else f.insertAdjacentHTML("beforeend", '<button type="button" class="lg-modo" id="lgCodigoBtn">Entrar con un código de otro equipo</button>');
@@ -250,6 +257,7 @@ const App = (() => {
     $("#lgLuz").dataset.luz = r.ok ? "ok" : "mal";
     $("#lgLuz").title = r.ok ? "El servidor responde" : "El servidor no responde";
     const msj = $("#lgSrvMsj");
+    if (!r.ok && Entrada.enCelu() && !revisarServidor.busco) { revisarServidor.busco = true; modoLogin = "buscar"; return pintarLogin(); } /* cambió de dirección: se busca solo */
     if (msj) msj.textContent = r.ok ? "" : r.motivo === "https"
       ? "Esta página es segura (https) y el navegador no la deja hablar con un servidor de la casa (http). Abre Aló! desde " + mostrarServidor(hs) + " o usa la app para Windows o Android."
       : "No responde. ¿Está encendido el servidor de Aló! en tu PC? ¿Estás en la misma red WiFi?";
@@ -312,22 +320,26 @@ const App = (() => {
     err.textContent = crear ? "Creando tu cuenta…" : "Entrando…";
     try {
       const ses = conCodigo ? await Matrix.entrarConCodigo(hs, codigo) : crear ? await Matrix.crearCuenta(hs, nombre, clave, ($("#lgInvitacion") || {}).value) : await Matrix.entrar(hs, nombre, clave);
-      const previa = S.cuenta && S.cuenta.usuario === ses.usuario ? S.cuenta : null;
+      terminarEntrada(ses, { nombre, estado: $("#lgEstado").value, recordar: $("#lgRecordar").checked });
+      err.textContent = "";
+    } catch (e) { fallar(mensajeError(e, hs, crear)); }
+  }
+  /* ya hay sesión (con clave, con código, desde el PC o porque lo dejaron entrar): se arma la cuenta y se abre la app */
+  function terminarEntrada(ses, o = {}) {
+      const previa = S.cuenta && S.cuenta.usuario === ses.usuario ? S.cuenta : null, nombre = o.nombre || "";
       /* primera vez de esta cuenta en este equipo: sin chats de muestra (se prenden en Cuentas conectadas) */
       if (!previa) { S.prefs.demo = false; guardarPrefs(); Demo.detener(); }
       S.cuenta = Object.assign({ emoji: "😎", fondo: "f1", mensaje: "" }, previa || {}, {
         nombre: ses.nombre || (previa && previa.nombre) || nombre || ses.usuario.replace(/^@/, "").split(":")[0], usuario: ses.usuario, servidor: ses.hs, modo: "servidor",
-        estado: $("#lgEstado").value, creada: (previa && previa.creada) || Date.now()
+        estado: o.estado || (previa && previa.estado) || "en_linea", creada: (previa && previa.creada) || Date.now()
       });
       delete S.cuenta.clave; delete S.cuenta.sal;
       guardarCuenta();
-      Almacen.escribir("recordar", $("#lgRecordar").checked);
-      Almacen.escribir("sesion", $("#lgRecordar").checked);
+      Almacen.escribir("recordar", !!o.recordar);
+      Almacen.escribir("sesion", !!o.recordar);
       Matrix.presencia(yo());
-      modoLogin = "entrar";
-      err.textContent = "";
+      modoLogin = Entrada.modoInicial();
       setTimeout(bienvenida, 500);
-    } catch (e) { fallar(mensajeError(e, hs, crear)); }
   }
   function mensajeError(e, hs, crear) {
     if (e.codigo === "ALO_HTTPS") return "Esta página es segura (https) y el navegador no la deja hablar con un servidor de la casa (http). Abre Aló! desde " + mostrarServidor(hs) + " o usa la app para Windows o Android.";
@@ -363,6 +375,8 @@ const App = (() => {
   function olvideClave() {
     const L = $("#login");
     if ($(".lg-olv", L)) return;
+    /* en tu PC o en el celu no hace falta recordarla: se entra sin ella */
+    if (Entrada.enPC() || (Entrada.enCelu() && servidorActual())) { modoLogin = Entrada.modoInicial(); return pintarLogin(); }
     if (servidorActual()) {
       const caja = nodo(`<div class="aviso lg-olv" style="max-width:300px;margin-top:12px">Tu cuenta vive en el servidor de Aló!. Pídele a quien lo maneja que te ponga una contraseña nueva: en el PC del servidor, en <b>Inicio ▸ Aló! ▸ Cambiar una contraseña</b> (o <code>AloServidor -cambiar-clave usuario:claveNueva</code>).
         <button class="btn" type="button" data-no style="margin-top:8px">Entendido</button></div>`);
@@ -2957,9 +2971,9 @@ const App = (() => {
         $("#rgContar", cuerpo).onclick = () => { soyDueno.v = false; reportarError().finally(() => { soyDueno.v = true; }); };
       } });
   }
-  /* «Entrar en otro equipo»: un código de 6 números (5 minutos, una vez) para entrar en el celu sin contraseña */
+  /* «Conectar mi celu»: la guía (el celu encuentra este PC solo y aquí se le dice que sí) y, de respaldo, el código de 6 números */
   function abrirVincular() {
-    Ventanas.abrir({ id: "vincular", titulo: "Entrar en otro equipo", icono: glifo("g-cuentas", ""), ancho: 440, alto: 470, sinMax: true,
+    Ventanas.abrir({ id: "vincular", titulo: "Conectar mi celu", icono: glifo("g-cuentas", ""), ancho: 480, alto: 640, sinMax: true,
       contenido: cuerpo => {
         let reloj = 0;
         const pedir = async () => {
@@ -2969,13 +2983,15 @@ const App = (() => {
           try { r = await Matrix.alo("POST", "/_alo/vincular", {}); } catch (e) { cuerpo.innerHTML = `<div class="v-scroll vincular"><p class="nota">No se pudo: ${esc(e.message)}</p></div>`; return; }
           const fin = Date.now() + r.segundos * 1000;
           cuerpo.innerHTML = `<div class="v-scroll vincular">
-            <p>En tu celu abre Aló!, toca <b>«Entrar con un código de otro equipo»</b> y escribe:</p>
+            <h2 class="sec">¿No te encuentra, o no estás en el mismo WiFi?</h2>
+            <p>En el celu: <b>Otras formas de entrar</b> ▸ <b>Tengo un código de 6 números</b>, y escribe:</p>
             <div class="vc-codigo" aria-label="Código">${esc(r.codigo.slice(0, 3))}<span></span>${esc(r.codigo.slice(3))}</div>
             <div class="vc-reloj"><span class="vista-progreso det"><i style="width:100%"></i></span><small id="vcQueda"></small></div>
             <p class="nota">Entras con <b>tu misma cuenta</b>: tus chats de WhatsApp, Instagram y todo lo que conectaste ya están ahí (viven en tu servidor, no en el equipo). El código sirve una sola vez.</p>
             ${(r.direcciones || []).length ? `<p class="nota">Si el celu te pregunta el servidor, usa ${r.direcciones.length > 1 ? "una de estas (la primera si estás fuera de la casa)" : "esta"}:</p><ul class="vc-dirs">${r.direcciones.map(d => `<li><code>${esc(d)}</code></li>`).join("")}</ul>` : ""}
             <div class="pt-acciones"><button type="button" class="btn" id="vcOtro">Otro código</button></div></div>`;
           $("#vcOtro", cuerpo).onclick = pedir;
+          if (Entrada.enPC()) Entrada.guiaCelu($(".vincular", cuerpo));
           const i = $(".vista-progreso i", cuerpo), q = $("#vcQueda", cuerpo);
           const tic = () => {
             const s = Math.max(0, Math.round((fin - Date.now()) / 1000));
@@ -3458,7 +3474,7 @@ const App = (() => {
     const estados = Object.keys(ESTADOS).map(k => `<button type="button" role="menuitemradio" data-est="${k}" aria-checked="${y.estado === k}"><i class="punto" style="background:${COLOR_ESTADO[k]};color:${COLOR_ESTADO[k]}"></i>${esc(nombreEstado(k))}</button>`).join("");
     const m = nodo(`<div class="inicio" role="menu" aria-label="Menú de Aló!">
       <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}
-        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${enServidor() ? prog("vincular", "g-cuentas", "Entrar en otro equipo", "Tu celu, con un código (sin contraseña)", "#1f7a3a") : ""}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
+        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${enServidor() ? prog("vincular", "g-cuentas", "Conectar mi celu", "Te encuentra solo, sin contraseña", "#1f7a3a") : ""}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
       <div class="inicio-der"><div class="yo">${avatarHtml(y, 40, { punto: false })}<b>${esc(y.nombre)}</b></div>
         <div class="tit">Mi estado</div>${estados}<hr>
         <button class="apagar" data-m="salir" role="menuitem">${glifo("g-salir", "")} Cerrar sesión</button></div></div>`);
@@ -3786,7 +3802,7 @@ const App = (() => {
       else if (qué === "actualizar") toast({ titulo: "Aló!", texto: "Buscando actualizaciones…", dura: 2500 });
       else if (qué === "servidor") toast({ titulo: "Servidor de Aló!", texto: arg === "ok" ? "Reiniciado: se reconecta solo en unos segundos." : "No se pudo reiniciar. Revisa «Errores y problemas».", dura: 5000 });
     };
-    window.AloExeNuevo = v => toast({ titulo: "Aló! " + v + " para Windows listo", texto: "Se bajó solo. Toca para reabrir Aló! con la versión nueva (o se estrena la próxima vez que lo abras).", dura: 30000,
+    window.AloExeNuevo = v => Entrada.llegoExe() || toast({ titulo: "Aló! " + v + " para Windows listo", texto: "Se bajó solo. Toca para reabrir Aló! con la versión nueva (o se estrena la próxima vez que lo abras).", dura: 30000,
       alClick: () => { if (typeof window.aloReiniciar === "function") window.aloReiniciar(); } });
     window.AloHayInstalador = (url, v) => {
       const apk = CFG.nativo === "android", sola = apk && window.AloAndroid && typeof window.AloAndroid.instalarApk === "function";
@@ -3800,6 +3816,7 @@ const App = (() => {
     setTimeout(revisarReportes, 25000);
     setTimeout(cargarCorreo, 3000);
     setInterval(vigilarLlamadas, 3000);
+    if (Entrada.enPC()) setInterval(Entrada.vigilarPedidos, 2500); /* ¿un celu pide entrar? */
     setTimeout(() => traerHistoriasRedes(false), 15000);
     setInterval(() => { if (document.visibilityState === "visible") traerHistoriasRedes(false); }, 10 * 60000);
     setInterval(() => { if (document.visibilityState === "visible") cargarCorreo(); }, 120000);

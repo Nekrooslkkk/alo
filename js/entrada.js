@@ -1,0 +1,223 @@
+/* ALÓ! · entrada.js — entrar sin saberse direcciones ni contraseñas (0.7.7, pedido de Vicente: «que sea más fácil»).
+   · En el PC del servidor (Aló! para Windows): se ve cómo va el servidor y se entra con un clic. Tener el PC es ser el dueño.
+   · En el celu (APK): busca solo el Aló! de tu casa en el WiFi, pide entrar, sale un número, y en el PC dices que sí.
+   · Siempre quedan las otras formas: usuario y contraseña, código de 6 números y escribir la dirección. */
+"use strict";
+const Entrada = (() => {
+  const CFG = window.ALO_CONFIG || {};
+  const enPC = () => !!CFG.servidorLocal && typeof window.aloServidor === "function";
+  const enCelu = () => !!(window.AloAndroid && typeof window.AloAndroid.buscarServidor === "function");
+  const espera = ms => new Promise(ok => setTimeout(ok, ms));
+  /* con qué pantalla parte el login en este equipo */
+  const modoInicial = () => (enPC() ? "pc" : enCelu() ? "buscar" : "entrar");
+  /* la app ya es nueva pero la ventana (Aló!.exe) todavía es la vieja: esa no sabe prender el servidor. Hay que reabrirla. */
+  const ventanaVieja = () => CFG.nativo === "windows" && typeof window.aloServidor !== "function" && typeof window.aloReiniciar === "function";
+  let exeListo = false, repintarVieja = () => false;
+  /* la avisa app.js cuando el Aló!.exe nuevo ya se bajó. true = ya se ve en el login (no hace falta el globito) */
+  const llegoExe = () => { exeListo = true; return repintarVieja(); };
+  function avisarVentanaVieja(caja) {
+    const pintar = repintarVieja = () => {
+      if (!caja.isConnected) return false;
+      caja.innerHTML = cartel(exeListo ? "Aló! está listo para reabrir" : "Aló! se está actualizando…", exeListo ? "La versión nueva prende tu servidor sola y te deja entrar sin contraseña." : "Es una versión que arregla tu servidor y te deja entrar sin contraseña. Son unos 9 MB: espera un momento.", exeListo ? '<div class="le-botones"><button type="button" class="btn-aero" data-e="reabrir">Reabrir Aló!</button></div>' : barra(0));
+      oir(caja, { reabrir: () => window.aloReiniciar() });
+      return true;
+    };
+    if (typeof window.aloRevisarActualizacion === "function") window.aloRevisarActualizacion();
+    pintar();
+  }
+
+  /* ---------- buscar en el WiFi (lo hace la APK: Buscador.java) ---------- */
+  let busqueda = null;
+  function buscar(alHallar = () => {}) {
+    if (!enCelu()) return Promise.resolve([]);
+    if (busqueda) { busqueda.oyentes.push(alHallar); busqueda.hallados.forEach(alHallar); return busqueda.fin; }
+    const b = busqueda = { hallados: [], oyentes: [alHallar] };
+    b.fin = new Promise(ok => {
+      const terminar = redes => { if (busqueda !== b) return; busqueda = null; b.hallados.redes = redes; ok(b.hallados); };
+      window.AloEncontrado = x => {
+        const s = { hs: String(x.hs || ""), id: (x.estado || {}).id || "", de: (x.estado || {}).de || "", version: (x.estado || {}).version || "", encendiendo: (x.estado || {}).errcode === "ALO_ENCENDIENDO" };
+        if (!/^https?:\/\//.test(s.hs) || b.hallados.some(h => h.hs === s.hs || (s.id && h.id === s.id))) return;
+        b.hallados.push(s); b.oyentes.forEach(f => f(s));
+      };
+      window.AloBusquedaFin = terminar;
+      setTimeout(() => terminar(-1), 20000);
+      try { window.AloAndroid.buscarServidor(JSON.stringify({ primero: [Almacen.leer("servidor", "") || ""].concat((Almacen.leer("direcciones", {}) || {}).direcciones || []).filter(Boolean) })); } catch (e) { terminar(-1); }
+    });
+    return b.fin;
+  }
+
+  /* ---------- el login fácil ----------
+     o = { panel, entrarCon(hs, datos) → entra con la sesión que dio el servidor, modo(m) → cambia de pantalla, usuario } */
+  const enlace = (a, t) => `<button type="button" class="lg-modo" data-e="${a}">${t}</button>`;
+  const oir = (p, acciones) => { p.onclick = e => { const b = e.target.closest("[data-e]"); if (b && acciones[b.dataset.e]) acciones[b.dataset.e](b); }; };
+  const cartel = (titulo, texto, extra = "") => `<div class="le-caja"><b class="le-tit">${titulo}</b>${texto ? `<p>${texto}</p>` : ""}${extra}</div>`;
+  const barra = av => (av > 0 ? `<span class="vista-progreso det le-barra"><i style="width:${Math.round(av * 100)}%"></i></span>` : '<span class="vista-progreso lenta le-barra"><i></i></span>');
+
+  async function pintarPC(o) {
+    const p = o.panel, hs = CFG.servidor, otras = enlace("clave", "Entrar con usuario y contraseña");
+    let pedido = false, puesto = "";
+    const poner = (marca, html) => { if (puesto !== marca) { puesto = marca; p.innerHTML = html; } };
+    const acciones = {
+      clave: () => o.modo("entrar"), crear: () => o.modo("crear"),
+      reintentar: () => { puesto = ""; window.aloEncenderServidor(); poner("va", cartel("Encendiendo tu servidor…", "", barra(0))); },
+      copiar: async b => { const t = await window.aloRegistros(); try { await navigator.clipboard.writeText(t); b.textContent = "Copiado ✓"; } catch (e) { b.textContent = "No se pudo copiar"; } },
+      entrar: async b => {
+        b.disabled = true; b.classList.add("va");
+        const j = await window.aloEntrarPC(b.dataset.usuario);
+        if (j.error || !j.access_token) { b.disabled = false; b.classList.remove("va"); return falla(j.error || "No se pudo entrar."); }
+        o.entrarCon(hs, j).catch(e => falla(e.message));
+      },
+      nueva: () => claveNueva(o, cuentas, () => { puesto = ""; pintarCuentas(); })
+    };
+    const falla = t => { const x = $(".le-error", p); if (x) x.textContent = t; };
+    oir(p, acciones);
+    let cuentas = [];
+    const pintarCuentas = () => {
+      const ficha = c => `<button type="button" class="le-cuenta" data-e="entrar" data-usuario="${esc(c.usuario)}">${avatarHtml(o.usuario && o.usuario.usuario === c.usuario ? o.usuario : { nombre: c.nombre || c.usuario.slice(1) }, 54, { titulo: false, punto: false })}<span><b>${esc(c.nombre || c.usuario)}</b><small>Entrar · estás en tu PC, no necesitas contraseña</small></span>${glifo("g-flecha", "")}</button>`;
+      const primera = cuentas.find(c => o.usuario && c.usuario === o.usuario.usuario) || cuentas[0], resto = cuentas.filter(c => c !== primera);
+      poner("cuentas", `${ficha(primera)}<div class="le-error" role="alert"></div>${resto.length ? `<details class="le-otras"><summary>No soy ${esc(primera.nombre || primera.usuario)}</summary>${resto.map(ficha).join("")}</details>` : ""}<div class="le-enlaces">${enlace("nueva", "Poner una contraseña nueva")}${otras}${enlace("crear", "Crear otra cuenta")}</div>`);
+    };
+    while (p.isConnected) {
+      let e;
+      try { e = await window.aloServidor(); } catch (er) { e = { estado: "apagado" }; }
+      if (!p.isConnected) return;
+      if (e.estado === "listo") {
+        const r = await window.aloCuentasPC();
+        if (!p.isConnected) return;
+        if (r.cuentas && r.cuentas.length) { cuentas = r.cuentas; return pintarCuentas(); }
+        if (r.cuentas) return o.modo("crear"); /* servidor nuevo: todavía no hay nadie */
+        poner("sin-admin", cartel("Tu servidor está encendido", esc(r.error || ""), `<div class="le-enlaces">${otras}</div>`));
+      } else if (e.estado === "encendiendo") {
+        poner("va", cartel("Encendiendo tu servidor…", '<span class="le-av">Un momento.</span>', barra(e.avance > 0 ? e.avance : 0)));
+        if (e.avance > 0) {
+          $(".le-av", p).textContent = "Leyendo tus chats: " + Math.round(e.avance * 100) + " %";
+          const b = $(".le-barra", p); if (!b.classList.contains("det")) b.outerHTML = barra(e.avance); else $("i", b).style.width = Math.round(e.avance * 100) + "%";
+        }
+      } else if (e.estado === "bajando") poner("baja", cartel("Bajando el servidor de Aló!…", "Faltaba el programa en este PC. Se baja solo, y tus chats siguen guardados.", barra(0)));
+      else if (e.estado === "falla" && pedido) poner("falla", cartel("El servidor no parte", esc(e.falla || ""), `<div class="le-botones"><button type="button" class="btn-aero" data-e="reintentar">Probar de nuevo</button><button type="button" class="btn" data-e="copiar">Copiar qué pasó</button></div>`));
+      else { poner("va", cartel("Encendiendo tu servidor…", '<span class="le-av">Un momento.</span>', barra(0))); if (!pedido) { pedido = true; window.aloEncenderServidor(); } }
+      await espera(900);
+    }
+  }
+  function claveNueva(o, cuentas, volver) {
+    const p = o.panel, u = cuentas.find(c => o.usuario && c.usuario === o.usuario.usuario) || cuentas[0];
+    p.innerHTML = `<form class="le-caja le-clave"><b class="le-tit">Contraseña nueva para ${esc(u.nombre || u.usuario)}</b><p>Solo la necesitas para entrar con usuario y contraseña en otro equipo. Tu usuario es <b>${esc(u.usuario.slice(1).split(":")[0])}</b>.</p>
+      <div class="lg-fila"><input type="text" id="leClave" placeholder="6 caracteres o más" aria-label="Contraseña nueva" autocomplete="new-password" autocapitalize="none" spellcheck="false"></div>
+      <div class="le-error" role="alert"></div><div class="le-botones"><button type="submit" class="btn-aero">Guardar y entrar</button><button type="button" class="btn" data-e="volver">Volver</button></div></form>`;
+    $("#leClave", p).focus();
+    oir(p, { volver });
+    $("form", p).onsubmit = async ev => {
+      ev.preventDefault();
+      const c = $("#leClave", p).value, mal = t => { $(".le-error", p).textContent = t; };
+      if (c.length < 6) return mal("Tiene que tener 6 caracteres o más.");
+      const r = await window.aloClaveNueva(u.usuario, c);
+      if (r.error) return mal(r.error);
+      const j = await window.aloEntrarPC(u.usuario);
+      if (j.error) return mal(j.error);
+      o.entrarCon(CFG.servidor, j).catch(e => mal(e.message));
+    };
+  }
+
+  /* el celu */
+  async function pintarBuscar(o) {
+    const p = o.panel, hallados = [];
+    const otras = `<div class="le-enlaces">${enlace("clave", "Entrar con usuario y contraseña")}${enlace("codigo", "Tengo un código de 6 números")}${enlace("direccion", "Escribir la dirección del servidor")}${enlace("solo", "Usar Aló! sin servidor")}</div>`;
+    const usar = s => { Almacen.escribir("servidor", s.hs); };
+    const pintarHallados = buscando => {
+      p.innerHTML = hallados.map((s, i) => `<button type="button" class="le-cuenta" data-e="mio" data-n="${i}"><span class="le-logo"><img src="img/logo-chico.svg" alt=""></span><span><b>${s.de ? "El Aló! de " + esc(s.de) : "Un servidor de Aló!"}</b><small>${s.encendiendo ? "Se está encendiendo…" : "Es mío: entrar a mi cuenta"}</small></span>${glifo("g-flecha", "")}</button>`).join("") +
+        `<div class="le-error" role="alert"></div>${buscando ? '<p class="le-chica">Buscando otros…</p>' : ""}<div class="le-enlaces">${enlace("crear", "No es mío: crear mi cuenta aquí")}</div><details class="le-otras"><summary>Otras formas de entrar</summary>${otras}</details>`;
+    };
+    const conServidor = f => () => { const s = hallados[0]; if (s) { usar(s); f(); } else if (Almacen.leer("servidor", "")) f(); else pedirDireccion(); };
+    const pedirDireccion = () => {
+      p.innerHTML = `<form class="le-caja"><b class="le-tit">Dirección del servidor</b><p>Sale en el PC: orbe de Aló! ▸ <b>Conectar mi celu</b>.</p><div class="lg-fila"><input type="text" id="leDir" inputmode="url" placeholder="Ej: 192.168.1.5:8008" aria-label="Dirección del servidor" autocapitalize="none" spellcheck="false" value="${esc(String(Almacen.leer("servidor", "") || "").replace(/^https?:\/\//, ""))}"></div><div class="le-botones"><button type="submit" class="btn-aero">Usar</button><button type="button" class="btn" data-e="buscar">Volver a buscar</button></div></form>`;
+      $("form", p).onsubmit = ev => { ev.preventDefault(); const hs = Matrix.normalizar($("#leDir", p).value); if (hs) { Almacen.escribir("servidor", hs); o.modo("entrar"); } };
+    };
+    const ir = async () => {
+      hallados.length = 0;
+      p.innerHTML = cartel("Buscando tu Aló!…", "Miro en el WiFi si está tu PC. Son unos segundos.", barra(0)) + `<details class="le-otras"><summary>Otras formas de entrar</summary>${otras}</details>`;
+      const l = await buscar(s => { hallados.push(s); if (p.isConnected && !p._pidiendo) pintarHallados(true); });
+      if (!p.isConnected || p._pidiendo) return;
+      if (hallados.length) return pintarHallados(false);
+      p.innerHTML = cartel("No encontré tu Aló! en este WiFi", "", `<ol class="le-pasos"><li>El PC tiene que estar prendido y con Aló! abierto${l.redes === 0 ? ", y <b>este celu conectado al WiFi</b> (ahora no lo está)" : ""}.</li><li>Los dos en el <b>mismo WiFi</b> (no el de invitados).</li><li>En el PC: orbe de Aló! ▸ <b>Conectar mi celu</b>. Ahí le das permiso en Windows.</li></ol>
+        <div class="le-botones"><button type="button" class="btn-aero" data-e="buscar">Buscar de nuevo</button></div>`) + `<details class="le-otras"><summary>Otras formas de entrar</summary>${otras}</details>`;
+    };
+    /* pedir permiso: sale un número aquí y en el PC, y en el PC dices que sí */
+    const mio = async b => {
+      const s = hallados[+b.dataset.n], mal = t => { p._pidiendo = false; pintarHallados(false); $(".le-error", p).textContent = t; };
+      if (!s) return;
+      p._pidiendo = true; b.disabled = true; usar(s);
+      let r;
+      try { r = await Matrix.pedirEntrar(s.hs); }
+      catch (e) { if (e.status === 403) { p._pidiendo = false; return o.modo("codigo"); } return mal(e.status === 404 ? "Ese servidor es de una versión anterior: abre Aló! en el PC para que se actualice." : e.codigo ? e.message : "El PC dejó de contestar. Prueba de nuevo."); }
+      p.innerHTML = cartel("Mira tu PC", "Aló! te pregunta ahí si dejas entrar a este celu. Revisa que salga este número y toca <b>Sí</b>:", `<div class="le-numero" aria-label="Número ${esc(r.numero)}">${esc(r.numero)}</div>${barra(0)}<p class="le-chica">En el PC tiene que estar abierto Aló!, con tu cuenta.</p><div class="le-botones"><button type="button" class="btn" data-e="buscar">Cancelar</button></div>`);
+      const fin = Date.now() + r.segundos * 1000, numero = $(".le-numero", p);
+      while (numero.isConnected && Date.now() < fin + 3000) {
+        await espera(1300);
+        let q;
+        try { q = await Matrix.esperarEntrar(s.hs, r.id); } catch (e) { continue; }
+        if (!numero.isConnected) { p._pidiendo = false; return; }
+        if (q.estado === "si") return o.entrarCon(s.hs, q).catch(e => mal(e.message));
+        if (q.estado === "no") return mal("En el PC dijeron que no.");
+        if (q.estado === "vencido") return mal("Se acabó el tiempo. Toca de nuevo.");
+      }
+      p._pidiendo = false;
+    };
+    oir(p, { mio, buscar: () => { p._pidiendo = false; ir(); }, direccion: pedirDireccion, solo: () => { Almacen.escribir("servidor", ""); o.modo("entrar"); }, clave: conServidor(() => o.modo("entrar")), codigo: conServidor(() => o.modo("codigo")), crear: conServidor(() => o.modo("crear")) });
+    ir();
+  }
+
+  /* ---------- en el PC: «¿dejas entrar a este equipo?» ---------- */
+  const vistos = new Set();
+  async function vigilarPedidos() {
+    if (!Matrix.sesion() || !Matrix.listo()) return;
+    let r;
+    try { r = await Matrix.alo("GET", "/_alo/entrar/pedidos"); } catch (e) { return; }
+    const vivos = new Set((r.pedidos || []).map(x => x.id));
+    vistos.forEach(id => { if (!vivos.has(id)) { vistos.delete(id); Ventanas.cerrar("entrar:" + id); } });
+    (r.pedidos || []).forEach(x => { if (!vistos.has(x.id)) { vistos.add(x.id); preguntar(x); } });
+  }
+  function preguntar(x) {
+    if (typeof window.aloTraer === "function") try { window.aloTraer(); } catch (e) { /* igual se ve al abrir Aló! */ }
+    Sonido.tocar("conectar");
+    Ventanas.abrir({ id: "entrar:" + x.id, titulo: "¿Dejas entrar a este equipo?", icono: glifo("g-cuentas", ""), ancho: 420, alto: 400, sinMax: true, redimensionable: false, contenido: cuerpo => {
+      cuerpo.innerHTML = `<div class="le-pregunta"><b class="le-tit">${esc(x.equipo)} quiere entrar a tu cuenta</b><p>En ese equipo tiene que salir este mismo número:</p><div class="le-numero">${esc(x.numero)}</div>
+        <p class="nota">Va a ver <b>todos tus chats</b>, también los de WhatsApp e Instagram. Si no eres tú quien lo está pidiendo, di que no.</p>
+        <div class="le-botones"><button type="button" class="btn-aero" data-r="si">Sí, soy yo</button><button type="button" class="btn" data-r="no">No</button></div></div>`;
+      cuerpo.addEventListener("click", async e => {
+        const b = e.target.closest("[data-r]");
+        if (!b) return;
+        $$("button", cuerpo).forEach(y => { y.disabled = true; });
+        const si = b.dataset.r === "si";
+        try { await Matrix.alo("POST", "/_alo/entrar/responder", { id: x.id, si }); if (si) App.toast({ titulo: "Listo", texto: x.equipo + " ya puede entrar." }); }
+        catch (er) { App.toast({ titulo: "No se pudo", texto: er.message }); }
+        Ventanas.cerrar("entrar:" + x.id);
+        if (si) Ventanas.cerrar("vincular");
+      });
+    } });
+  }
+
+  /* ---------- «Conectar mi celu» (en el PC): el permiso de Windows y los pasos ---------- */
+  function guiaCelu(cuerpo) {
+    const apk = "https://nekrooslkkk.github.io/alo/descargas/Alo.apk";
+    let qr = "";
+    try { qr = QR.svg(apk, { nivel: "L", tam: 120, etiqueta: "Código QR para bajar Aló! en el celu" }); } catch (e) { /* sin QR: queda el enlace */ }
+    cuerpo.insertAdjacentHTML("afterbegin", `<div class="le-permiso" id="lePermiso" hidden></div><ol class="le-pasos le-guia"><li><span>Pon el celu en <b>este mismo WiFi</b> y abre Aló!. <small>¿No lo tienes? Escanea este código para bajarlo.</small></span><span class="le-qr">${qr}</span></li><li>Te va a mostrar <b>tu Aló!</b>: tócalo.</li><li>Aquí te pregunto si lo dejas entrar. Dices que sí y listo.</li></ol>`);
+    if (typeof window.aloCeluPuede !== "function") return;
+    const caja = $("#lePermiso", cuerpo);
+    window.AloCeluPuede = puede => {
+      if (!caja.isConnected || puede) return;
+      caja.hidden = false;
+      caja.innerHTML = `${glifo("g-info", "")}<span>Falta un permiso: Windows no deja que otros equipos lleguen a este PC. Es una sola vez, y vale solo para los de tu WiFi.</span><button type="button" class="btn-aero">Dar permiso</button>`;
+      $("button", caja).onclick = e => { e.target.disabled = true; e.target.textContent = "Dile que sí a Windows…"; window.aloDejarCelu(); };
+    };
+    window.AloCeluListo = ok => {
+      if (!caja.isConnected) return;
+      caja.classList.toggle("ok", ok);
+      caja.innerHTML = ok ? "<span>✓ Listo: tu celu ya puede llegar a este PC.</span>" : '<span>Windows no dio el permiso. Toca de nuevo y elige <b>Sí</b> en la ventana que aparece.</span><button type="button" class="btn-aero">Dar permiso</button>';
+      const b = $("button", caja); if (b) b.onclick = () => { b.disabled = true; window.aloDejarCelu(); };
+    };
+    window.aloCeluPuede();
+  }
+
+  return { enPC, enCelu, modoInicial, ventanaVieja, avisarVentanaVieja, llegoExe, buscar, pintar: (modo, o) => (modo === "pc" ? pintarPC(o) : pintarBuscar(o)), vigilarPedidos, guiaCelu };
+})();

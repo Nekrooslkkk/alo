@@ -35,7 +35,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-var VERSION = "0.7.6"
+var VERSION = "0.7.7"
 
 type Config struct {
 	Nombre     string `json:"nombre_servidor"`
@@ -50,6 +50,7 @@ type Config struct {
 	Puentes         map[string]bool `json:"puentes,omitempty"`          // los puentes encendidos (whatsapp, instagram…)
 	SinActualizar   bool            `json:"sin_actualizar,omitempty"`   // true: no buscar versiones nuevas
 	DireccionAfuera string          `json:"direccion_afuera,omitempty"` // la dirección para entrar desde internet (Tailscale Funnel)
+	ID              string          `json:"id,omitempty"`               // para que la app reconozca SU servidor cuando cambia de dirección
 	LlamadasDe      string          `json:"llamadas_de,omitempty"`      // quién activó las llamadas (las usa desde el PC y desde el celu)
 }
 
@@ -65,14 +66,19 @@ func leerConfig(carpeta string) Config {
 	ruta := filepath.Join(carpeta, "config.json")
 	if b, err := os.ReadFile(ruta); err == nil {
 		_ = json.Unmarshal(b, &cfg)
-		if cfg.Admin == "" {
-			cfg.Admin = aleatorio(32)
+		if cfg.Admin == "" || cfg.ID == "" {
+			if cfg.Admin == "" {
+				cfg.Admin = aleatorio(32)
+			}
+			if cfg.ID == "" {
+				cfg.ID = aleatorio(16)
+			}
 			guardarConfig(carpeta, cfg)
 		}
 		return cfg
 	}
 	cfg.Invitacion = codigoInvitacion()
-	cfg.Admin = aleatorio(32)
+	cfg.Admin, cfg.ID = aleatorio(32), aleatorio(16)
 	guardarConfig(carpeta, cfg)
 	return cfg
 }
@@ -80,7 +86,11 @@ func leerConfig(carpeta string) Config {
 func guardarConfig(carpeta string, cfg Config) {
 	_ = os.MkdirAll(carpeta, 0o755)
 	b, _ := json.MarshalIndent(cfg, "", "  ")
-	_ = os.WriteFile(filepath.Join(carpeta, "config.json"), b, 0o600)
+	/* primero a un lado y después se cambia: si se corta la luz a la mitad, no se pierde la configuración */
+	ruta := filepath.Join(carpeta, "config.json")
+	if os.WriteFile(ruta+".nuevo", b, 0o600) != nil || os.Rename(ruta+".nuevo", ruta) != nil {
+		_ = os.WriteFile(ruta, b, 0o600)
+	}
 }
 
 var sinPausa bool
@@ -166,8 +176,39 @@ func main() {
 	if *puerto > 0 {
 		cfg.Puerto = *puerto
 	}
-	s, err := nuevoServidor(cfg, *datos)
+	servir := !*lista && *cambiar == ""
+	var ln net.Listener
+	var p *puerta
+	if servir {
+		/* nada de ventanas negras: si la consola es solo del servidor, se esconde (todo queda en servidor.log) */
+		if esconderConsola() {
+			sinPausa = true
+			log.Printf("la ventana del servidor quedó escondida (se maneja desde Aló!; esto queda en servidor.log)")
+		}
+		/* si se bajó un servidor más nuevo, parte ese (antes de leer nada) */
+		if !*sinActualizar && lanzarMasNuevo(*datos, cfg.Puerto) {
+			return
+		}
+		/* el puerto primero: contesta «encendiendo» mientras lee los chats, y nunca hay dos servidores a la vez */
+		var err error
+		if ln, err = escuchar(cfg.Puerto, *esperarPuerto); err != nil {
+			fmt.Printf("No se pudo usar el puerto %d: ¿ya hay un servidor de Aló! abierto?\n(%v)\n", cfg.Puerto, err)
+			log.Printf("el puerto %d está ocupado: %v", cfg.Puerto, err)
+			esperarEnter()
+			os.Exit(salidaPuertoOcupado)
+		}
+		p = &puerta{}
+	}
+	srv := &http.Server{ReadHeaderTimeout: 15 * time.Second}
+	termino := make(chan error, 1)
+	if servir {
+		srv.Handler = p
+		go func() { termino <- srv.Serve(ln) }()
+	}
+	inicio := time.Now()
+	s, err := nuevoServidorCon(cfg, *datos, p)
 	if err != nil {
+		log.Println("no se pudo abrir el registro:", err)
 		fmt.Println("No se pudo abrir el registro del servidor:", err)
 		esperarEnter()
 		os.Exit(1)
@@ -215,21 +256,6 @@ func main() {
 		return
 	}
 
-	/* nada de ventanas negras: si la consola es solo del servidor, se esconde (todo queda en servidor.log) */
-	if esconderConsola() {
-		sinPausa = true
-		log.Printf("la ventana del servidor quedó escondida (se maneja desde Aló!; esto queda en servidor.log)")
-	}
-	/* si se bajó un servidor más nuevo, parte ese (y este espera a que termine) */
-	if !*sinActualizar && lanzarMasNuevo(*datos) {
-		return
-	}
-	ln, err := escuchar(cfg.Puerto, *esperarPuerto)
-	if err != nil {
-		fmt.Printf("No se pudo usar el puerto %d: ¿ya hay un servidor de Aló! abierto?\n(%v)\n", cfg.Puerto, err)
-		esperarEnter()
-		os.Exit(3)
-	}
 	go s.barrer()
 	s.carpetaCfg = *datos
 	s.cfg.SinActualizar = s.cfg.SinActualizar || *sinActualizar
@@ -241,7 +267,8 @@ func main() {
 	s.correo = nuevoCorreo(s, *datos)
 	s.llamadas = nuevasLlamadas(s, filepath.Join(*datos, "puentes"))
 	cartel(s.cfg, *datos)
-	srv := &http.Server{Handler: s.rutas(s.manejadorWeb()), ReadHeaderTimeout: 15 * time.Second}
+	p.abrir(s.rutas(s.manejadorWeb()))
+	log.Printf("servidor %s listo en %s", VERSION, time.Since(inicio).Round(time.Millisecond))
 	reiniciar := func(ruta string) {
 		/* el nuevo parte esperando el puerto; recién entonces este se apaga y le cede todo */
 		cmd := exec.Command(ruta, append(os.Args[1:], "-esperar-puerto")...)
@@ -255,9 +282,17 @@ func main() {
 		s.gestor.apagarTodo()
 		s.llamadas.apagar()
 		_ = srv.Close()
-		err := cmd.Wait()
-		if e, ok := err.(*exec.ExitError); ok {
-			os.Exit(e.ExitCode())
+		if !pasarLaPosta(cmd, s.cfg.Puerto) {
+			/* el nuevo no sirvió: se aparta y vuelve a partir este (nunca te quedas sin servidor) */
+			_ = os.Rename(ruta, ruta+".malo")
+			_ = os.Remove(ruta + ".version")
+			if yo, err := os.Executable(); err == nil && !strings.EqualFold(yo, ruta) {
+				otra := exec.Command(yo, append(os.Args[1:], "-esperar-puerto")...)
+				sinVentanaNueva(otra)
+				otra.Env = append(os.Environ(), "ALO_SERVIDOR_LANZADO=1")
+				_ = otra.Start()
+			}
+			os.Exit(1)
 		}
 		os.Exit(0)
 	}
@@ -267,7 +302,7 @@ func main() {
 	go s.llamadas.arrancar(context.Background())
 	go s.actualizarSolo(reiniciar)
 	go s.vigilarAfuera()
-	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := <-termino; err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Println("el servidor se detuvo:", err)
 		s.gestor.apagarTodo()
 		s.llamadas.apagar()

@@ -58,6 +58,15 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 21 dic 2026 · Claude · v0.7.7: el servidor siempre parte y entrar es fácil
+Vicente quedó afuera: servidor apagado en el PC, contraseña olvidada y el celu pidiendo una dirección. Causas y arreglos en
+`ERRORES.md ▸ 0.7.7`; cómo funciona, en `CLAUDE.md ▸ 0.7.7`.
+- Nuevos: `servidor/encender.go`, `servidor/entrada.go`, `escritorio/servidor.go`, `js/entrada.js`, `android/…/Buscador.java`.
+- Pruebas nuevas: `test/prueba_entrada.js` (PC + celu + impostor), `test/prueba_buscador.sh`, `encender_test.go`, `entrada_test.go`,
+  `escritorio/servidor_test.go`.
+- Sin probar en equipos de verdad: el permiso del Firewall (UAC) en Windows 10/11 y la búsqueda en un WiFi real.
+- Para Gemini: `.le-*` en `css/alo.css` (login fácil) está listo para que lo hagas más loco.
+
 ### 21 dic 2026 · Claude · v0.7.6: revisión de lo de Gemini y la lista de diseño
 Vicente pidió revisar los avances de Gemini, mejorarlos y dejar la APK y la web al día.
 - **Qué había de Gemini:** en GitHub, nada posterior a la 0.4.1 (10 dic): ni ramas, ni PR, ni otros repos a la vista. Se revisó

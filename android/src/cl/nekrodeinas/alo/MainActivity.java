@@ -366,6 +366,15 @@ public class MainActivity extends Activity {
         alElegir = null;
     }
 
+    private void decirle(final String js) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) web.evaluateJavascript(js, null);
+            }
+        });
+    }
+
     /* lo que la app puede pedirle al celu (window.AloAndroid) */
     class Puente {
         @JavascriptInterface
@@ -381,6 +390,42 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String version() {
             return VERSION;
+        }
+
+        /* 0.7.7 · busca el Servidor de Aló! en el WiFi: cada uno que halla llama a AloEncontrado, y al final AloBusquedaFin */
+        @JavascriptInterface
+        public void buscarServidor(final String opciones) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    java.util.List<String> primero = new java.util.ArrayList<String>();
+                    try {
+                        org.json.JSONArray l = new org.json.JSONObject(opciones).optJSONArray("primero");
+                        for (int i = 0; l != null && i < Math.min(l.length(), 12); i++) primero.add(l.getString(i));
+                    } catch (org.json.JSONException e) {
+                        /* sin pistas: se busca en toda la red */
+                    }
+                    Buscador.buscar(primero, Buscador.PUERTO, new Buscador.Oyente() {
+                        @Override
+                        public void hallado(String hs, String estado) {
+                            try {
+                                org.json.JSONObject x = new org.json.JSONObject();
+                                x.put("hs", hs);
+                                x.put("estado", new org.json.JSONObject(estado));
+                                /* U+2028/2029 cortan una línea de JavaScript en los WebView viejos */
+                                decirle("window.AloEncontrado&&window.AloEncontrado(" + x.toString().replace("\u2028", " ").replace("\u2029", " ") + ")");
+                            } catch (org.json.JSONException e) {
+                                /* no era un Aló! */
+                            }
+                        }
+
+                        @Override
+                        public void fin(int redes) {
+                            decirle("window.AloBusquedaFin&&window.AloBusquedaFin(" + redes + ")");
+                        }
+                    });
+                }
+            }, "buscador").start();
         }
 
         /* lo que había en el origen viejo: se guarda y se abre la app en el nuevo */

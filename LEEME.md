@@ -47,6 +47,14 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.7.7: entrar es fácil
+- **En tu PC:** un clic en tu nombre y estás adentro, **sin contraseña**. Si quieres ponerte una nueva, no te pide la vieja.
+- **En el celu:** Aló! encuentra tu PC solo en el WiFi. Sale un número, tu PC pregunta «¿lo dejas entrar?» con el mismo
+  número, dices que sí y listo. Sin direcciones ni claves. Si el router le cambia la dirección al PC, el celu lo encuentra de nuevo.
+- **El servidor parte siempre:** desde la 0.7.1, después de actualizarse solo, Aló! no encontraba el servidor y no lo prendía.
+  Arreglado, y si el programa del servidor desaparece (un antivirus), Aló! lo baja de nuevo. Tus chats no se tocan.
+- **Mientras se enciende** te dice cuánto lleva, en vez de «no responde».
+
 ## Lo nuevo de la 0.7.6
 - **Reproductor (la base de Gemini, revisada):** cierras la ventana y la música **sigue**, con un reproductor chico al pie
   de tus chats. Carátulas de verdad, etiquetas de MP3, M4A y FLAC, soltar archivos encima, y se calla solo en las llamadas.
@@ -282,6 +290,8 @@ Estilo: identificadores en español, `"use strict"`, funciones cortas.
 node --check js/*.js sw.js                       # sintaxis
 python3 -m http.server 8731 &                    # la app
 node test/prueba_ui.js                           # la interfaz en iPhone, Android y PC (modo local); sale con error si algo falla
+node test/prueba_entrada.js       # entrar sin contraseña en el PC y sin dirección en el celu
+bash test/prueba_buscador.sh      # el buscador de la APK (Java), contra el servidor de verdad
 node test/prueba_reproductor.js   # el reproductor con archivos de verdad (test/musica)
 node test/prueba_musica.js                       # el cerebro del Reproductor (sin navegador)
 bash scripts/empaquetar.sh servidor              # compila el servidor (Linux y Windows)

@@ -1,41 +1,41 @@
 {
-  "version": "0.7.6",
+  "version": "0.7.7",
   "fecha": "2026-12-21",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 9539163,
-    "sha256": "acb7834c3a20e8dd5640c96eabdb275f6b4fd152d146bafc40127d509bc0fe56"
+    "bytes": 9576957,
+    "sha256": "9d2122f809e7d8a0ba5a8760ab2206f427a748454c456cb8d192e2e9f83c95e2"
   },
   "android": {
-    "version": "0.7.6",
+    "version": "0.7.7",
     "archivo": "Alo.apk",
-    "bytes": 810874,
-    "sha256": "af3ead3dd25061f04dcfbaf25f7e2236cd5e67b09267a058e97e69bfaf2ce5cd"
+    "bytes": 823232,
+    "sha256": "48b2ea92aa87079a38f1b89adaef086caaa395013faa6234d6f206f0e9078470"
   },
   "app": {
-    "version": "0.7.6",
+    "version": "0.7.7",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 638085,
-    "sha256": "c552080a9c79184557ee9c8dd3acced9f3ae0a22d2e5fdf5885e0d772395f2bd"
+    "bytes": 647470,
+    "sha256": "b1f4004edaf1e6a02d34917b21c9650c98cfffb80553b61ee406bc1bca27b9ae"
   },
   "servidor": {
-    "version": "0.7.6",
+    "version": "0.7.7",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 11038720,
-        "sha256": "d29dbbc4cc2c6a1eb0ac3520c3ba064d75f434dd74a96ad851056bcf068c8080"
+        "bytes": 11116544,
+        "sha256": "96dd89f11e12eeebcdcfe240c071dfa93c1b734152e5864f1227b9d88449c0ed"
       }
     }
   },
   "escritorio": {
-    "version": "0.7.6",
+    "version": "0.7.7",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 8847360,
-        "sha256": "abcbe00879fcbd083030e7fd558f4e959e8fad40a65afd095d2fa598fea10639"
+        "bytes": 8898560,
+        "sha256": "5a222e708d59d2fe392afbe82812a1210f9c95361e14c4b7ce480418949e12eb"
       }
     }
   },
@@ -81,12 +81,12 @@
       }
     },
     "alo-llamadas": {
-      "version": "0.7.6",
+      "version": "0.7.7",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/alo-llamadas-windows-amd64.zip",
-          "bytes": 20522726,
-          "sha256": "3df3b4ef3573115dfb03362336555567fc3814b8c351c99a03c107e21c8d8166"
+          "bytes": 20522763,
+          "sha256": "94b35871a3a889de696e9407a5ba5579d4312956dad8abe60f88e5a68279db37"
         }
       }
     }

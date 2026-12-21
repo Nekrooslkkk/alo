@@ -10,24 +10,22 @@ a{color:#80c4ff}
 </style></head><body><main>
 <h1>📞 Cómo conectar el celu a tu servidor de Aló!</h1>
 <p>Tu PC es el servidor: guarda las cuentas y los chats. El celu, otros PC y la web se conectan a él.</p>
-<h2>1. Enciende el servidor</h2>
-<ol><li>En el menú Inicio: <b>Aló! ▸ Servidor de Aló!</b>. Se abre una ventana negra: déjala abierta (puedes minimizarla).</li>
-<li>La ventana muestra la <b>dirección para el celu</b> (algo como <code>http://192.168.1.5:8008</code>) y el <b>código para crear cuentas</b> (como <code>ALO-7F3K-92QX</code>).</li>
-<li>Si Windows pregunta por el Firewall, marca <b>Redes privadas</b> y dale <b>Permitir acceso</b>.</li></ol>
-<p class="ojo">⚠️ Tu WiFi de la casa tiene que estar como <b>red privada</b> en Windows: <i>Configuración ▸ Red e Internet ▸ (tu WiFi) ▸ Propiedades ▸ Perfil de red: Privada</i>. Si está como "Pública", el celu no va a poder conectarse.</p>
+<h2>1. En el PC</h2>
+<ol><li>Abre <b>Aló!</b>. El servidor se enciende solo, sin ventanas, y sigue encendido aunque cierres Aló!.</li>
+<li>Entra con un clic en tu nombre: en tu propio PC <b>no necesitas contraseña</b>.</li>
+<li>Toca el orbe de Aló! ▸ <b>Conectar mi celu</b>. Si aparece «Falta un permiso», toca <b>Dar permiso</b> y dile que sí a Windows (una sola vez; vale solo para los equipos de tu WiFi).</li></ol>
 <h2>2. En el celu</h2>
 <ol><li>Instala Aló! para Android: <a href="https://nekrooslkkk.github.io/alo/descargas/Alo.apk">nekrooslkkk.github.io/alo/descargas/Alo.apk</a> (Android te va a pedir permiso para instalar apps de "origen desconocido": dale permitir para tu navegador).</li>
-<li>Conéctate al <b>mismo WiFi</b> que el PC.</li>
-<li>Abre Aló!, toca <b>Conectar a un servidor</b> y escribe la dirección que muestra el servidor (por ejemplo <code>192.168.1.5:8008</code>). La luz se pone <span class="ok">verde</span>.</li>
-<li>Toca <b>¿No tienes cuenta? Crea una</b>: usuario, contraseña y el <b>código de invitación</b>.</li></ol>
-<p>Sin instalar nada, también puedes abrir esa misma dirección en el navegador del celu: el servidor trae Aló! adentro.</p>
+<li>Conéctate al <b>mismo WiFi</b> que el PC y abre Aló!. Encuentra tu PC <span class="ok">solo</span>: no hay que escribir ninguna dirección.</li>
+<li>Toca <b>El Aló! de (tu nombre)</b>. Sale un número: en el PC te pregunta con el mismo número si lo dejas entrar. Dile que <b>sí</b>.</li></ol>
+<p>Para una persona nueva: que toque <b>«No es mío: crear mi cuenta aquí»</b> y escriba el código de invitación.</p>
 <h2>3. Para tus amigos que están lejos (y tu celu con datos)</h2>
 <p>Con datos móviles el celu no ve tu WiFi. La forma más simple, gratis y sin tocar el router: <b>Tailscale Funnel</b>. Le da a tu PC una dirección fija con https (tipo <code>https://tu-pc.tail1234.ts.net</code>) y <b>tus amigos no tienen que instalar nada más que Aló!</b>.</p>
 <ol><li>Instala <a href="https://tailscale.com/download/windows">Tailscale</a> en este PC y entra con tu cuenta de Google, Microsoft o GitHub.</li>
 <li>Abre <b>Inicio ▸ Aló! ▸ Abrir Aló! a tus amigos</b>. La primera vez Tailscale te pide aprobar «Funnel» con un enlace: ábrelo y toca <b>Enable</b>; después vuelve a abrir el acceso.</li>
-<li>Listo: la dirección aparece en la ventana del servidor y en Aló! ▸ <b>Cuentas conectadas ▸ Invita a tus amigos</b>, con el código y un botón <b>Copiar invitación</b> para mandárselo por WhatsApp.</li>
+<li>Listo: la dirección aparece en Aló! ▸ <b>Cuentas conectadas ▸ Invita a tus amigos</b>, con el código y un botón <b>Copiar invitación</b> para mandárselo por WhatsApp.</li>
 <li>Tus amigos instalan Aló! (Android o Windows) o abren <a href="https://nekrooslkkk.github.io/alo/">nekrooslkkk.github.io/alo</a>, escriben esa dirección en «Conectar a un servidor» y crean su cuenta con el código.</li></ol>
-<p class="ojo">⚠️ Tu PC tiene que estar encendido con el Servidor de Aló! abierto para que tus amigos chateen. Los mensajes de sus WhatsApp/Instagram pasan por tu PC: es tu servidor, cuídalo como cuidarías sus chats.</p>
+<p class="ojo">⚠️ Tu PC tiene que estar encendido para que tus amigos chateen. Los mensajes de sus WhatsApp/Instagram pasan por tu PC: es tu servidor, cuídalo como cuidarías sus chats.</p>
 <h2>WhatsApp, Instagram, Messenger y Telegram</h2>
 <ol><li>En Aló!: menú del orbe ▸ <b>Cuentas conectadas</b> (o la bienvenida «Conecta tus mensajerías»).</li>
 <li>Toca <b>Conectar</b> en la app que quieras. La primera vez el servidor baja el «puente» de esa app (unos 12 a 18 MB, una sola vez).</li>
@@ -35,7 +33,7 @@ a{color:#80c4ff}
 <li><b>Instagram y Messenger:</b> usuario (o correo/teléfono) y contraseña; si te piden un código de verificación, Aló! te lo pregunta.</li>
 <li><b>Telegram:</b> la primera vez el dueño del servidor saca gratis una «clave de app» en <a href="https://my.telegram.org/apps">my.telegram.org/apps</a> (Aló! explica cómo). Después cada uno entra con su número y el código que le llega.</li></ol>
 <h2>4. Cosas útiles</h2>
-<ol><li><b>Alguien olvidó su contraseña:</b> Inicio ▸ Aló! ▸ <b>Cambiar una contraseña</b>.</li>
+<ol><li><b>¿Olvidaste tu contraseña?</b> En tu PC no hace falta. Para ponerte una nueva: al entrar, <b>Poner una contraseña nueva</b>. Para la de un amigo: Inicio ▸ Aló! ▸ <b>Cambiar una contraseña</b>.</li>
 <li><b>Código de invitación nuevo</b> (si se filtró): Inicio ▸ Aló! ▸ <b>Código de invitación</b> ▸ escribe <code>n</code>.</li>
 <li><b>Tus datos</b> están en <code>%APPDATA%\Alo\servidor</code>. Para respaldar, copia esa carpeta con el servidor apagado.</li>
 <li>Mientras el PC esté apagado o el servidor cerrado, nadie puede chatear: los mensajes no se pierden, llegan cuando vuelva.</li></ol>

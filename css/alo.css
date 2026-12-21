@@ -1719,3 +1719,45 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .pz-colores button[aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:2px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 0 14px rgb(var(--c))}
 .pz-pie{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;border-top:1px solid var(--linea);background:var(--mando);font-size:12px}
 .pz-pie label{display:flex;align-items:center;gap:7px}
+
+/* 0.7.7 · entrar fácil: en el PC con un clic, en el celu buscándolo solo */
+.lg-facil{display:flex;flex-direction:column;gap:10px;width:min(330px,88vw);margin-top:6px}
+.le-cuenta{display:flex;align-items:center;gap:13px;width:100%;padding:11px 13px;text-align:left;border:1px solid #05070a;border-radius:3px;color:#fff;
+  background:linear-gradient(180deg,rgba(130,190,255,.5) 0%,rgba(46,120,220,.55) 48%,rgba(12,66,160,.72) 50%,rgba(40,130,235,.6) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 0 0 1px rgba(255,255,255,.16),0 6px 20px rgba(0,0,0,.45);transition:filter .15s}
+.le-cuenta:hover,.le-cuenta:focus-visible{filter:brightness(1.18)}
+.le-cuenta.va{opacity:.6}
+.le-cuenta>span:not(.av):not(.le-logo){flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.le-cuenta b{font:20px/1.2 var(--f-t);overflow-wrap:anywhere}
+.le-cuenta small{font-size:12px;color:#e2efff}
+.le-cuenta>svg{width:20px;height:20px;flex:none}
+.le-logo img{display:block;width:50px;height:50px}
+.le-caja{padding:14px 16px;border:1px solid rgba(0,0,0,.75);border-radius:3px;text-align:left;color:var(--ink);background:var(--cliente);box-shadow:0 0 0 1px rgba(255,255,255,.14) inset,0 8px 24px rgba(0,0,0,.4)}
+.le-tit{display:block;font:18px/1.25 var(--f-t);color:var(--ink)}
+.le-caja p,.le-pregunta p{margin:6px 0 0;font-size:13px;line-height:1.45;color:var(--ink2)}
+.le-caja .lg-fila{margin-top:10px}
+.le-barra{display:block!important;width:100%!important;height:15px!important;margin-top:12px}
+.le-numero{margin:12px auto 4px;width:max-content;padding:4px 26px;font:56px/1.15 var(--f-t);letter-spacing:6px;color:#eaf6ff;border:1px solid #05070a;border-radius:3px;background:linear-gradient(180deg,#2c3a4c,#0c121b 50%,#141f2e);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 0 22px rgba(var(--ac),.4)}
+.le-botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.le-enlaces{display:flex;flex-direction:column;align-items:center;gap:7px;margin-top:4px}
+.le-otras summary{padding:6px;font-size:12.5px;text-align:center;cursor:pointer;color:var(--cap-txt);text-shadow:var(--cap-sombra)}
+.le-otras[open]{display:flex;flex-direction:column;gap:8px}
+.le-otras .le-cuenta{margin-top:8px}
+.le-error{font-size:12.5px;text-align:center;color:#ffb3a6;text-shadow:0 1px 3px #000}
+.le-error:empty{display:none}
+:root[data-tema="claro"] .le-error{color:#b3200d;text-shadow:none}
+.le-chica{margin:4px 0 0;font-size:12px;text-align:center;color:var(--cap-txt);text-shadow:var(--cap-sombra)}
+.le-caja .le-chica{color:var(--ink2);text-shadow:none}
+.le-pasos{margin:10px 0 0;padding-left:22px;font-size:13px;line-height:1.5;color:var(--ink)}
+.le-pasos li{margin-bottom:7px}
+.le-guia li:first-child{display:list-item}
+.le-guia{text-align:left}
+.le-guia small{color:var(--ink2)}
+.le-qr{display:block;margin:8px 0 2px}
+.le-qr .qr{width:120px;height:120px;border:5px solid #fff;border-radius:3px}
+.le-permiso{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid #a67814;border-radius:3px;background:linear-gradient(180deg,#4a3508,#2a1d02);color:#ffe3a0;font-size:12.5px}
+.le-permiso>span{flex:1;min-width:190px}.le-permiso svg{width:20px;height:20px;flex:none}
+.le-permiso.ok{border-color:#2f8a2a;background:linear-gradient(180deg,#1d5a1c,#0f3310);color:#d2ffc9}
+.le-pregunta{padding:18px 20px;text-align:center}
+.le-pregunta .nota{text-align:left}
+.le-pregunta .le-botones{justify-content:center}
+.le-pregunta .btn,.le-pregunta .btn-aero{min-width:110px;min-height:38px;font-size:14px}
