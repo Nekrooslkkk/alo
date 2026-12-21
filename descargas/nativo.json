@@ -1,0 +1,14 @@
+{
+  "servidor": {
+    "version": "0.8.0",
+    "huella": "09aa449f83ee8fa8d09d68801bc5dd4baf12934998ad47cb18899e08b0c0cba9"
+  },
+  "escritorio": {
+    "version": "0.8.0",
+    "huella": "5d88d1b60b22a7804ee7e3fb59045b1fa307ca8f42c5a3c4042ba5769593bc98"
+  },
+  "android": {
+    "version": "0.8.0",
+    "huella": "6b40901e14efc528ff26480ebc62440e4a50cd1f1f932ee0b6d74108635f07c7"
+  }
+}

@@ -15,7 +15,7 @@ cd "$RAIZ"
 VERSION="$(sed -n 's/^const VERSION = "\(.*\)";/\1/p' js/util.js)"
 # la cáscara (.exe y APK) más vieja que puede usar la app web de esta versión (si cambia la cáscara, se sube)
 NATIVO_MINIMO="0.6.0"
-export GOTOOLCHAIN=local
+export GOTOOLCHAIN="${GOTOOLCHAIN_ALO:-go1.26.12}" # 0.8: el 1.24 ya no recibe parches de seguridad (rutina.sh avisa si sale uno nuevo)
 mkdir -p dist descargas
 
 # la app web (lo mismo que publica GitHub Pages), copiada a una carpeta
@@ -59,14 +59,14 @@ def f(n):
     return {"archivo": n, "bytes": os.path.getsize(p), "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()}
 # ¿en qué versión cambió de verdad cada programa? Si solo cambió la app web, ni el servidor se reinicia, ni la ventana se
 # reabre, ni Android pregunta por una APK nueva. Se sabe por la huella de su código (descargas/nativo.json)
-import glob
+import glob, re
 CODIGO = {"servidor": ["servidor/*.go", "servidor/go.mod", "comun/*.go"], "escritorio": ["escritorio/*.go", "escritorio/go.mod", "comun/*.go"],
           "android": ["android/src/**/*.java", "android/res/**/*", "android/AndroidManifest.xml", "scripts/apk.sh"]}
 nativo = json.load(open("descargas/nativo.json")) if os.path.exists("descargas/nativo.json") else {}
 for que, patrones in CODIGO.items():
     h = hashlib.sha256()
     for a in sorted({a for p in patrones for a in glob.glob(p, recursive=True) if os.path.isfile(a) and not a.endswith("_test.go")}):
-        t = open(a, "rb").read().replace(v.encode(), b"VERSION")  # subir el número de versión no cuenta como cambio
+        t = re.sub(rb'VERSION = "[0-9.]+"', b"VERSION", open(a, "rb").read())  # subir el número de versión no cuenta como cambio
         h.update(a.encode() + b"\0" + t + b"\0")
     if nativo.get(que, {}).get("huella") != h.hexdigest():
         nativo[que] = {"version": v, "huella": h.hexdigest()}

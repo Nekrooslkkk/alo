@@ -12,8 +12,25 @@
 > **Regla principal desde la 0.7.3 (pedido del autor): el diseño SIEMPRE se está mejorando.** Cada pasada deja el
 > diseño mejor (después de arreglar los errores, pero en la misma pasada). Gemini manda en diseño y animación y
 > critica el diseño de Claude: lee sus «Para Claude: …» en `TRABAJO.md` y aplícalos. Detalle en `GEMINI.md ▸ 0`.
-> **Errores:** lee `ERRORES.md` y los issues con etiqueta `error` (los crea el botón «Reportar un error» de la app).
+> **Errores:** lee `ERRORES.md` (los de la app quedan en `errores.jsonl`, en el servidor de Vicente; GitHub quedó fuera).
 > Todo arreglo deja su prueba y su línea en `ERRORES.md`.
+
+## Lo primero de cada sesión (sin que Vicente lo pida)
+**`bash scripts/rutina.sh`** (menos de un minuto): los lemas, quién anda y si hay avances de Gemini sin juntar, seguridad (llaves
+filtradas, fallas conocidas de lo que usamos, los candados que no se aflojan), salud (sintaxis, versión, huellas, sitio publicado)
+y lo que sigue. Lo que salga con ✘ se arregla antes de lo demás; los ⚠ se le cuentan en una línea. Si en la pasada encuentras una
+revisión que hiciste a mano, **agrégala a la rutina**. Después, elige del «Próximo» de `TRABAJO.md` algo que puedas avanzar además de
+lo pedido, y anota lo que se le ocurra a Vicente en el momento: que no tenga que repetirlo.
+
+## Lemas (lo que manda cuando hay dudas; salen de lo que ha pedido Vicente)
+1. **Que nunca tengas que abrir WhatsApp ni Instagram.** Aló! es la bandeja de todo, sin reels ni feed.
+2. **Al tiro y solo.** Si Aló! puede hacerlo sin preguntar, lo hace. Si de verdad hace falta un botón, que se vea.
+3. **«Reinicia el PC» no es una respuesta.** Si se cae, se levanta solo; si no puede, dice qué pasa y qué tocar.
+4. **Fácil no es inseguro.** Cada comodidad nueva viene con su candado y con su prueba.
+5. **En pro de las personas, no de las empresas.** Libre, sin vender datos, sin pagar para poder usar tu propio celu.
+6. **Que funcione de verdad.** Nada de fachadas: se prueba con el servidor real, y se dice qué no se pudo probar.
+7. **Un error, una prueba.** Todo arreglo deja lo que lo habría cazado y su línea en `ERRORES.md`.
+8. **El diseño siempre se está mejorando:** Dark Aero, cuadrado, loco y sin lag. Cada acción en un solo lugar.
 
 ## Qué es
 **Aló!** es un mensajero que junta en una sola bandeja los chats de WhatsApp, Instagram, Telegram (y después correo),
@@ -46,7 +63,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 ## Reglas técnicas
 - Vanilla JS (ES6), **sin build, sin npm, sin frameworks**. Se abre con `python3 -m http.server`.
 - Identificadores y comentarios en español, `"use strict"`, funciones cortas, `const` de primer nivel.
-- Orden de carga fijo en `index.html`: `alo-config → util → qr → emoji → fondo-hilo → fondo → ventanas → redes → demo → matrix → puentes → musica → reproductor → medios → visor → app`.
+- Orden de carga fijo en `index.html`: `alo-config → util → qr → emoji → fondo-hilo → fondo → ventanas → redes → demo → mapa → matrix → puentes → musica → reproductor → medios → visor → llamadas → personalizar → candado → entrada → actualizar → app`.
 - **0.7:** `js/medios.js` (Ogg/Opus, WAV, notas de voz), `js/visor.js` (fotos estilo Vista, video estilo WMP11),
   `aviso.html` (el globito de Windows; `scripts/empaquetar.sh` lo copia), `escritorio/marco.go` (ventana sin barra de
   Windows, globito y bandeja; se prueba en Wine con `GOOS=windows go test -c` y `marco.test.exe -test.v`),
@@ -55,7 +72,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Lo nativo (0.5):** `servidor/` (Go, el Servidor de Aló!), `escritorio/` (Go + WebView2, `Alo.exe`), `android/`
   (WebView, APK sin Gradle), `instalador/` (NSIS). Todo se arma con `bash scripts/empaquetar.sh todo`; los binarios van a
   `dist/` (no se suben) y lo descargable a `descargas/` (sí se sube: lo sirve Pages). Sin cgo: así se compila para
-  Windows desde Linux. Go fijo en 1.24 (`GOTOOLCHAIN=local`), `x/crypto` v0.39. `comun/` (módulo `alo/comun`, con
+  Windows desde Linux. Go fijo en 1.26.12 (se baja solo; lo dicen los scripts): cuando `rutina.sh` avise de fallas, se sube ahí y `go get` de `golang.org/x/…`. `comun/` (módulo `alo/comun`, con
   `replace` en servidor y escritorio) tiene el actualizador compartido.
 - **Puentes (0.6):** los de mautrix (whatsapp, instagram, meta=Messenger, telegram) usan cgo (sqlite): se arman aparte
   con `bash scripts/puentes.sh` (Go 1.26 que se baja solo + MinGW `gcc-mingw-w64-x86-64`) y quedan en
@@ -75,6 +92,18 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   en `llamadas/` (módulo aparte, Go 1.26, `ALO_LLAMADAS_PRUEBA=1` = llamada de mentira con eco) y `servidor/llamadas.go`;
   código para otro equipo en `/_alo/vincular`. AloServidor.exe va con `-H=windowsgui` (sin consola: los comandos sueltos
   la piden con `consolaParaComandos`).
+- **0.8 (no se cae, se actualiza sola, candado, mapas):**
+  - *Conexión:* los puentes piden **un puerto libre cada vez** (`servidor/gestor.go ▸ puertoLibre`; nada de números fijos) y cada
+    `cuidar` tiene **su propio** canal `parar` (el error de la 0.7.7: dos WhatsApp peleando). `huerfanos.go` cierra lo que quedó de antes;
+    `vigia.go` mira cada 30 s y reinicia lo que no vuelve. **La posición del `/sync` nunca puede retroceder** (`reinicio_test.go`): parte
+    de la hora. Lo que la app tiene que saber al tiro va en el `/sync` como `cl.alo` (`avisarAlo()`).
+  - *Actualizarse:* todo pasa por `js/actualizar.js` (`Actualizar.hay(que, version)`): espera si estás en algo (`ocupado()`), vuelve al
+    mismo chat y no recarga más de dos veces por la misma versión. La ficha trae `nativo` = en qué versión cambió **de verdad** cada
+    programa (`descargas/nativo.json`): si solo cambió la app, nada se reinicia. APK: `InstaladorApk.java`.
+  - *Candado:* `servidor/candado.go` + `js/candado.js`. Lo que entra a una cuenta sin contraseña (clic en el PC, clave nueva, dejar entrar
+    un celu) pasa por `abreCandado`. Si agregas otra puerta, pásala por ahí.
+  - *Mapa:* `js/mapa.js` + `servidor/mapa.go` (OpenStreetMap: su política pide guardar, nombrar la app y no bajar en masa).
+  - Prueba: `node test/prueba_ocho.js`. Seguridad: `SEGURIDAD.md`. Android sin Google: `ANDROID-LIBRE.md`.
 - **0.7.7 (entrar fácil + el servidor siempre parte):** `escritorio/servidor.go ▸ lugaresServidor()` busca AloServidor.exe en todos
   lados: **Aló!.exe actualizado corre desde `%LOCALAPPDATA%\Alo\bin`, nunca supongas que algo está «al lado»**.
   `servidor/encender.go`: el puerto se toma ANTES de leer el registro y mientras tanto contesta 503 `ALO_ENCENDIENDO` con el avance.
@@ -95,8 +124,6 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   Instagram: `scripts/puentes-alo/` (puerta `alo/{que}` en mautrix-go; el puente de prueba también la tiene) y
   `servidor/historias.go` (solo CDN de IG). Si cambias algo de `scripts/puentes-alo/`, sube `VERSION_PUENTES`.
   Antes de `prueba_puentes.js`: `cp llamadas/bin/alo-llamadas test/puente-prueba/bin/` y `bash scripts/empaquetar.sh servidor`.
-- **APK (0.7.3):** la app de adentro revisa la ficha (`android.version`) y ofrece la APK nueva; `AloAndroid.instalarApk`
-  la baja con el gestor de descargas y abre el «Instalar» de Android.
 - GitHub Releases no se pueden crear desde la sesión en la nube: lo grande va en `descargas/` (Pages, < 100 MB por archivo).
 - El servidor, el .exe y la APK entregan su propio `alo-config.js` (`servidor`, `servidorFijo`, `servidorLocal`, `nativo`).
   En la APK la app se sirve por **http** a propósito (para hablar con el servidor http de la casa sin contenido mixto).
@@ -112,6 +139,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 1. `node --check js/*.js sw.js`
 2. `python3 -m http.server 8731 &` y `node test/prueba_ui.js` → tiene que decir **Todo verde** (sale con código 1 si no).
    Si agregas algo a la interfaz, **agrega su chequeo** a `test/prueba_ui.js`.
+2b. `node test/prueba_ocho.js` (candado, mapas, actualizarse sola, conexión).
 3. `node test/prueba_musica.js` (el cerebro del reproductor: nombres de canciones y Tu año en Aló!).
 4. Si tocas `js/matrix.js` o `servidor/`: `bash scripts/empaquetar.sh servidor` y `node test/prueba_servidor.js`
    (3 personas: PC, celu y APK simulada). La prueba Matrix de siempre también corre contra el servidor de Aló!:
@@ -120,7 +148,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 4a. Si tocas puentes o actualización: `bash scripts/puente-prueba.sh`, `node test/prueba_puentes.js` (copia
    `mautrix-whatsapp` a `test/puente-prueba/bin` para probar también el QR real), `node test/prueba_actualizar.js`,
    `bash test/prueba_actualizador_apk.sh`, `go test` en `comun/` y `servidor/`.
-   (`prueba_puentes.js` y `prueba_actualizar.js` usan el mismo puerto 29399: no las corras a la vez.)
+   (Como mucho 3 pruebas de navegador a la vez: con 4 fallan por lentas, no por errores.)
 4b. Wine en esta nube funciona solo con el entorno limpio: `env -i PATH=/usr/lib/wine:/usr/bin:/bin HOME=… DISPLAY=:99
    WINEPREFIX=… /usr/lib/wine/wine64 programa.exe` (con el entorno normal se cae con «free(): invalid pointer»).
 5. Mira las capturas (`SALIDA=/carpeta`) en PC y en celular: lo visual se revisa con los ojos, no solo con tests.

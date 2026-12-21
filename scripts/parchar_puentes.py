@@ -5,7 +5,8 @@
 #       com.beeper.mute = silenciar, m.marked_unread) y se los pasa al puente como "datos de la cuenta";
 #     - una puerta /_matrix/provision/v3/alo/{que} para lo que Aló! le pide a una red y mautrix no trae (0.7.5);
 #   mautrix-whatsapp:
-#     - archivar en Aló! archiva en el celu (el puente original solo fijaba).
+#     - archivar en Aló! archiva en el celu (el puente original solo fijaba);
+#     - los estados de las últimas 24 horas también al conectar, no solo los que lleguen después (0.8).
 #   mautrix-meta (Instagram, 0.7.5):
 #     - alo/historias: las historias de la gente que sigues, para verlas en Estados (scripts/puentes-alo/).
 # Uso: python3 scripts/parchar_puentes.py mautrix-go CARPETA      (o)      ... whatsapp CARPETA      (o)      ... instagram CARPETA
@@ -82,6 +83,13 @@ def whatsapp(d):
 		}
 	}
 	return wa.Client.SendAppState(ctx, appstate.BuildPin(chatJID, isFavorite))""")
+
+
+    copiar("waconnector/alo_estados.go", f"{d}/pkg/connector/alo_estados.go")
+    cambiar(f"{d}/pkg/connector/backfill.go", """			Msg("Ignoring history sync")
+		return nil""", """			Msg("Ignoring history sync")
+		wa.aloEstadosGuardados(ctx, evt.GetStatusV3Messages()) // Aló!
+		return nil""")
 
 
 def instagram(d):

@@ -149,7 +149,7 @@ let cuadritos = 0;
   await cel.click('.m-lugar'); await cel.waitForSelector('.mp-grande .mp-lienzo'); await espera(400);
   const cen = () => cel.evaluate(() => document.querySelector('.mp-grande .mp-pin').style.transform);
   const p0 = await cen(), caja = await cel.locator('.mp-grande').boundingBox();
-  await cel.mouse.move(caja.x + 150, caja.y + 150); await cel.mouse.down(); await cel.mouse.move(caja.x + 90, caja.y + 110, { steps: 5 }); await cel.mouse.up(); await espera(300);
+  await cel.mouse.move(caja.x + 150, caja.y + 450); await cel.mouse.down(); await cel.mouse.move(caja.x + 90, caja.y + 410, { steps: 5 }); /* abajo: arriba puede haber un aviso */ await cel.mouse.up(); await espera(300);
   revisar(await cen() !== p0, 'el mapa se arrastra');
   await cel.screenshot({ path: OUT + 'o6-mapa.png' });
   await cel.evaluate(() => Ventanas.cerrarTodas());
@@ -160,6 +160,20 @@ let cuadritos = 0;
   let mandado = null;
   for (let i = 0; i < 40 && !mandado; i++) { const m = await api(cami.access_token, 'GET', `/_matrix/client/v3/rooms/${encodeURIComponent(sala)}/messages?dir=b&limit=5`); mandado = (m.chunk || []).find(e => e.content.msgtype === 'm.location' && e.sender === '@vicente:alo'); await espera(150); }
   revisar(mandado && mandado.content.geo_uri === 'geo:-33.0472,-71.6127' && mandado.content.body === 'Valpo' && /^mxc:/.test(mandado.content.info.thumbnail_url), 'se manda como ubicación de verdad (la que WhatsApp entiende), con la foto chica del mapa');
+
+  /* ---------- estados de WhatsApp: todos los del día, no solo los últimos 30 ---------- */
+  const est = (await api(cami.access_token, 'POST', '/_matrix/client/v3/createRoom', { invite: ['@vicente:alo'], name: 'Estados' })).room_id;
+  for (let i = 0; i < 40; i++) { const e = await api(tok, 'POST', `/_matrix/client/v3/join/${encodeURIComponent(est)}`, {}); if (e.room_id) break; await espera(150); }
+  await api(tok, 'PUT', `/_matrix/client/v3/user/@vicente:alo/rooms/${encodeURIComponent(est)}/tags/cl.alo.estados`, {});
+  for (let i = 1; i <= 75; i++) await api(cami.access_token, 'PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(est)}/send/m.room.message/e${i}`, { msgtype: 'm.text', body: 'estado ' + i });
+  await cel.reload();
+  revisar(await hasta(cel, () => Math.max(0, ...Object.values(App._S.contactos).map(c => (c.historias || []).filter(h => /^estado /.test(h.texto || '')).length)) === 75, null, 12000), 'Estados: llegan los 75 de hoy (no solo los últimos 30), juntos en una sola persona');
+  const partida = await cel.evaluate(() => { const c = Object.values(App._S.contactos).find(x => (x.historias || []).length === 75), quien = '@cami:alo', suelto = 'mxp:' + quien;
+    if (!c) return false; const mitad = c.historias.slice(0, 30); c.historias = c.historias.slice(30); App._S.contactos[suelto] = { id: suelto, nombre: 'cami', historias: mitad, con: 'matrix', red: 'wa' };
+    App.historiaRecibida({ contacto: c.id, persona: 'mx:' + quien, nombre: 'cami', red: 'wa' }, c.historias[0]); return c.historias.length === 75 && !App._S.contactos[suelto]; });
+  revisar(partida, 'Estados: si primero llegó sin chat y después con chat, queda una sola ficha');
+  await cel.evaluate(() => Candado.sacar()); await espera(400);
+  await cel.evaluate(id => { document.querySelector(`[data-chat="${CSS.escape(id)}"]`).click(); }, CHAT);
 
   /* ---------- la franja de conexión ---------- */
   let ev = 'TRANSIENT_DISCONNECT';

@@ -1795,6 +1795,7 @@ button.g-comunidad:hover{background:var(--hover);border-color:var(--hover-borde)
 .cd-caja .le-error,.cd-pedir .le-error{min-height:20px;font-weight:700}
 .cd-caja .lg-modo{color:inherit}
 .cd-pedir{text-align:center}
+body:has(.cd-pedir) #toasts{visibility:hidden} /* un aviso encima del patrón se come el dedo */
 .cd-patron{display:block;width:min(270px,100%);margin:0 auto;touch-action:none;cursor:pointer;outline:none;user-select:none}
 .cd-patron:focus-visible{outline:1px dotted currentColor}
 .cd-cubo .t{fill:#6d737c}.cd-cubo .i{fill:#3c4148}.cd-cubo .d{fill:#24272c}

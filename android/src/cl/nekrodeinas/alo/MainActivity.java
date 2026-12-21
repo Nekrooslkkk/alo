@@ -585,6 +585,11 @@ public class MainActivity extends Activity {
     InstaladorApk instalador() {
         if (instalador == null) instalador = new InstaladorApk(this, new InstaladorApk.Aviso() {
             @Override
+            public boolean aLaVista() {
+                return alFrente;
+            }
+
+            @Override
             public void lista(String v, boolean sola) {
                 avisar("window.AloApkLista&&window.AloApkLista(" + JSONString(v) + "," + sola + ")");
             }
@@ -604,7 +609,7 @@ public class MainActivity extends Activity {
         web.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (!alFrente && !enLlamada && instalador != null && instalador.hayLista() && InstaladorApk.sola()) instalador.instalar();
+                if (!alFrente && !enLlamada && instalador != null && instalador.hayLista() && instalador.sola()) instalador.instalar();
             }
         }, 4000);
     }

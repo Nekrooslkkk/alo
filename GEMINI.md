@@ -21,6 +21,8 @@ partas de cero y para que **no nos pisemos**. Léelo entero antes de tocar algo.
   abre un issue en GitHub con etiqueta `error`) se anota en **`ERRORES.md`** con causa y arreglo. Léelo al empezar.
 
 ## 1. Antes de escribir una línea
+0. **`bash scripts/rutina.sh`** (menos de un minuto): los lemas del proyecto, qué hay sin juntar, seguridad y salud. Lo que salga con ✘
+   se arregla primero. Los lemas están en `CLAUDE.md ▸ Lemas` y valen para todas las IA.
 1. `git pull` (el repo vive en https://github.com/Nekrooslkkk/alo, rama `main`).
 2. Lee, en este orden:
    - `TRABAJO.md`: quién está haciendo qué ahora mismo, y la bitácora.

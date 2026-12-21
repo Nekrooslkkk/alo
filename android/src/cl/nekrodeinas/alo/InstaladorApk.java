@@ -28,6 +28,9 @@ import java.security.MessageDigest;
  */
 final class InstaladorApk {
     interface Aviso {
+        /** ¿Aló! está a la vista? Desde atrás Android no deja abrir su ventana de «¿Actualizar?» */
+        boolean aLaVista();
+
         /** lista para instalar. sola = no hace falta tocar nada */
         void lista(String version, boolean sola);
 
@@ -39,7 +42,7 @@ final class InstaladorApk {
     private final Aviso aviso;
     private volatile File apk;
     private volatile String version = "";
-    private volatile boolean bajando, instalando;
+    private volatile boolean bajando, instalando, pregunta; // pregunta: este celu quiso preguntar igual
     private BroadcastReceiver oyente;
 
     InstaladorApk(Activity act, Aviso aviso) {
@@ -47,8 +50,8 @@ final class InstaladorApk {
         this.aviso = aviso;
     }
 
-    static boolean sola() {
-        return Build.VERSION.SDK_INT >= 31;
+    boolean sola() {
+        return Build.VERSION.SDK_INT >= 31 && !pregunta;
     }
 
     boolean hayLista() {
@@ -108,7 +111,7 @@ final class InstaladorApk {
                     PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                     p.setAppPackageName(act.getPackageName());
                     p.setSize(f.length());
-                    if (sola()) sinPreguntar(p);
+                    if (Build.VERSION.SDK_INT >= 31) sinPreguntar(p);
                     int id = pi.createSession(p);
                     PackageInstaller.Session s = pi.openSession(id);
                     try (InputStream in = new FileInputStream(f); OutputStream out = s.openWrite("alo", 0, f.length())) {
@@ -142,11 +145,13 @@ final class InstaladorApk {
             public void onReceive(Context c, Intent i) {
                 int e = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                 if (e == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                    Intent pregunta = i.getParcelableExtra(Intent.EXTRA_INTENT);
+                    Intent ventana = i.getParcelableExtra(Intent.EXTRA_INTENT);
                     instalando = false;
-                    if (pregunta != null) {
+                    pregunta = true;
+                    if (!aviso.aLaVista()) aviso.lista(version, false); // al volver a Aló! está el botón «Actualizar»
+                    else if (ventana != null) {
                         try {
-                            act.startActivity(pregunta.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                            act.startActivity(ventana.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                         } catch (Exception x) {
                             aviso.falla(String.valueOf(x.getMessage()));
                         }

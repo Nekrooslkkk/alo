@@ -32,6 +32,22 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.8.0 · 21 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| **«WhatsApp e Instagram no cargaron»** y **«otro programa está usando el puerto 29318»** | El otro programa era **el mismo Aló!**. Al apagar un puente para actualizarlo, su cuidador miraba un canal que ya se había borrado, no se enteraba, y 5 segundos después lo prendía de nuevo: dos WhatsApp peleando por el puerto y por tu sesión | Cada cuidador tiene su canal; el puerto se pide libre cada vez (nada de números fijos); al partir se cierra lo que quedó de antes (`servidor/huerfanos.go`). Prueba: `TestPuenteApagadoNoRevive` (fallaba con ese mismo mensaje) |
+| **«De la nada me llegaron un par de mensajes, 1 hora después»** | Lo de arriba y otro más: al reiniciarse, el servidor **retrocedía** su contador de novedades. El equipo pedía «desde la 1050», el servidor iba en la 1040, y lo que llegaba entremedio no se mostraba hasta recargar | El contador parte desde la hora: nunca retrocede. Prueba: `servidor/reinicio_test.go` |
+| «La idea es que se desconecte nunca» | Nadie miraba si una cuenta quedaba a medias, ni cuando el PC se suspendía | `servidor/vigia.go` revisa cada 30 s, reinicia lo que no vuelve y revisa al despertar el PC. El PC no se suspende solo si está enchufado (se apaga en Opciones). Una franja dice qué se está reconectando, y si la app cerró la sesión de verdad, un botón |
+| «Se buguea la actualización y el apretarlo» | Había que tocar un aviso que se iba, y el servidor avisaba por un camino que nunca llegaba a los equipos conectados | `js/actualizar.js`: se pone sola en segundos, vuelve al mismo chat con lo que escribías; si estás en algo, botón verde grande. Se revisa cada 5 min (antes: 1 h el servidor y 6 h la ventana) |
+| «La ubicación sale como link y coordenadas» | Aló! convertía la ubicación en texto, y la suya se mandaba como un enlace | Mapa de verdad al recibir y al mandar (`js/mapa.js`) |
+| «Los estados no funcionan» | Al conectar, el celu manda los estados de las últimas 24 h y **el puente los botaba**. Y la app traía solo los últimos 30 | Parche `scripts/puentes-alo/waconnector/` y `estadosDelDia` en `js/matrix.js`. **Falta verlo con un WhatsApp real** |
+| «Quita eso de que lo tiene que hacer el dueño» | Al entrar desde el celu, el servidor no sabía que eras tú | Quien entra desde el PC del servidor queda como dueño también en su celu |
+
+**Los encontró la revisión:** 48 fallas conocidas en el servidor y 39 en Aló!.exe por usar un Go sin parches (ver `SEGURIDAD.md`); cerrar un
+equipo a distancia no cortaba su conexión abierta; el aviso «el mapa no cargó» tapaba el mapa y no dejaba arrastrarlo; según el orden en
+que llegaban los chats, los estados de una persona salían en dos fichas (la prueba fallaba *a veces*: una falla intermitente es un error que
+todavía no entiendes); y en el celu, un aviso podía caer encima del patrón mientras lo dibujabas.
+
 ### 0.7.7 · 21 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|

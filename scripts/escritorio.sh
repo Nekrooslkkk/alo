@@ -3,7 +3,7 @@
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
 VERSION="${1:?falta la versión}"
-export GOTOOLCHAIN=local
+export GOTOOLCHAIN="${GOTOOLCHAIN_ALO:-go1.26.12}" # 0.8: el 1.24 ya no recibe parches de seguridad (rutina.sh avisa si sale uno nuevo)
 command -v go-winres >/dev/null || go install github.com/tc-hib/go-winres@v0.3.3
 PATH="$PATH:$(go env GOPATH)/bin"
 bash scripts/empaquetar.sh app escritorio/web

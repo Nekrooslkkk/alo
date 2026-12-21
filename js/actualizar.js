@@ -45,13 +45,13 @@ const Actualizar = (() => {
   function contar(p) { const i = Almacen.leer("intentoAct", null); Almacen.escribir("intentoAct", { que: p.que, v: p.v, t: Date.now(), n: i && i.que === p.que && i.v === p.v && Date.now() - i.t < 3600000 ? i.n + 1 : 1 }); }
   /* lo guardado por el navegador puede ser de la versión anterior: se bota antes de recargar (es solo la app, no tus chats) */
   async function sinCache() {
-    try { if ("caches" in window) await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch (e) { /* sin caché */ }
-    try { if (navigator.serviceWorker) await Promise.all((await navigator.serviceWorker.getRegistrations()).map(r => r.update())); } catch (e) { /* sin servicio */ }
+    try { if ("caches" in window) await Promise.all((await caches.keys()).filter(k => k.startsWith("alo-")).map(k => caches.delete(k))); } catch (e) { /* sin caché */ }
+    try { if (navigator.serviceWorker) { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } } catch (e) { /* sin servicio */ }
   }
   async function aplicar(aMano) {
     if (!pend || pend.yendo) return;
     const p = pend;
-    if (p.que === "apk") { if (aMano || !p.sola) window.AloAndroid.instalarLista(); return; } /* si es sola, la APK la pone al salir */
+    if (p.que === "apk") { if (aMano || !p.sola) { if (window.AloAndroid.instalarLista) window.AloAndroid.instalarLista(); else window.AloAndroid.instalarApk(p.url, p.v); } return; } /* si es sola, la APK la pone al salir */
     p.yendo = true;
     contar(p); recordar();
     if (p.que === "ventana") { boton("Reabriendo…"); return window.aloReiniciar(); }
@@ -117,14 +117,13 @@ const Actualizar = (() => {
   async function apkVieja() {
     const f = await ficha(), a = f.android;
     if (!a || !mayor(a.nativo || a.version || f.version, window.AloAndroid.version())) return;
-    pend = { que: "apk", v: a.version || f.version, desde: 0, sola: false };
-    window.AloAndroid.instalarLista = window.AloAndroid.instalarLista || (() => window.AloAndroid.instalarApk(DESCARGAS + a.archivo, pend.v));
+    pend = { que: "apk", v: a.version || f.version, desde: 0, sola: false, url: DESCARGAS + a.archivo };
     boton();
   }
   function iniciar() {
     window.AloActualizada = v => { if (mayor(v, VERSION)) hay("app", v); };
     window.AloExeNuevo = v => { if (!Entrada.llegoExe()) hay("ventana", v); };
-    window.AloApkLista = (v, sola) => hay("apk", v, { sola });
+    window.AloApkLista = (v, sola) => { if (pend && pend.que === "apk" && pend.sola && !sola) pend = null; hay("apk", v, { sola }); };
     window.AloApkFalla = t => App.anotarError("actualizar la APK: " + t);
     window.AloHayInstalador = () => {}; /* lo reemplaza lo de arriba */
     document.addEventListener("keydown", () => { tecla = Date.now(); }, true);

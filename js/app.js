@@ -3597,6 +3597,9 @@ const App = (() => {
   /* estados de WhatsApp (y de otras apps): llegan como historias de esa persona */
   function historiaRecibida(info, h) {
     let k = S.contactos[info.contacto];
+    /* antes no tenía chat contigo y ahora sí: sus estados de antes se juntan con los de ahora (una persona, una ficha) */
+    const suelto = "mxp:" + String(info.persona || "").slice(3), s = info.contacto !== suelto && S.contactos[suelto];
+    if (k && s) { k.historias = (k.historias || []).concat((s.historias || []).filter(x => !(k.historias || []).some(y => y.id === x.id))); delete S.contactos[suelto]; }
     if (!k) k = S.contactos[info.contacto] = { id: info.contacto, persona: info.persona, red: info.red, con: "matrix", nombre: info.nombre, estado: "en_linea", mensaje: info.usuario ? "@" + info.usuario : "", fondo: "f" + (1 + (Math.abs(String(info.persona).length * 7) % 8)) };
     if (info.foto && !k.foto && !k.mxc) k.foto = info.foto;
     const ya = (k.historias || []).find(x => x.id === h.id);

@@ -37,18 +37,20 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
 8. **Llamadas:** ✅ WhatsApp voz y video, ✅ Telegram voz y video, ✅ Aló!↔Aló!, ✅ Instagram (ventana de instagram.com),
    ✅ desde el celu (0.7.5). Falta: **llamadas de grupo** (meowcaller las tiene experimentales; gotd no tiene las de
    grupo), **reflectores de Telegram** (gotd solo conecta directo), y probar todo con cuentas de verdad (Vicente).
-9. **Mapa con las micros de Santiago** (Vicente tiene un proyecto de recorridos que se puede reusar): una pestaña
-   «Mapa» que use esos datos (sin internet también). Standby hasta que Vicente pase el proyecto.
+9. **Mapa con las micros de Santiago:** la base ya está (0.8: `js/mapa.js`, `servidor/mapa.go`). Falta la capa de recorridos: Vicente
+   tiene un proyecto público con ellos (`microtroll-santiago`). Primera idea: tocar una ubicación y ver qué micros pasan cerca.
+9b. **Tu PC es tu tienda** (`ANDROID-LIBRE.md ▸ 2`): que «Conectar mi celu» instale y actualice la APK por el WiFi (depuración inalámbrica).
+9c. **Web Push** desde el servidor propio (`ANDROID-LIBRE.md ▸ 3`): avisos con la app cerrada, también en iPhone. Resuelve la mitad del ítem 2.
 10. **«Aló! edición sistema operativo»** (visión a largo plazo de Vicente): el escritorio de Aló! como shell completo.
 10b. **Correo propio de Aló!** (stand-by, pedido de Vicente): hoy Aló! junta tus cuentas; un servidor de correo propio
    viene después. **Historias de Instagram:** ✅ 0.7.5 (parche del puente, `alo/historias`). Falta: responderlas como
    respuesta a la historia (hoy va como mensaje normal al chat) y publicar tus estados de Aló! como historia de
-   Instagram. **Estados de WhatsApp:** revisar con el diagnóstico de «Errores y problemas» cuando Vicente lo pruebe.
+   Instagram. **Estados de WhatsApp:** la 0.8 trae los de las últimas 24 h; falta que Vicente lo confirme con su cuenta.
 10c. **Stickers propios de Instagram (recortes) automáticos:** Instagram no tiene una API conocida para subir recortes;
    hoy «Llevar a Instagram» deja el PNG y abre Instagram (en el celu). Si alguien encuentra la llamada interna, va en
    `scripts/puentes-alo/` como `alo/sticker`.
-11. **Revisión de seguridad** (pedido explícito para una pasada aparte): llave de firma privada de la APK, ficha firmada,
-    límites del servidor, qué ve el dueño. Hoy lo usa solo Vicente.
+11. **Seguridad:** la revisión está en `SEGURIDAD.md` y se repite con `scripts/rutina.sh`. Lo primero que falta: **llave propia para la APK y
+    la ficha firmada** (la llave la tiene que guardar Vicente, fuera de GitHub).
 12. **Windows Vista/7:** el diseño es Vista/7, pero WebView2 y Go ≥ 1.21 piden Windows 10 o más nuevo. Para correr en
     Vista/7 haría falta otra cáscara (por ejemplo, la app web en un navegador viejo compatible + el servidor armado con
     Go 1.20). Medir primero si vale la pena.
@@ -58,6 +60,15 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 21 dic 2026 · Claude · v0.8.0: no se cae, se actualiza sola, candado y mapas
+Lo pidió Vicente después de probar la 0.7.7. Causas y arreglos en `ERRORES.md ▸ 0.8.0`; cómo funciona, en `CLAUDE.md ▸ 0.8`.
+- Nuevos: `servidor/{huerfanos,vigia,candado,mapa}.go`, `escritorio/sueno.go`, `js/{actualizar,candado,mapa}.js`, `android/…/InstaladorApk.java`,
+  `scripts/puentes-alo/waconnector/`, `scripts/rutina.sh`, `SEGURIDAD.md`, `ANDROID-LIBRE.md`. Prueba: `test/prueba_ocho.js`.
+- Go 1.24 → 1.26.12 en el servidor y la ventana (87 fallas conocidas menos). El puente de WhatsApp sube solo él (`VERSION_WHATSAPP`).
+- Sin probar en equipos de verdad: la APK instalándose sola en un teléfono, los estados y las ubicaciones con un WhatsApp real, Windows 10/11 sin suspenderse.
+- Para Gemini: `.candado`, `.cd-*` (los cubos del patrón y la melodía), `.m-lugar`, `.mp-*` y `.conex` esperan tu crítica. Idea: que al abrir el
+  candado los cubos se armen en el logo.
+
 ### 21 dic 2026 · Claude · v0.7.7: el servidor siempre parte y entrar es fácil
 Vicente quedó afuera: servidor apagado en el PC, contraseña olvidada y el celu pidiendo una dirección. Causas y arreglos en
 `ERRORES.md ▸ 0.7.7`; cómo funciona, en `CLAUDE.md ▸ 0.7.7`.

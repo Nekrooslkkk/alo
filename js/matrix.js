@@ -251,6 +251,7 @@ const Matrix = (() => {
     (d.presence && d.presence.events || []).forEach(e => { presencias[e.sender] = e.content || {}; });
     const unidas = (d.rooms && d.rooms.join) || {};
     let salasNuevas = 0, mensajes = 0;
+    const deEstados = []; /* los estados van al final: primero hay que conocer los chats, para calzar cada estado con su persona */
     Object.entries(unidas).forEach(([rid, r]) => {
       const nueva = !salas[rid];
       if (nueva && !inicial) salasNuevas++;
@@ -272,7 +273,7 @@ const Matrix = (() => {
       if (s.oculta) { App.quitarChat("mx:" + rid); return; }
       /* los estados de WhatsApp llegan a una sala aparte: van a Estados, no a la lista de chats */
       s.estados = !!((s.puente && s.puente.canal === "status@broadcast") || s.tags["cl.alo.estados"]);
-      if (s.estados) { App.quitarChat("mx:" + rid); linea.forEach(e => estadoDeWhatsApp(s, e)); return; }
+      if (s.estados) { App.quitarChat("mx:" + rid); deEstados.push(() => { linea.forEach(e => estadoDeWhatsApp(s, e)); if (r.timeline && r.timeline.limited && r.timeline.prev_batch) estadosDelDia(s, r.timeline.prev_batch); }); return; }
       linea.forEach(e => { if (e.sender === ses.usuario && (e.type === "m.room.message" || e.type === "m.sticker")) s.mios++; });
       publicarSala(s);
       /* llegó la comunidad: sus grupos se vuelven a pintar con su nombre y su foto */
@@ -292,6 +293,7 @@ const Matrix = (() => {
         App.escribiendo(chat, otros.length > 0, otros.map(nombreDe(s)).join(", "));
       }
     });
+    deEstados.forEach(f => f());
     /* la presencia cambió: se repinta a quien corresponda */
     if (!inicial) (d.presence && d.presence.events || []).forEach(e => Object.values(salas).forEach(s => { if (s.otro === e.sender && !s.estados && !s.oculta) publicarSala(s); }));
     /* las reglas de silencio cambiaron: se repintan todos */
@@ -344,6 +346,17 @@ const Matrix = (() => {
 
   /* un estado de WhatsApp (la sala "status@broadcast"): se lo pasa a Estados como historia de esa persona */
   const diag = { estados: 0, estadosViejos: 0 };
+  /* la conexión trae solo los últimos 30: con muchos contactos, eso es media tarde. Aquí se traen todos los de las últimas 24 h */
+  async function estadosDelDia(s, desde) {
+    try {
+      for (let vuelta = 0; desde && vuelta < 12; vuelta++) {
+        const r = await api("GET", "/_matrix/client/v3/rooms/" + encodeURIComponent(s.id) + "/messages?dir=b&limit=60&from=" + encodeURIComponent(desde)), l = r.chunk || [];
+        l.forEach(e => { if (e.state_key === undefined) estadoDeWhatsApp(s, e); });
+        if (!l.length || Date.now() - (l[l.length - 1].origin_server_ts || 0) > 24 * 3600 * 1000) return;
+        desde = r.end;
+      }
+    } catch (e) { App.anotarError("estados de WhatsApp: " + e.message); }
+  }
   function estadoDeWhatsApp(s, e) {
     if (e.type !== "m.room.message" || e.sender === ses.usuario || !e.content || !e.content.msgtype) return;
     diag.estados++;

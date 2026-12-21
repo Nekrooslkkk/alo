@@ -1,52 +1,55 @@
 {
-  "version": "0.7.7",
+  "version": "0.8.0",
   "fecha": "2026-12-21",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 9576957,
-    "sha256": "9d2122f809e7d8a0ba5a8760ab2206f427a748454c456cb8d192e2e9f83c95e2"
+    "bytes": 9875091,
+    "sha256": "028aa49d07ac33d38ce064bee1a53c7c928b6c90e41a150308d11daa923e4ea1"
   },
   "android": {
-    "version": "0.7.7",
+    "version": "0.8.0",
+    "nativo": "0.8.0",
     "archivo": "Alo.apk",
-    "bytes": 823232,
-    "sha256": "48b2ea92aa87079a38f1b89adaef086caaa395013faa6234d6f206f0e9078470"
+    "bytes": 848018,
+    "sha256": "09a50a506e217b10b66bdaed7f7ab574ca9d49d58a36b05eb00c8489490cc706"
   },
   "app": {
-    "version": "0.7.7",
+    "version": "0.8.0",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 647470,
-    "sha256": "b1f4004edaf1e6a02d34917b21c9650c98cfffb80553b61ee406bc1bca27b9ae"
+    "bytes": 668438,
+    "sha256": "5e2126e53d907838c755db057d9cb290f834b4aa868eb4f577223fd0f5062c24"
   },
   "servidor": {
-    "version": "0.7.7",
+    "version": "0.8.0",
+    "nativo": "0.8.0",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 11116544,
-        "sha256": "96dd89f11e12eeebcdcfe240c071dfa93c1b734152e5864f1227b9d88449c0ed"
+        "bytes": 11657216,
+        "sha256": "678ec998c25044950cdf4c709fd5ae3fd8bf8094c3fa27290c8412562a13c98f"
       }
     }
   },
   "escritorio": {
-    "version": "0.7.7",
+    "version": "0.8.0",
+    "nativo": "0.8.0",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 8898560,
-        "sha256": "5a222e708d59d2fe392afbe82812a1210f9c95361e14c4b7ce480418949e12eb"
+        "bytes": 9324544,
+        "sha256": "5dd62ce7a70e1cb4a178e4f60c7c5701cbb3e5da8e9c2ff3e1046f7a3162bc39"
       }
     }
   },
   "puentes": {
     "mautrix-whatsapp": {
-      "version": "26.11.3",
+      "version": "26.12.1",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-whatsapp-windows-amd64.zip",
-          "bytes": 12151823,
-          "sha256": "e246819943e754ee1f6caa6a690022f781e8543cf5db4da619e271d73166efba"
+          "bytes": 12154883,
+          "sha256": "e011e998b28797ecb913be6f844dbd87078218ff624865c24ab715bbdcf03cce"
         }
       }
     },
@@ -81,12 +84,12 @@
       }
     },
     "alo-llamadas": {
-      "version": "0.7.7",
+      "version": "0.8.0",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/alo-llamadas-windows-amd64.zip",
-          "bytes": 20522763,
-          "sha256": "94b35871a3a889de696e9407a5ba5579d4312956dad8abe60f88e5a68279db37"
+          "bytes": 20574980,
+          "sha256": "e909dfd351bec4d17b121bef7e545e74bcc7a37438bc6a08da3a0b8987514204"
         }
       }
     }

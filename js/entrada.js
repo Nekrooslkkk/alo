@@ -64,6 +64,7 @@ const Entrada = (() => {
       entrar: async b => {
         b.disabled = true; b.classList.add("va");
         let j = await window.aloEntrarPC(b.dataset.usuario);
+        if (esCandado(j) && typeof window.aloEntrarPCCon !== "function") return o.modo("entrar"); /* ventana vieja: con la contraseña */
         if (esCandado(j)) { puesto = ""; j = await abrirCandado(p, j, k => window.aloEntrarPCCon(b.dataset.usuario, k), pintarCuentas); if (!j) return; Candado.recordar(j.tipoCandado, j.claveCandado).catch(() => {}); }
         if (j.error || !j.access_token) { puesto = ""; pintarCuentas(); return falla(j.error || "No se pudo entrar."); }
         o.entrarCon(hs, j).catch(e => falla(e.message));

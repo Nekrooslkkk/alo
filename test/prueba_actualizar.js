@@ -34,7 +34,7 @@ async function hasta(fn, ms = 30000) { const fin = Date.now() + ms; while (Date.
   fs.writeFileSync(path.join(app, 'alo-config.js'), '');
   zip(path.join(desc, 'app.zip'), app, 'index.html', 'alo-config.js');
   const srvNuevo = path.join(desc, 'AloServidor-nuevo');
-  execFileSync('go', ['build', '-ldflags', '-X main.VERSION=9.9.9', '-o', srvNuevo, '.'], { cwd: path.join(RAIZ, 'servidor'), env: Object.assign({}, process.env, { GOTOOLCHAIN: 'local' }) });
+  execFileSync('go', ['build', '-ldflags', '-X main.VERSION=9.9.9', '-o', srvNuevo, '.'], { cwd: path.join(RAIZ, 'servidor'), env: Object.assign({}, process.env, { GOTOOLCHAIN: 'go1.26.12' }) });
   fs.copyFileSync(PUENTE, path.join(tmp, 'puente-prueba')); fs.chmodSync(path.join(tmp, 'puente-prueba'), 0o755);
   zip(path.join(desc, 'puentes', 'puente-prueba.zip'), tmp, 'puente-prueba');
   /* una app "trampa": dice ser 9.9.10 pero su huella no calza → no se puede usar */

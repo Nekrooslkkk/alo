@@ -176,9 +176,8 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 /* administración: solo desde este mismo PC y con la clave secreta de config.json (la leen los programas de este PC) */
 func (s *Servidor) admin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ip := net.ParseIP(ipDe(r))
 		clave := r.Header.Get("X-Alo-Admin")
-		if ip == nil || !ip.IsLoopback() || s.cfg.Admin == "" || subtle.ConstantTimeCompare([]byte(clave), []byte(s.cfg.Admin)) != 1 {
+		if !desdeEstePC(r) || s.cfg.Admin == "" || subtle.ConstantTimeCompare([]byte(clave), []byte(s.cfg.Admin)) != 1 {
 			fallo(w, 403, "M_FORBIDDEN", "Solo se administra desde el PC del servidor")
 			return
 		}

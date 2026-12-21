@@ -35,7 +35,7 @@ python3 -m http.server 8731
 Sin servidor, pon cualquier nombre y una contraseña: la cuenta es **local** (vive en este navegador). Entras con
 **chats de muestra** inventados para probar todo. Los apagas en *Cuentas* ▸ *Muestra*.
 
-## Descargas (0.7)
+## Descargas (0.8)
 
 | | Qué es | Dónde |
 |---|---|---|
@@ -46,6 +46,17 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 **Desde la 0.6 todo se actualiza solo** (ver abajo): esta es la última vez que hay que instalar a mano.
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
+
+## Lo nuevo de la 0.8: no se cae y se cuida sola
+- **WhatsApp e Instagram no se quedan pegados:** Aló! los revisa cada 30 segundos y los levanta solo. Si uno se está reconectando, lo ves
+  arriba de tus chats; si la app te cerró la sesión de verdad (WhatsApp lo hace si no usas el celu en más de 14 días), sale un botón para volver.
+- **Se actualiza al tiro y sola:** sin tocar nada. Si estás escribiendo, en una llamada o con música, espera; después vuelve al mismo chat con
+  lo que tenías escrito. Si no puede, aparece el botón verde **Actualizar**. La APK (Android 12 o más nuevo) se cambia cuando sales de Aló!.
+- **Candado:** patrón, PIN o **una melodía que inventas tú**. Es el mismo en el PC y el celu (*Opciones ▸ Seguridad*). Ahí también cambias tu
+  contraseña y cierras a distancia un equipo que perdiste.
+- **Ubicaciones con mapa** (© OpenStreetMap): las que te mandan se ven, y la tuya llega a WhatsApp y Telegram como ubicación de verdad.
+- **Estados de WhatsApp:** los de las últimas 24 horas también al conectar.
+- [`SEGURIDAD.md`](SEGURIDAD.md): qué protege y qué no. [`ANDROID-LIBRE.md`](ANDROID-LIBRE.md): qué hacer cuando Google restrinja las APK.
 
 ## Lo nuevo de la 0.7.7: entrar es fácil
 - **En tu PC:** un clic en tu nombre y estás adentro, **sin contraseña**. Si quieres ponerte una nueva, no te pide la vieja.
@@ -119,6 +130,7 @@ Aló! conecta tus cuentas de verdad usando **tecnología no oficial**. Funciona,
   a Aló! (siguen llegando a tu celu normal). Quien maneje el servidor puede ver lo que pasa por él: **no instales el
   servidor de otra persona si no confías en ella**.
 - **Las llamadas de WhatsApp y Telegram salen con la cuenta del dueño del servidor.**
+- **La seguridad, puerta por puerta,** está en [`SEGURIDAD.md`](SEGURIDAD.md).
 - **La APK de prueba está firmada con una llave pública** (`android/alo-pruebas.jks`): sirve para probar, no para
   repartirla masivamente. Antes de Google Play se cambia por una llave privada.
 - **Aló! no es un producto terminado**: es un proyecto personal, sin garantías. Los errores se anotan solos en tu
@@ -193,12 +205,12 @@ detecta solo (`servidor/afuera.go`) y la muestra con el código en *Cuentas cone
 
 ## Se actualiza sola, como una empresa (0.6)
 
-Se publica una versión (`bash scripts/empaquetar.sh todo` + push) y en menos de una hora todos se ponen al día:
-- **El servidor** lee la ficha cada hora: baja la app web nueva y la sirve al tiro, actualiza los puentes y se baja
+Se publica una versión (`bash scripts/empaquetar.sh todo` + push) y en unos 5 minutos todos se ponen al día:
+- **El servidor** lee la ficha cada 5 minutos: baja la app web nueva y la sirve al tiro, actualiza los puentes y se baja
   a sí mismo a `%APPDATA%\Alo\servidor\bin` y se reinicia con esa versión. Si una huella no calza, se bota.
-- **Aló! para Windows** y **la APK** bajan la app web nueva (con su huella) y avisan «toca para recargar». Si cambia
-  la cáscara misma (la ventana o la APK), avisan que hay un instalador nuevo.
-- La web (GitHub Pages o la que sirve el servidor) avisa sola cuando hay versión nueva.
+- **Aló! para Windows** y **la APK** bajan la app web nueva (con su huella) y la ponen solas cuando no
+  estás en algo. Si cambia la cáscara misma (la ventana o la APK), también se cambia sola; en Android 11 o más viejo hay que decirle que sí a Android.
+- La web (GitHub Pages o la que sirve el servidor) se recarga sola cuando hay versión nueva.
 
 ## Qué trae
 

@@ -54,7 +54,7 @@ type App struct {
 type Pieza struct {
 	Version  string              `json:"version"`
 	Nativo   string              `json:"nativo,omitempty"` // en qué versión cambió de verdad el programa (0.8): si no cambió, no se reinicia nada
-	Archivos map[string]*Archivo `json:"archivos"` // por plataforma: windows-amd64, linux-amd64…
+	Archivos map[string]*Archivo `json:"archivos"`         // por plataforma: windows-amd64, linux-amd64…
 }
 
 /* desde qué versión vale la pena cambiar el programa */

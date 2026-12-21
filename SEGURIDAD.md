@@ -1,0 +1,36 @@
+# SEGURIDAD.md — qué protege Aló!, qué no, y qué falta
+
+Revisión del 21 dic 2026 (0.8). Se repite sola: `bash scripts/rutina.sh` corre al empezar cada sesión.
+
+## Cómo se entra a una cuenta, y qué cuida cada puerta
+| Puerta | Quién puede usarla | Qué la cuida |
+|---|---|---|
+| Un clic en el PC del servidor | Quien esté sentado en ese PC, con tu sesión de Windows abierta | Clave de administración (`config.json`) que las páginas web no pueden mandar, el pedido tiene que venir de este mismo PC, y **tu candado** si lo pusiste |
+| «Es mío» en el celu | Quien esté en tu WiFi **y además** alguien diga que sí en tu PC | Número que tiene que calzar, 2 minutos, una sola vez, 8 intentos cada 10 min, no funciona desde internet, y **tu candado** |
+| Código de 6 números | Quien vea el código en tu PC | 5 minutos, una sola vez, 6 intentos por equipo |
+| Usuario y contraseña | Quien la sepa | Solo se guarda su huella (bcrypt): **ni Aló! ni Claude pueden decirte cuál es**. Espera tras varios errores |
+| Inicio ▸ Aló! ▸ Cambiar una contraseña | Quien esté en tu PC | Es el rescate: pone una nueva y **saca el candado**. Por eso el PC necesita clave de Windows |
+
+**El candado** (patrón, PIN o melodía): uno por cuenta, el mismo en el PC y el celu. En el servidor se guarda su huella (bcrypt) y en
+cada equipo otra (PBKDF2, 210.000 vueltas). Cinco errores y a esperar: 30 s, 1 min, 2 min… hasta 30 min. Con el candado puesto,
+los avisos no dicen quién escribió ni qué. **Equipos con tu cuenta:** se ven y se cierran a distancia, al tiro.
+
+## Lo que el candado NO protege
+- Tus archivos si alguien abre **tu Windows**: el registro de mensajes está en el disco sin cifrar. Para eso son la clave de Windows y BitLocker.
+- El tráfico en un **WiFi ajeno**: en tu casa el celu le habla al PC por `http`, sin cifrar. Fuera de casa, usa la dirección `https` (Funnel).
+- A quien maneje el servidor: puede ver lo que pasa por él (`LEEME.md ▸ Riesgos`).
+
+## Encontrado y arreglado en esta revisión
+- **48 fallas conocidas en el servidor y 39 en Aló!.exe** (`govulncheck`): venían de Go 1.24, que ya no recibe parches. Se pasó a Go 1.26.12
+  y a las últimas `golang.org/x/…`. Quedaron en **cero**, y la rutina avisa si aparece una nueva.
+- **Un clic en el PC abría cualquier cuenta** sin nada más: ahora pide el candado si lo hay.
+- **Cerrar un equipo a distancia** no cortaba la conexión que ya tenía abierta (podía recibir mensajes hasta 30 s más): ahora se corta al tiro.
+- La administración aceptaba pedidos de este PC aunque llegaran con otro nombre (Funnel también llega como 127.0.0.1): ahora exige que sea de verdad local.
+
+## Lo que falta (en orden)
+1. **Llave propia para la APK y ficha firmada.** Hoy la APK se firma con `android/alo-pruebas.jks`, que es pública a propósito, y lo que se
+   baja se comprueba con su huella, pero la huella viene del mismo lugar que el archivo: quien entre a la cuenta de GitHub de Vicente podría
+   publicar un Aló! falso y todos lo instalarían solos. **Mientras tanto: verificación en dos pasos en GitHub.** El arreglo de fondo es una
+   llave que guarda Vicente (fuera de GitHub) y que Aló! comprueba antes de instalar. Cambiar la llave de la APK obliga a reinstalarla una vez.
+2. **Cifrar el registro en el disco** con una llave atada a tu usuario de Windows (DPAPI).
+3. **https también adentro de la casa** (certificado propio que el celu aprende al vincularse).

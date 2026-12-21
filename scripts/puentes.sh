@@ -10,6 +10,8 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
 # muestra el número que hay que tocar en el celu) + los parches de Aló! (scripts/parchar_puentes.py).
 # VERSION_PUENTES es la que ve el servidor para saber si hay que actualizar (súbela cuando cambie algo de aquí).
 VERSION_PUENTES="${VERSION_PUENTES:-26.11.3}"
+# 0.8: si solo cambia uno, se sube solo el suyo (así a la gente no se le reinician los otros)
+VERSION_WHATSAPP="${VERSION_WHATSAPP:-26.12.1}"
 V_WHATSAPP="v0.2611.1-0.20261211115026-48fd7c58901d"
 V_META="v0.2611.1-0.20261211142633-da2e1c8ec0a3"
 V_TELEGRAM="v0.2611.0"
@@ -19,7 +21,8 @@ SAL="$RAIZ/descargas/puentes"; TMP="$RAIZ/dist/puentes"
 mkdir -p "$SAL" "$TMP/src"
 command -v "$CC" >/dev/null || { echo "Falta MinGW: apt-get install -y gcc-mingw-w64-x86-64"; exit 1; }
 dir_de() { GOOS= GOARCH= go mod download -json "$1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Dir"])'; }
-armar() { # módulo versión paquete programa
+armar() { # módulo versión paquete programa [versión de Aló!]
+  local VERSION_PUENTES="${5:-$VERSION_PUENTES}"
   local zip="$SAL/$4-windows-amd64.zip"
   if [ -z "${PUENTES_FORZAR:-}" ] && [ -f "$zip" ] && [ "$(cat "$SAL/$4.version" 2>/dev/null)" = "$VERSION_PUENTES" ]; then
     echo "$4 $VERSION_PUENTES ya está armado"; return
@@ -37,7 +40,7 @@ armar() { # módulo versión paquete programa
   echo "$VERSION_PUENTES" > "$SAL/$4.version"
   ls -la "$zip"
 }
-armar mautrix-whatsapp "$V_WHATSAPP" ./cmd/mautrix-whatsapp mautrix-whatsapp
+armar mautrix-whatsapp "$V_WHATSAPP" ./cmd/mautrix-whatsapp mautrix-whatsapp "$VERSION_WHATSAPP"
 armar mautrix-meta "$V_META" ./cmd/mautrix-instagram mautrix-instagram
 armar mautrix-meta "$V_META" ./cmd/mautrix-meta mautrix-meta
 armar mautrix-telegram "$V_TELEGRAM" ./cmd/mautrix-telegram mautrix-telegram
