@@ -66,11 +66,11 @@ func (s *Servidor) prepararWeb() {
 }
 
 func (s *Servidor) actualizarSolo(reiniciar func(string)) {
-	espera := 20 * time.Second // que primero encienda todo tranquilo
+	espera := 6 * time.Second
 	if v, err := strconv.Atoi(os.Getenv("ALO_ACTUALIZAR_ESPERA")); err == nil && v >= 0 {
 		espera = time.Duration(v) * time.Second // para las pruebas
 	}
-	cada := time.Hour
+	cada := 5 * time.Minute // la ficha pesa 3 KB: cuando sale una versión nueva, llega al tiro
 	if v, err := strconv.Atoi(os.Getenv("ALO_ACTUALIZAR_CADA")); err == nil && v > 0 {
 		cada = time.Duration(v) * time.Second // para las pruebas
 	}
@@ -127,7 +127,7 @@ func (s *Servidor) revisarVersiones(reiniciar func(string)) {
 			log.Printf("app web actualizada a la %s", f.App.Version)
 			hecho = append(hecho, "app actualizada a la "+f.App.Version)
 			s.mu.Lock()
-			s.avanzar() // los equipos conectados se enteran en su próximo /sync
+			s.avisarAlo()
 			s.mu.Unlock()
 		}
 	}
@@ -136,7 +136,7 @@ func (s *Servidor) revisarVersiones(reiniciar func(string)) {
 		hecho = append(hecho, s.gestor.actualizarPuentes(ctx, f)...)
 	}
 	/* 3. el servidor mismo */
-	if a := f.Servidor.Mia(); a != nil && comun.Mayor(f.Servidor.Version, VERSION) {
+	if a := f.Servidor.Mia(); a != nil && comun.Mayor(f.Servidor.Cambio(), VERSION) {
 		dest := filepath.Join(s.carpeta, "bin", exe("AloServidor"))
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err == nil {
 			os.Remove(dest + ".viejo")
@@ -186,14 +186,12 @@ func (g *Gestor) actualizarPuentes(ctx context.Context, f *comun.Ficha) []string
 	g.mu.Unlock()
 	hecho := []string{}
 	for _, c := range cambios {
-		if err := g.instalarPrograma(ctx, c.programa, c.version, c.a); err != nil {
+		if err := g.instalarPrograma(ctx, c.programa, c.version, c.a); err != nil { // se baja con el puente andando
 			log.Printf("no se pudo actualizar el puente %s: %v", c.id, err)
 			hecho = append(hecho, "no se pudo actualizar "+c.id)
 			continue
 		}
-		g.apagar(c.id)
-		time.Sleep(time.Second)
-		_ = g.encender(c.id)
+		g.reiniciar(c.id, "versión "+c.version)
 		hecho = append(hecho, c.id+" actualizado a la "+c.version)
 	}
 	return hecho

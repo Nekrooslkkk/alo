@@ -3,7 +3,10 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -31,3 +34,23 @@ func esconderConsola() bool { return false }
 func sinVentanaNueva(cmd *exec.Cmd) {}
 
 func consolaParaComandos() {}
+
+func procesosVivos() []procesoVivo {
+	l := []procesoVivo{}
+	ds, _ := os.ReadDir("/proc")
+	for _, d := range ds {
+		pid, err := strconv.Atoi(d.Name())
+		if err != nil {
+			continue
+		}
+		ruta, err := os.Readlink("/proc/" + d.Name() + "/exe")
+		if err != nil {
+			continue
+		}
+		cwd, _ := os.Readlink("/proc/" + d.Name() + "/cwd")
+		l = append(l, procesoVivo{pid, strings.TrimSuffix(ruta, " (deleted)"), cwd})
+	}
+	return l
+}
+
+func matarProceso(pid int) { _ = syscall.Kill(pid, syscall.SIGKILL) }

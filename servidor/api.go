@@ -164,6 +164,8 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	m.HandleFunc("POST /_alo/admin/invitacion", s.admin(s.adminInvitacion))
 	s.rutasExtra(m)
 	s.rutasEntrada(m)
+	s.rutasCandado(m)
+	m.HandleFunc("GET /_alo/mapa/{z}/{x}/{y}", s.auth(s.cuadritoMapa))
 	if s.gestor != nil {
 		s.gestor.rutas(m)
 	}
@@ -185,18 +187,28 @@ func (s *Servidor) admin(h http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Servidor) adminClave(w http.ResponseWriter, r *http.Request) {
-	var c struct{ Usuario, Clave string }
+	var c struct{ Usuario, Clave, Candado string }
 	if leerJSON(r, &c) != nil || len(c.Clave) < 6 {
 		fallo(w, 400, "M_WEAK_PASSWORD", "La contraseña nueva necesita al menos 6 caracteres")
+		return
+	}
+	s.mu.Lock()
+	u := s.usuarioPorNombre(c.Usuario)
+	s.mu.Unlock()
+	if u == nil {
+		fallo(w, 404, "M_NOT_FOUND", "No existe la cuenta "+c.Usuario)
+		return
+	}
+	/* desde la ventana de Aló! hay que abrir el candado; el de rescate (Inicio ▸ Cambiar una contraseña) lo saca */
+	rescate := r.Header.Get("X-Alo-Rescate") == "1"
+	if !rescate && !s.abreCandado(w, u.ID, c.Candado) {
 		return
 	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte(c.Clave), bcrypt.DefaultCost)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u := s.usuarioPorNombre(c.Usuario)
-	if u == nil {
-		fallo(w, 404, "M_NOT_FOUND", "No existe la cuenta "+c.Usuario)
-		return
+	if rescate && s.candados[u.ID] != nil {
+		s.guardar(&Registro{K: "candado", Usr: u.ID, Cand: &Candado{Puesto: ahoraMs()}})
 	}
 	s.guardar(&Registro{K: "clave", Usr: u.ID, Clave: string(hash)})
 	log.Printf("contraseña nueva para %s (desde este PC)", u.ID)
@@ -276,9 +288,9 @@ func (s *Servidor) esDueno(ses *Sesion, r *http.Request) bool {
 		return false
 	}
 	s.mu.Lock()
-	dueno := s.cfg.Dueno
+	manda := ses.Usuario == s.cfg.Dueno || s.cfg.Duenos[ses.Usuario]
 	s.mu.Unlock()
-	return ses.Usuario == dueno || desdeEstePC(r)
+	return manda || desdeEstePC(r)
 }
 
 func (s *Servidor) auth(h manejador) http.HandlerFunc {
@@ -302,6 +314,8 @@ func (s *Servidor) auth(h manejador) http.HandlerFunc {
 					return
 				}
 			}
+		} else {
+			s.vistoSesion[tok] = ahoraMs()
 		}
 		s.mu.Unlock()
 		if ses == nil {

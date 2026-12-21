@@ -63,8 +63,9 @@ const Entrada = (() => {
       copiar: async b => { const t = await window.aloRegistros(); try { await navigator.clipboard.writeText(t); b.textContent = "Copiado ✓"; } catch (e) { b.textContent = "No se pudo copiar"; } },
       entrar: async b => {
         b.disabled = true; b.classList.add("va");
-        const j = await window.aloEntrarPC(b.dataset.usuario);
-        if (j.error || !j.access_token) { b.disabled = false; b.classList.remove("va"); return falla(j.error || "No se pudo entrar."); }
+        let j = await window.aloEntrarPC(b.dataset.usuario);
+        if (esCandado(j)) { puesto = ""; j = await abrirCandado(p, j, k => window.aloEntrarPCCon(b.dataset.usuario, k), pintarCuentas); if (!j) return; Candado.recordar(j.tipoCandado, j.claveCandado).catch(() => {}); }
+        if (j.error || !j.access_token) { puesto = ""; pintarCuentas(); return falla(j.error || "No se pudo entrar."); }
         o.entrarCon(hs, j).catch(e => falla(e.message));
       },
       nueva: () => claveNueva(o, cuentas, () => { puesto = ""; pintarCuentas(); })
@@ -73,7 +74,7 @@ const Entrada = (() => {
     oir(p, acciones);
     let cuentas = [];
     const pintarCuentas = () => {
-      const ficha = c => `<button type="button" class="le-cuenta" data-e="entrar" data-usuario="${esc(c.usuario)}">${avatarHtml(o.usuario && o.usuario.usuario === c.usuario ? o.usuario : { nombre: c.nombre || c.usuario.slice(1) }, 54, { titulo: false, punto: false })}<span><b>${esc(c.nombre || c.usuario)}</b><small>Entrar · estás en tu PC, no necesitas contraseña</small></span>${glifo("g-flecha", "")}</button>`;
+      const ficha = c => `<button type="button" class="le-cuenta" data-e="entrar" data-usuario="${esc(c.usuario)}">${avatarHtml(o.usuario && o.usuario.usuario === c.usuario ? o.usuario : { nombre: c.nombre || c.usuario.slice(1) }, 54, { titulo: false, punto: false })}<span><b>${esc(c.nombre || c.usuario)}</b><small>${c.candado ? "Entrar con tu " + Candado.TIPOS[c.candado].toLowerCase() : "Entrar · estás en tu PC, no necesitas contraseña"}</small></span>${glifo("g-flecha", "")}</button>`;
       const primera = cuentas.find(c => o.usuario && c.usuario === o.usuario.usuario) || cuentas[0], resto = cuentas.filter(c => c !== primera);
       poner("cuentas", `${ficha(primera)}<div class="le-error" role="alert"></div>${resto.length ? `<details class="le-otras"><summary>No soy ${esc(primera.nombre || primera.usuario)}</summary>${resto.map(ficha).join("")}</details>` : ""}<div class="le-enlaces">${enlace("nueva", "Poner una contraseña nueva")}${otras}${enlace("crear", "Crear otra cuenta")}</div>`);
     };
@@ -99,6 +100,22 @@ const Entrada = (() => {
       await espera(900);
     }
   }
+  /* el candado de la cuenta (servidor/candado.go): se pide las veces que haga falta. null = se arrepintió */
+  const esCandado = r => !!r && /^ALO_CANDADO/.test(r.errcode || "");
+  async function abrirCandado(p, r, probar, volver) {
+    let aviso = "", seguir = true;
+    while (seguir) {
+      p.innerHTML = `<div class="le-caja"><div class="cd-aqui"></div><p class="le-chica" role="alert">${esc(aviso)}</p><div class="le-enlaces"><button type="button" class="lg-modo" data-dejar>Volver</button></div><p class="le-chica">¿Lo olvidaste? En este PC: Inicio ▸ Aló! ▸ «Cambiar una contraseña» lo saca.</p></div>`;
+      const dejar = new Promise(ok => { $("[data-dejar]", p).addEventListener("click", ev => { ev.stopPropagation(); ok(null); }); });
+      const k = await Promise.race([Candado.pedir($(".cd-aqui", p), r.tipo || "pin", "Abre tu candado para entrar"), dejar]);
+      if (!k) { seguir = false; break; }
+      const n = await probar(k.clave);
+      if (!esCandado(n)) return Object.assign(n, { tipoCandado: r.tipo, claveCandado: k.clave });
+      r = n; aviso = n.errcode === "ALO_CANDADO_ESPERA" ? "Demasiados intentos. Espera " + n.segundos + " s." : "No es ese. Prueba de nuevo.";
+    }
+    volver();
+    return null;
+  }
   function claveNueva(o, cuentas, volver) {
     const p = o.panel, u = cuentas.find(c => o.usuario && c.usuario === o.usuario.usuario) || cuentas[0];
     p.innerHTML = `<form class="le-caja le-clave"><b class="le-tit">Contraseña nueva para ${esc(u.nombre || u.usuario)}</b><p>Solo la necesitas para entrar con usuario y contraseña en otro equipo. Tu usuario es <b>${esc(u.usuario.slice(1).split(":")[0])}</b>.</p>
@@ -108,11 +125,12 @@ const Entrada = (() => {
     oir(p, { volver });
     $("form", p).onsubmit = async ev => {
       ev.preventDefault();
-      const c = $("#leClave", p).value, mal = t => { $(".le-error", p).textContent = t; };
+      const c = $("#leClave", p).value, mal = t => { const x = $(".le-error", p); if (x) x.textContent = t; };
       if (c.length < 6) return mal("Tiene que tener 6 caracteres o más.");
-      const r = await window.aloClaveNueva(u.usuario, c);
+      let r = await window.aloClaveNueva(u.usuario, c), k = "";
+      if (esCandado(r)) { r = await abrirCandado(p, r, x => { k = x; return window.aloClaveNuevaCon(u.usuario, c, x); }, volver); if (!r) return; }
       if (r.error) return mal(r.error);
-      const j = await window.aloEntrarPC(u.usuario);
+      const j = k ? await window.aloEntrarPCCon(u.usuario, k) : await window.aloEntrarPC(u.usuario);
       if (j.error) return mal(j.error);
       o.entrarCon(CFG.servidor, j).catch(e => mal(e.message));
     };
@@ -179,7 +197,7 @@ const Entrada = (() => {
   function preguntar(x) {
     if (typeof window.aloTraer === "function") try { window.aloTraer(); } catch (e) { /* igual se ve al abrir Aló! */ }
     Sonido.tocar("conectar");
-    Ventanas.abrir({ id: "entrar:" + x.id, titulo: "¿Dejas entrar a este equipo?", icono: glifo("g-cuentas", ""), ancho: 420, alto: 400, sinMax: true, redimensionable: false, contenido: cuerpo => {
+    Ventanas.abrir({ id: "entrar:" + x.id, titulo: "¿Dejas entrar a este equipo?", icono: glifo("g-cuentas", ""), ancho: 420, alto: 470, sinMax: true, redimensionable: false, contenido: cuerpo => {
       cuerpo.innerHTML = `<div class="le-pregunta"><b class="le-tit">${esc(x.equipo)} quiere entrar a tu cuenta</b><p>En ese equipo tiene que salir este mismo número:</p><div class="le-numero">${esc(x.numero)}</div>
         <p class="nota">Va a ver <b>todos tus chats</b>, también los de WhatsApp e Instagram. Si no eres tú quien lo está pidiendo, di que no.</p>
         <div class="le-botones"><button type="button" class="btn-aero" data-r="si">Sí, soy yo</button><button type="button" class="btn" data-r="no">No</button></div></div>`;
@@ -188,8 +206,12 @@ const Entrada = (() => {
         if (!b) return;
         $$("button", cuerpo).forEach(y => { y.disabled = true; });
         const si = b.dataset.r === "si";
-        try { await Matrix.alo("POST", "/_alo/entrar/responder", { id: x.id, si }); if (si) App.toast({ titulo: "Listo", texto: x.equipo + " ya puede entrar." }); }
-        catch (er) { App.toast({ titulo: "No se pudo", texto: er.message }); }
+        const mandar = candado => Matrix.alo("POST", "/_alo/entrar/responder", { id: x.id, si, candado }).catch(er => { if (esCandado({ errcode: er.codigo })) return Object.assign({ errcode: er.codigo }, er.datos); throw er; });
+        try {
+          let r = await mandar("");
+          if (esCandado(r)) { r = await abrirCandado($(".le-pregunta", cuerpo), r, mandar, () => Ventanas.cerrar("entrar:" + x.id)); if (!r) return; }
+          if (si) App.toast({ titulo: "Listo", texto: x.equipo + " ya puede entrar." });
+        } catch (er) { App.toast({ titulo: "No se pudo", texto: er.message }); }
         Ventanas.cerrar("entrar:" + x.id);
         if (si) Ventanas.cerrar("vincular");
       });

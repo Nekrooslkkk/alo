@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const puertoLlamadas = 29331
+const puertoLlamadas = 29331 // si no se pudiera pedir uno libre
 
 type Llamadas struct {
 	s       *Servidor
@@ -31,7 +31,7 @@ type Llamadas struct {
 }
 
 func nuevasLlamadas(s *Servidor, carpeta string) *Llamadas {
-	l := &Llamadas{s: s, clave: aleatorio(32), puerto: puertoLlamadas, carpeta: carpeta}
+	l := &Llamadas{s: s, clave: aleatorio(32), puerto: puertoLibre(puertoLlamadas), carpeta: carpeta}
 	if p, err := strconv.Atoi(os.Getenv("ALO_LLAMADAS_PUERTO")); err == nil && p > 0 {
 		l.puerto = p
 	}
@@ -87,6 +87,7 @@ func (l *Llamadas) cuidar() {
 			continue
 		}
 		_ = os.MkdirAll(l.vivo.carpeta, 0o700)
+		g.cerrarHuerfanos(l.vivo)
 		cmd := exec.Command(prog, "-datos", l.vivo.carpeta, "-puerto", strconv.Itoa(l.puerto))
 		cmd.Env = append(os.Environ(), "ALO_LLAMADAS_CLAVE="+l.clave) // la clave no va en la línea de comandos
 		/* Telegram: la misma clave de la app (api_id/api_hash) que usa el puente de Telegram */

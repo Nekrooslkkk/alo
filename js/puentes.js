@@ -3,7 +3,7 @@
    las tarjetas de cada app (conectada o no), y el asistente paso a paso para entrar:
      - WhatsApp: escanear un QR desde el celular, o un código de 8 letras (si Aló! está en el mismo celular).
      - Instagram y Messenger: usuario y contraseña (y el código de verificación si lo piden).
-     - Telegram: tu número y el código que te llega a Telegram (o un QR). El dueño del servidor la activa una vez.
+     - Telegram: tu número y el código que te llega a Telegram (o un QR). Se activa una vez, con una clave gratis de my.telegram.org.
    La app le habla al servidor por /_alo/puentes; el servidor le pasa todo al puente a nombre de quien pide. */
 "use strict";
 const Puentes = (() => {
@@ -57,7 +57,7 @@ const Puentes = (() => {
     }
     if (p.estado === "bajando") return { txt: "Preparando (se baja una sola vez)…", cl: "ambar" };
     if (p.estado === "encendiendo") return { txt: "Encendiendo…", cl: "ambar" };
-    if (p.estado === "falta_config") return { txt: p.configurable ? "Actívala una vez (2 minutos)" : "El dueño del servidor tiene que activarla", cl: "gris" };
+    if (p.estado === "falta_config") return { txt: p.configurable ? "Actívala una vez (2 minutos)" : "Se activa una vez, desde Aló! en el PC", cl: "gris" };
     if (p.estado === "falla") return { txt: "Tuvo un problema: toca para ver", cl: "rojo" };
     return { txt: "Sin conectar", cl: "gris" };
   }
@@ -403,10 +403,10 @@ const Puentes = (() => {
     return n;
   }
 
-  /* Telegram necesita una "clave de app" del dueño del servidor (gratis, en my.telegram.org) */
+  /* Telegram necesita una "clave de app" por servidor (gratis, en my.telegram.org) */
   function telegramClave(ctx, p) {
     if (!p.configurable) {
-      pintar(ctx, `<div class="pt-error">Telegram todavía no está activado en este servidor.</div><p class="pt-instr">Pídele al dueño del servidor de Aló! que entre a Aló! ▸ Cuentas conectadas ▸ Telegram, y siga los pasos (le toma 2 minutos, una sola vez).</p>`);
+      pintar(ctx, `<p class="pt-instr"><b>Telegram se activa una sola vez, en el PC del servidor.</b></p><ol class="pt-pasos"><li>Abre Aló! en ese PC y entra con un clic.</li><li>Cuentas conectadas ▸ Telegram: son 2 minutos.</li><li>Vuelve aquí y pon tu número.</li></ol>`);
       return;
     }
     const c = pintar(ctx, `<p class="pt-instr">Telegram pide que cada servidor tenga su propia «clave de app». Es gratis y se hace una sola vez:</p>

@@ -98,6 +98,20 @@ func parpadear() {
 	})
 }
 
+/* ¿la ventana está a la vista? (no en la bandeja ni minimizada) */
+func ventanaVisible() bool {
+	ventanaMu.Lock()
+	w := ventana
+	ventanaMu.Unlock()
+	if w == nil {
+		return false
+	}
+	h := uintptr(w.Window())
+	v, _, _ := pIsWindowVisible.Call(h)
+	i, _, _ := pIsIconic.Call(h)
+	return v != 0 && i == 0
+}
+
 func traerAlFrente() {
 	ventanaMu.Lock()
 	w := ventana
@@ -178,14 +192,14 @@ var revisarYa = make(chan struct{}, 1)
 
 func actualizarSolo() {
 	select {
-	case <-time.After(15 * time.Second):
+	case <-time.After(4 * time.Second):
 	case <-revisarYa:
 	}
 	for {
 		ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Minute)
 		if f, err := comun.LeerFicha(ctx); err == nil {
 			/* el .exe mismo: se baja a %LOCALAPPDATA%\Alo\bin (sin permisos de administrador) y se estrena al reabrir */
-			if a := f.Escritorio.Mia(); a != nil && comun.Mayor(f.Escritorio.Version, VERSION) && comun.Mayor(f.Escritorio.Version, exeBajado()) {
+			if a := f.Escritorio.Mia(); a != nil && comun.Mayor(f.Escritorio.Cambio(), VERSION) && comun.Mayor(f.Escritorio.Cambio(), exeBajado()) {
 				if bajarExe(ctx, a, f.Escritorio.Version) == nil {
 					evaluar(fmt.Sprintf("window.AloExeNuevo&&window.AloExeNuevo(%q)", f.Escritorio.Version))
 				}
@@ -203,7 +217,7 @@ func actualizarSolo() {
 		}
 		cancelar()
 		select {
-		case <-time.After(6 * time.Hour):
+		case <-time.After(5 * time.Minute): // la ficha pesa 3 KB: lo nuevo llega al tiro
 		case <-revisarYa:
 		}
 	}
@@ -427,6 +441,20 @@ func main() {
 	_ = w.Bind("aloEntrarPC", func(usuario string) map[string]any {
 		return pedirAdmin("/_alo/admin/entrar", map[string]string{"usuario": usuario})
 	})
+	_ = w.Bind("aloEntrarPCCon", func(usuario, candado string) map[string]any {
+		return pedirAdmin("/_alo/admin/entrar", map[string]string{"usuario": usuario, "candado": candado})
+	})
+	_ = w.Bind("aloClaveNuevaCon", func(usuario, clave, candado string) map[string]any {
+		return pedirAdmin("/_alo/admin/clave", map[string]string{"usuario": usuario, "clave": clave, "candado": candado})
+	})
+	_ = w.Bind("aloVisible", func() bool { return ventanaVisible() })
+	/* ¿ya se bajó un Aló!.exe más nuevo? (la app lo pregunta al partir: el aviso pudo llegar antes de que cargara) */
+	_ = w.Bind("aloExeListo", func() string {
+		if v := exeBajado(); v != "" && comun.Mayor(v, VERSION) {
+			return v
+		}
+		return ""
+	})
 	_ = w.Bind("aloClaveNueva", func(usuario, clave string) map[string]any {
 		return pedirAdmin("/_alo/admin/clave", map[string]string{"usuario": usuario, "clave": clave})
 	})
@@ -461,6 +489,7 @@ func main() {
 	}
 	precargarInstagram()
 	go actualizarSolo()
+	go cuidarSueno()
 	migrarInicioServidor()
 	w.Run()
 }
@@ -536,7 +565,7 @@ func cambiarConfigVentana(datos string) string {
 		}
 	}
 	c := config()
-	b, _ := json.Marshal(map[string]any{"marco": c.Marco, "bandeja": c.Bandeja, "avisos": c.Avisos, "inicio": c.Inicio,
+	b, _ := json.Marshal(map[string]any{"marco": c.Marco, "bandeja": c.Bandeja, "avisos": c.Avisos, "inicio": c.Inicio, "duerme": c.Duerme,
 		"marcoActivo": marcoPropio, "hayAviso": avisoW != nil, "hayBandeja": iconoBandeja})
 	return string(b)
 }
@@ -550,7 +579,11 @@ func reiniciarAlo() {
 	if v := exeBajado(); v != "" && comun.Mayor(v, VERSION) {
 		exe = rutaExeBajado()
 	}
-	cmd := exec.Command(exe, "--reinicio")
+	args := []string{"--reinicio"}
+	if !ventanaVisible() {
+		args = append(args, "--bandeja") // estaba guardada en la bandeja: que siga ahí, sin saltarte encima
+	}
+	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), "ALO_LANZADO=1")
 	if os.Getenv(envInstalado) == "" && filepath.Dir(rutaExeBajado()) != carpetaExe() {
 		cmd.Env = append(cmd.Env, envInstalado+"="+carpetaExe())

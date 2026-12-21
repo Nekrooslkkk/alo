@@ -48,6 +48,11 @@ func (s *Servidor) sincro(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	limite := time.Now().Add(time.Duration(espera) * time.Millisecond)
 	for {
 		s.mu.Lock()
+		if s.sesiones[ses.Token] == nil && ses.Puente == "" { // le cerraron la cuenta a distancia: ni un mensaje más
+			s.mu.Unlock()
+			responder(w, 401, map[string]any{"errcode": "M_UNKNOWN_TOKEN", "error": "La sesión no existe o se cerró", "soft_logout": false})
+			return
+		}
 		s.marcarVivo(ses.Usuario)
 		resp, hay := s.armarSincro(ses, desde, lim)
 		ch := s.aviso
@@ -144,7 +149,7 @@ func (s *Servidor) armarSincro(ses *Sesion, desde int64, lim int) (map[string]an
 			hay = true
 		}
 	}
-	return map[string]any{
+	resp := map[string]any{
 		"next_batch":                 "s" + strconv.FormatInt(s.pos, 10),
 		"rooms":                      map[string]any{"join": unidas, "invite": invit, "leave": salidas},
 		"account_data":               map[string]any{"events": cuenta},
@@ -152,7 +157,12 @@ func (s *Servidor) armarSincro(ses *Sesion, desde int64, lim int) (map[string]an
 		"to_device":                  map[string]any{"events": []any{}},
 		"device_lists":               map[string]any{"changed": []any{}, "left": []any{}},
 		"device_one_time_keys_count": map[string]any{},
-	}, hay
+	}
+	if desde == 0 || s.posAlo > desde {
+		resp["cl.alo"] = map[string]any{"app": s.versionWeb(), "servidor": VERSION}
+		hay = true
+	}
+	return resp, hay
 }
 
 func (s *Servidor) salaUnida(sala *Sala, ses *Sesion, desde int64, lim int, nueva bool) map[string]any {

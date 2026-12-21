@@ -99,29 +99,33 @@ type Registro struct {
 	Dato  json.RawMessage `json:"dato,omitempty"`
 	Pres  *Presencia      `json:"pres,omitempty"`
 	Clave string          `json:"clave,omitempty"`
+	Cand  *Candado        `json:"cand,omitempty"`
 	Desde string          `json:"desde,omitempty"` // dato_sala: el puente que lo puso ("" = la persona)
 }
 
 type Servidor struct {
-	mu         sync.Mutex
-	cfg        Config
-	carpeta    string
-	carpetaCfg string
-	pos        int64
-	usuarios   map[string]*Usuario
-	sesiones   map[string]*Sesion
-	salas      map[string]*Sala
-	recibos    map[string]map[string]*Recibo
-	datos      map[string]map[string]*Dato
-	presencia  map[string]*Presencia
-	visto      map[string]int64 // última vez que el equipo de alguien pidió novedades
-	teclas     map[string]map[string]int64
-	posTeclas  map[string]int64
-	txns       map[string]string
-	fallas     map[string][]int64
-	aviso      chan struct{}
-	archivo    *os.File
-	esc        *bufio.Writer
+	mu          sync.Mutex
+	cfg         Config
+	carpeta     string
+	carpetaCfg  string
+	pos         int64
+	usuarios    map[string]*Usuario
+	sesiones    map[string]*Sesion
+	salas       map[string]*Sala
+	recibos     map[string]map[string]*Recibo
+	datos       map[string]map[string]*Dato
+	presencia   map[string]*Presencia
+	visto       map[string]int64 // última vez que el equipo de alguien pidió novedades
+	teclas      map[string]map[string]int64
+	posTeclas   map[string]int64
+	txns        map[string]string
+	fallas      map[string][]int64
+	posAlo      int64               // cuándo cambió algo de Aló! mismo (avisarAlo)
+	candados    map[string]*Candado // el candado de cada cuenta (candado.go)
+	vistoSesion map[string]int64    // cuándo pidió algo cada equipo (solo desde que se encendió)
+	aviso       chan struct{}
+	archivo     *os.File
+	esc         *bufio.Writer
 
 	eventos     map[string]*Evento                     // todos los eventos por id
 	appservices map[string]*Appservice                 // los puentes (puentes.go)
@@ -153,7 +157,7 @@ func nuevoServidorCon(cfg Config, carpeta string, p *puerta) (*Servidor, error) 
 		usuarios: map[string]*Usuario{}, sesiones: map[string]*Sesion{}, salas: map[string]*Sala{},
 		recibos: map[string]map[string]*Recibo{}, datos: map[string]map[string]*Dato{}, presencia: map[string]*Presencia{},
 		visto: map[string]int64{}, teclas: map[string]map[string]int64{}, posTeclas: map[string]int64{},
-		txns: map[string]string{}, fallas: map[string][]int64{}, aviso: make(chan struct{}),
+		txns: map[string]string{}, fallas: map[string][]int64{}, candados: map[string]*Candado{}, vistoSesion: map[string]int64{}, aviso: make(chan struct{}),
 		eventos: map[string]*Evento{}, appservices: map[string]*Appservice{}, porToken: map[string]*Appservice{},
 		datosSala: map[string]map[string]map[string]*Dato{}, revisarYa: make(chan struct{}, 1)}
 	if err := os.MkdirAll(filepath.Join(carpeta, "medios"), 0o755); err != nil {
@@ -173,6 +177,10 @@ func nuevoServidorCon(cfg Config, carpeta string, p *puerta) (*Servidor, error) 
 		p.Ahora = "offline" // al encender nadie está conectado todavía
 		_ = u
 	}
+	/* la posición sigue desde la hora de ahora: siempre más adelante que cualquiera que se haya entregado antes de reiniciar
+	   (también las que no se guardan, como «escribiendo…»). Si no, los equipos conectados se saltan mensajes: reinicio_test.go */
+	s.pos = max(s.pos+1, ahoraMs())
+	s.posAlo = s.pos // y al reconectarse saben al tiro qué versión hay ahora
 	return s, nil
 }
 
@@ -190,8 +198,15 @@ func (s *Servidor) aplicar(r *Registro) {
 		}
 	case "sesion":
 		s.sesiones[r.S.Token] = r.S
+	case "candado":
+		if r.Cand == nil || r.Cand.Tipo == "" {
+			delete(s.candados, r.Usr)
+		} else {
+			s.candados[r.Usr] = r.Cand
+		}
 	case "fin_sesion":
 		delete(s.sesiones, r.Tok)
+		delete(s.vistoSesion, r.Tok)
 	case "fin_todas":
 		for t, x := range s.sesiones {
 			if x.Usuario == r.Usr {
@@ -311,6 +326,13 @@ func (s *Servidor) avanzar() int64 {
 	s.avisar()
 	return s.pos
 }
+
+/*
+algo de Aló! mismo cambió (hay una app más nueva, WhatsApp se cayó o volvió…): los equipos conectados se enteran AL TIRO,
+
+	por el /sync que ya tienen abierto (campo "cl.alo"). Antes de la 0.8 esto no llegaba: había que esperar a que preguntaran
+*/
+func (s *Servidor) avisarAlo() { s.posAlo = s.avanzar() }
 
 func (s *Servidor) avisar() {
 	close(s.aviso)

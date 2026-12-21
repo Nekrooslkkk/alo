@@ -57,12 +57,26 @@ v, minimo = sys.argv[1], sys.argv[2]
 def f(n):
     p = os.path.join("descargas", n)
     return {"archivo": n, "bytes": os.path.getsize(p), "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()}
-ficha = {"version": v, "fecha": datetime.date.today().isoformat(), "windows": f("Alo-Instalador.exe"), "android": dict(version=v, **f("Alo.apk")),
+# ¿en qué versión cambió de verdad cada programa? Si solo cambió la app web, ni el servidor se reinicia, ni la ventana se
+# reabre, ni Android pregunta por una APK nueva. Se sabe por la huella de su código (descargas/nativo.json)
+import glob
+CODIGO = {"servidor": ["servidor/*.go", "servidor/go.mod", "comun/*.go"], "escritorio": ["escritorio/*.go", "escritorio/go.mod", "comun/*.go"],
+          "android": ["android/src/**/*.java", "android/res/**/*", "android/AndroidManifest.xml", "scripts/apk.sh"]}
+nativo = json.load(open("descargas/nativo.json")) if os.path.exists("descargas/nativo.json") else {}
+for que, patrones in CODIGO.items():
+    h = hashlib.sha256()
+    for a in sorted({a for p in patrones for a in glob.glob(p, recursive=True) if os.path.isfile(a) and not a.endswith("_test.go")}):
+        t = open(a, "rb").read().replace(v.encode(), b"VERSION")  # subir el número de versión no cuenta como cambio
+        h.update(a.encode() + b"\0" + t + b"\0")
+    if nativo.get(que, {}).get("huella") != h.hexdigest():
+        nativo[que] = {"version": v, "huella": h.hexdigest()}
+json.dump(nativo, open("descargas/nativo.json", "w"), indent=2)
+ficha = {"version": v, "fecha": datetime.date.today().isoformat(), "windows": f("Alo-Instalador.exe"), "android": dict(version=v, nativo=nativo["android"]["version"], **f("Alo.apk")),
          "app": dict(version=v, nativo_minimo=minimo, **f("app.zip"))}
 if os.path.exists("descargas/servidor/AloServidor-windows-amd64.exe"):
-    ficha["servidor"] = {"version": v, "archivos": {"windows-amd64": f("servidor/AloServidor-windows-amd64.exe")}}
+    ficha["servidor"] = {"version": v, "nativo": nativo["servidor"]["version"], "archivos": {"windows-amd64": f("servidor/AloServidor-windows-amd64.exe")}}
 if os.path.exists("descargas/escritorio/Alo-windows-amd64.exe"):
-    ficha["escritorio"] = {"version": v, "archivos": {"windows-amd64": f("escritorio/Alo-windows-amd64.exe")}}
+    ficha["escritorio"] = {"version": v, "nativo": nativo["escritorio"]["version"], "archivos": {"windows-amd64": f("escritorio/Alo-windows-amd64.exe")}}
 puentes = {}
 for prog in ("mautrix-whatsapp", "mautrix-instagram", "mautrix-meta", "mautrix-telegram", "alo-llamadas"):
     z = f"puentes/{prog}-windows-amd64.zip"

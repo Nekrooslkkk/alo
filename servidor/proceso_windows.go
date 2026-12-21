@@ -113,3 +113,37 @@ func consolaParaComandos() {
 		os.Stdin = f
 	}
 }
+
+/* los programas abiertos, con la ruta completa de cada uno (la de los que Windows deja ver) */
+func procesosVivos() []procesoVivo {
+	h, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer windows.CloseHandle(h)
+	l := []procesoVivo{}
+	e := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	for err = windows.Process32First(h, &e); err == nil; err = windows.Process32Next(h, &e) {
+		nombre := windows.UTF16ToString(e.ExeFile[:])
+		p := procesoVivo{pid: int(e.ProcessID), ruta: nombre}
+		if ph, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, e.ProcessID); err == nil {
+			b := make([]uint16, 1024)
+			n := uint32(len(b))
+			if windows.QueryFullProcessImageName(ph, 0, &b[0], &n) == nil {
+				p.ruta = windows.UTF16ToString(b[:n])
+			}
+			windows.CloseHandle(ph)
+		}
+		l = append(l, p)
+	}
+	return l
+}
+
+func matarProceso(pid int) {
+	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid))
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(h)
+	_ = windows.TerminateProcess(h, 1)
+}

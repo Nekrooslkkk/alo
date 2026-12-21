@@ -191,6 +191,7 @@ type ConfigVentana struct {
 	Avisos  bool   `json:"avisos"`  // globito afuera de la app
 	Inicio  bool   `json:"inicio"`  // abrir al encender el PC (en la bandeja)
 	Avisado bool   `json:"avisado"` // ya se explicó lo de la bandeja
+	Duerme  bool   `json:"duerme"`  // dejar que el PC se suspenda aunque esté enchufado (0.8: no se deja, para que no se corte)
 }
 
 var (

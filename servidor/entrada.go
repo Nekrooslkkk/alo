@@ -155,12 +155,16 @@ func (s *Servidor) rutasEntrada(m *http.ServeMux) {
 	}))
 	m.HandleFunc("POST /_alo/entrar/responder", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		var c struct {
-			ID string `json:"id"`
-			Si bool   `json:"si"`
+			ID      string `json:"id"`
+			Si      bool   `json:"si"`
+			Candado string `json:"candado"`
 		}
 		if leerJSON(r, &c) != nil || len(c.ID) != 12 || !s.esDueno(ses, r) || s.esFantasma(ses.Usuario) {
 			fallo(w, 403, "M_FORBIDDEN", "Solo quien maneja el servidor deja entrar equipos")
 			return
+		}
+		if c.Si && !s.abreCandado(w, ses.Usuario, c.Candado) {
+			return // que no cualquiera que pase por tu PC pueda meter su celu en tu cuenta
 		}
 		pedidosMu.Lock()
 		defer pedidosMu.Unlock()
@@ -215,12 +219,17 @@ func (s *Servidor) rutasEntrada(m *http.ServeMux) {
 			Usuario string `json:"usuario"`
 			Nombre  string `json:"nombre"`
 			Dueno   bool   `json:"dueno"`
+			Candado string `json:"candado,omitempty"`
 			Ultimo  int64  `json:"ultimo"`
 		}
 		l := []cuenta{}
 		for id, u := range s.usuarios {
 			if !s.esFantasma(id) && !strings.HasPrefix(u.Local, "_") {
-				l = append(l, cuenta{id, u.Nombre, id == s.cfg.Dueno, max(ultimo[id], u.Creado)})
+				x := cuenta{Usuario: id, Nombre: u.Nombre, Dueno: id == s.cfg.Dueno, Ultimo: max(ultimo[id], u.Creado)}
+				if c := s.candados[id]; c != nil {
+					x.Candado = c.Tipo
+				}
+				l = append(l, x)
 			}
 		}
 		sort.Slice(l, func(i, j int) bool {
@@ -232,14 +241,29 @@ func (s *Servidor) rutasEntrada(m *http.ServeMux) {
 		responder(w, 200, map[string]any{"cuentas": l})
 	}))
 	m.HandleFunc("POST /_alo/admin/entrar", s.admin(func(w http.ResponseWriter, r *http.Request) {
-		var c struct{ Usuario string }
+		var c struct{ Usuario, Candado string }
 		_ = leerJSON(r, &c)
 		s.mu.Lock()
-		defer s.mu.Unlock()
 		u := s.usuarioPorNombre(c.Usuario)
-		if u == nil || s.esFantasma(u.ID) {
+		existe := u != nil && !s.esFantasma(u.ID)
+		s.mu.Unlock()
+		if !existe {
 			fallo(w, 404, "M_NOT_FOUND", "No existe esa cuenta")
 			return
+		}
+		if !s.abreCandado(w, u.ID, c.Candado) {
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.cfg.Duenos[u.ID] { // quien usa el PC del servidor manda en el servidor, también desde su celu
+			if s.cfg.Duenos == nil {
+				s.cfg.Duenos = map[string]bool{}
+			}
+			s.cfg.Duenos[u.ID] = true
+			if s.carpetaCfg != "" {
+				guardarConfig(s.carpetaCfg, s.cfg)
+			}
 		}
 		ses := s.nuevaSesion(u.ID, "Aló! en el PC del servidor")
 		log.Printf("entraron a la cuenta %s desde este mismo PC (sin contraseña)", u.ID)

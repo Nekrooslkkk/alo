@@ -22,3 +22,7 @@ func esconderConsola() bool { return false }
 func sinVentanaNueva(cmd *exec.Cmd) {}
 
 func consolaParaComandos() {}
+
+func procesosVivos() []procesoVivo { return nil }
+
+func matarProceso(pid int) { _ = syscall.Kill(pid, syscall.SIGKILL) }

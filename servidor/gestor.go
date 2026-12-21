@@ -88,8 +88,11 @@ type PuenteVivo struct {
 	detalle string
 	version string
 	cmd     *exec.Cmd
-	parar   chan struct{}
+	parar   chan struct{} // se cierra para apagarlo (nil: está apagado)
+	fin     chan struct{} // se cierra cuando su cuidador terminó de verdad (y el programa ya no corre)
+	puerto  int           // el puerto de esta vez: uno libre, distinto cada vez que parte
 	caidas  int
+	conex   conexion // cómo va la cuenta conectada (vigia.go)
 }
 
 type Gestor struct {
@@ -174,7 +177,9 @@ func (g *Gestor) encender(id string) error {
 		g.mu.Unlock()
 		return nil // ya está andando
 	}
-	p.parar = make(chan struct{})
+	parar, antes, fin := make(chan struct{}), p.fin, make(chan struct{})
+	p.parar, p.fin = parar, fin
+	p.puerto = puertoLibre(d.Puerto)
 	g.mu.Unlock()
 	g.s.mu.Lock()
 	if g.s.cfg.Puentes == nil {
@@ -186,11 +191,28 @@ func (g *Gestor) encender(id string) error {
 			guardarConfig(g.s.carpetaCfg, g.s.cfg)
 		}
 	}
-	g.s.ponerAppservice(&Appservice{ID: d.ID, URL: "http://127.0.0.1:" + strconv.Itoa(d.Puerto), ASToken: p.tok.AS, HSToken: p.tok.HS,
+	g.s.mu.Unlock()
+	g.registrar(p)
+	go func() {
+		defer close(fin)
+		if antes != nil {
+			<-antes // el de antes tiene que haberse ido del todo
+		}
+		g.cuidar(p, parar)
+	}()
+	return nil
+}
+
+/* le dice al servidor en qué puerto quedó el puente (lo que esté pendiente de entregarle no se pierde) */
+func (g *Gestor) registrar(p *PuenteVivo) {
+	g.mu.Lock()
+	puerto := p.puerto
+	g.mu.Unlock()
+	d := p.def
+	g.s.mu.Lock()
+	g.s.ponerAppservice(&Appservice{ID: d.ID, URL: "http://127.0.0.1:" + strconv.Itoa(puerto), ASToken: p.tok.AS, HSToken: p.tok.HS,
 		Bot: d.Bot, Prefijo: d.Prefijo})
 	g.s.mu.Unlock()
-	go g.cuidar(p)
-	return nil
 }
 
 func (g *Gestor) poner(p *PuenteVivo, estado, detalle string) {
@@ -208,18 +230,22 @@ func (g *Gestor) poner(p *PuenteVivo, estado, detalle string) {
 }
 
 /* el cuidador: baja el programa si falta, lo enciende y lo vuelve a encender si se cae */
-func (g *Gestor) cuidar(p *PuenteVivo) {
+/* ojo: usa SU canal «parar», no p.parar. Hasta la 0.7.7 miraba p.parar, que al apagar quedaba en nil: no se enteraba
+   y volvía a encender el puente a los 5 segundos. Quedaban dos con la misma cuenta (gestor_test.go). */
+func (g *Gestor) cuidar(p *PuenteVivo, parar chan struct{}) {
 	espera := 5 * time.Second
 	for {
 		select {
-		case <-p.parar:
+		case <-parar:
+			g.poner(p, "apagado", "")
 			return
 		default:
 		}
 		if p.def.ID == "telegram" && !g.telegramListo() {
 			g.poner(p, "falta_config", "Telegram necesita la clave de app (api_id y api_hash) de my.telegram.org")
 			select {
-			case <-p.parar:
+			case <-parar:
+				g.poner(p, "apagado", "")
 				return
 			case <-time.After(5 * time.Second):
 			}
@@ -228,30 +254,34 @@ func (g *Gestor) cuidar(p *PuenteVivo) {
 		prog, err := g.programa(p)
 		if err != nil {
 			g.poner(p, "falla", "No se pudo bajar el puente: "+err.Error())
-			if !g.dormir(p, &espera) {
+			if !g.dormir(p, parar, &espera) {
 				return
 			}
 			continue
+		}
+		g.cerrarHuerfanos(p)
+		/* un puerto libre cada vez: así ningún otro programa del PC puede dejarte sin WhatsApp */
+		g.mu.Lock()
+		libre := !puertoOcupado(p.puerto)
+		if !libre {
+			p.puerto = puertoLibre(p.def.Puerto)
+		}
+		g.mu.Unlock()
+		if !libre {
+			g.registrar(p)
 		}
 		if err := g.escribirConfig(p); err != nil {
 			g.poner(p, "falla", "No se pudo escribir la configuración: "+err.Error())
-			if !g.dormir(p, &espera) {
-				return
-			}
-			continue
-		}
-		if puertoOcupado(p.def.Puerto) {
-			g.poner(p, "falla", fmt.Sprintf("Otro programa está usando el puerto %d que necesita el puente. Cierra ese programa (o reinicia el PC).", p.def.Puerto))
-			if !g.dormir(p, &espera) {
+			if !g.dormir(p, parar, &espera) {
 				return
 			}
 			continue
 		}
 		g.poner(p, "encendiendo", "")
 		inicio := time.Now()
-		err = g.correr(p, prog)
+		err = g.correr(p, prog, parar)
 		select {
-		case <-p.parar:
+		case <-parar:
 			g.poner(p, "apagado", "")
 			return
 		default:
@@ -268,19 +298,20 @@ func (g *Gestor) cuidar(p *PuenteVivo) {
 			motivo = err.Error()
 		}
 		g.poner(p, "falla", "El puente "+motivo+". Se vuelve a encender solo. "+ultimas)
-		if !g.dormir(p, &espera) {
+		if !g.dormir(p, parar, &espera) {
 			return
 		}
 	}
 }
 
-func (g *Gestor) dormir(p *PuenteVivo, espera *time.Duration) bool {
+func (g *Gestor) dormir(p *PuenteVivo, parar chan struct{}, espera *time.Duration) bool {
 	select {
-	case <-p.parar:
+	case <-parar:
+		g.poner(p, "apagado", "")
 		return false
 	case <-time.After(*espera):
 	}
-	if *espera < 5*time.Minute {
+	if *espera < time.Minute { // antes llegaba a 5 minutos sin mensajes entre intento e intento
 		*espera *= 2
 	}
 	return true
@@ -377,6 +408,9 @@ func (g *Gestor) escribirConfig(p *PuenteVivo) error {
 	g.s.mu.Lock()
 	cfg := g.s.cfg
 	g.s.mu.Unlock()
+	g.mu.Lock()
+	puerto := p.puerto
+	g.mu.Unlock()
 	d := p.def
 	red := map[string]any{}
 	for k, v := range d.Red_ {
@@ -401,7 +435,7 @@ func (g *Gestor) escribirConfig(p *PuenteVivo) error {
 		"database":   map[string]any{"type": "sqlite3-fk-wal", "uri": "file:puente.db?_txlock=immediate"},
 		"homeserver": map[string]any{"address": "http://127.0.0.1:" + strconv.Itoa(cfg.Puerto), "domain": cfg.Nombre, "software": "standard"},
 		"appservice": map[string]any{
-			"address": "http://127.0.0.1:" + strconv.Itoa(d.Puerto), "hostname": "127.0.0.1", "port": d.Puerto, "id": d.ID,
+			"address": "http://127.0.0.1:" + strconv.Itoa(puerto), "hostname": "127.0.0.1", "port": puerto, "id": d.ID,
 			"bot":              map[string]any{"username": d.Bot, "displayname": d.Nombre + " (Aló!)", "avatar": ""},
 			"ephemeral_events": true, "as_token": p.tok.AS, "hs_token": p.tok.HS, "username_template": d.Prefijo + "{{.}}",
 		},
@@ -421,7 +455,7 @@ func (g *Gestor) escribirConfig(p *PuenteVivo) error {
 }
 
 /* corre el puente hasta que se cierre (o lo apaguen) */
-func (g *Gestor) correr(p *PuenteVivo, prog string) error {
+func (g *Gestor) correr(p *PuenteVivo, prog string, parar chan struct{}) error {
 	salida, err := os.Create(filepath.Join(p.carpeta, "salida.log"))
 	if err != nil {
 		return err
@@ -437,7 +471,11 @@ func (g *Gestor) correr(p *PuenteVivo, prog string) error {
 	atarAlServidor(cmd)
 	g.mu.Lock()
 	p.cmd = cmd
+	puerto := p.puerto
 	g.mu.Unlock()
+	pid := filepath.Join(p.carpeta, "puente.pid")
+	_ = os.WriteFile(pid, []byte(strconv.Itoa(cmd.Process.Pid)), 0o600)
+	defer os.Remove(pid)
 	listo := make(chan struct{})
 	go func() {
 		/* listo cuando contesta su API de inicio de sesión */
@@ -447,7 +485,7 @@ func (g *Gestor) correr(p *PuenteVivo, prog string) error {
 				return
 			case <-time.After(time.Second):
 			}
-			if listoPuente(p.def.Puerto) {
+			if listoPuente(puerto) {
 				g.mu.Lock()
 				p.caidas = 0
 				g.mu.Unlock()
@@ -460,7 +498,7 @@ func (g *Gestor) correr(p *PuenteVivo, prog string) error {
 	go func() { espera <- cmd.Wait() }()
 	select {
 	case err = <-espera:
-	case <-p.parar:
+	case <-parar:
 		detenerHijo(cmd)
 		err = <-espera
 	}
@@ -483,6 +521,30 @@ func (g *Gestor) apagar(id string) {
 	g.mu.Unlock()
 }
 
+/* apaga y espera a que el programa ya no corra (para cambiarlo por otro o cerrar el servidor) */
+func (g *Gestor) apagarYEsperar(id string, tope time.Duration) {
+	g.apagar(id)
+	g.mu.Lock()
+	var fin chan struct{}
+	if p := g.vivos[id]; p != nil {
+		fin = p.fin
+	}
+	g.mu.Unlock()
+	if fin != nil {
+		select {
+		case <-fin:
+		case <-time.After(tope):
+		}
+	}
+}
+
+/* apagar y volver a encender (se quedó pegado, o cambió el programa o su configuración) */
+func (g *Gestor) reiniciar(id, porque string) {
+	log.Printf("puente %s: se reinicia (%s)", id, porque)
+	g.apagarYEsperar(id, 15*time.Second)
+	_ = g.encender(id)
+}
+
 /* al cerrar el servidor */
 func (g *Gestor) apagarTodo() {
 	g.mu.Lock()
@@ -491,10 +553,12 @@ func (g *Gestor) apagarTodo() {
 		ids = append(ids, id)
 	}
 	g.mu.Unlock()
+	var todos sync.WaitGroup
 	for _, id := range ids {
-		g.apagar(id)
+		todos.Add(1)
+		go func() { defer todos.Done(); g.apagarYEsperar(id, 6*time.Second) }()
 	}
-	time.Sleep(300 * time.Millisecond)
+	todos.Wait()
 }
 
 /* un pedido a la API de inicio de sesión ("provisioning") del puente, a nombre de usuario */
@@ -503,7 +567,10 @@ func (g *Gestor) pedir(p *PuenteVivo, metodo, ruta, usuario string, cuerpo io.Re
 	if usuario != "" {
 		q.Set("user_id", usuario)
 	}
-	u := "http://127.0.0.1:" + strconv.Itoa(p.def.Puerto) + "/_matrix/provision/" + ruta
+	g.mu.Lock()
+	puerto := p.puerto
+	g.mu.Unlock()
+	u := "http://127.0.0.1:" + strconv.Itoa(puerto) + "/_matrix/provision/" + ruta
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
@@ -528,16 +595,17 @@ func (g *Gestor) pedir(p *PuenteVivo, metodo, ruta, usuario string, cuerpo io.Re
 
 type estadoPuente struct {
 	*DefPuente
-	Estado        string `json:"estado"`
-	Detalle       string `json:"detalle,omitempty"`
-	Version       string `json:"version,omitempty"`
-	Bot           string `json:"bot"`
-	Prefijo       string `json:"prefijo"`
-	Configurable  bool   `json:"configurable,omitempty"` // el dueño puede ponerle la clave (Telegram)
-	Cuentas       []any  `json:"cuentas"`
-	Flujos        []any  `json:"flujos,omitempty"`
-	ErrorCuentas  string `json:"error_cuentas,omitempty"`
-	EntregaFallas string `json:"entrega,omitempty"`
+	Estado        string    `json:"estado"`
+	Detalle       string    `json:"detalle,omitempty"`
+	Version       string    `json:"version,omitempty"`
+	Bot           string    `json:"bot"`
+	Prefijo       string    `json:"prefijo"`
+	Configurable  bool      `json:"configurable,omitempty"` // el dueño puede ponerle la clave (Telegram)
+	Cuentas       []any     `json:"cuentas"`
+	Flujos        []any     `json:"flujos,omitempty"`
+	ErrorCuentas  string    `json:"error_cuentas,omitempty"`
+	EntregaFallas string    `json:"entrega,omitempty"`
+	Conexion      *conexion `json:"conexion,omitempty"` // cómo va tu cuenta (vigia.go)
 }
 
 func (g *Gestor) estado(id, usuario string, dueno, conCuentas bool) *estadoPuente {
@@ -547,6 +615,10 @@ func (g *Gestor) estado(id, usuario string, dueno, conCuentas bool) *estadoPuent
 	e := &estadoPuente{DefPuente: d, Estado: "apagado", Cuentas: []any{}}
 	if p != nil {
 		e.Estado, e.Detalle, e.Version = p.estado, p.detalle, p.version
+		if p.conex.Estado != "" {
+			c := p.conex
+			e.Conexion = &c
+		}
 	}
 	g.mu.Unlock()
 	g.s.mu.Lock()
@@ -632,9 +704,7 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 			guardarConfig(g.s.carpetaCfg, g.s.cfg)
 		}
 		g.s.mu.Unlock()
-		g.apagar("telegram")
-		time.Sleep(200 * time.Millisecond)
-		_ = g.encender("telegram")
+		go g.reiniciar("telegram", "clave nueva")
 		if g.s.llamadas != nil {
 			g.s.llamadas.apagar() // las llamadas se encienden de nuevo con la clave de Telegram
 		}
@@ -661,7 +731,10 @@ func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	}
 	g.mu.Lock()
 	p := g.vivos[r.PathValue("id")]
-	listo := p != nil && p.estado == "listo"
+	listo, puerto := p != nil && p.estado == "listo", 0
+	if p != nil {
+		puerto = p.puerto
+	}
 	g.mu.Unlock()
 	if !listo {
 		fallo(w, 503, "ALO_PUENTE_APAGADO", "El puente todavía no está encendido")
@@ -669,7 +742,7 @@ func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	}
 	q := r.URL.Query()
 	q.Set("user_id", ses.Usuario)
-	u := "http://127.0.0.1:" + strconv.Itoa(p.def.Puerto) + "/_matrix/provision/v3/" + resto + "?" + q.Encode()
+	u := "http://127.0.0.1:" + strconv.Itoa(puerto) + "/_matrix/provision/v3/" + resto + "?" + q.Encode()
 	var cuerpo io.Reader
 	if r.Body != nil {
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))

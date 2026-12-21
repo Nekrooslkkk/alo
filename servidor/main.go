@@ -38,11 +38,12 @@ import (
 var VERSION = "0.7.7"
 
 type Config struct {
-	Nombre     string `json:"nombre_servidor"`
-	Puerto     int    `json:"puerto"`
-	Invitacion string `json:"invitacion"`
-	Admin      string `json:"admin,omitempty"` // clave para administrar el servidor encendido desde este mismo PC
-	Dueno      string `json:"dueno,omitempty"` // la primera cuenta creada: puede configurar los puentes
+	Nombre     string          `json:"nombre_servidor"`
+	Puerto     int             `json:"puerto"`
+	Invitacion string          `json:"invitacion"`
+	Admin      string          `json:"admin,omitempty"`  // clave para administrar el servidor encendido desde este mismo PC
+	Dueno      string          `json:"dueno,omitempty"`  // la primera cuenta creada: puede configurar los puentes
+	Duenos     map[string]bool `json:"duenos,omitempty"` // las cuentas que entraron desde este mismo PC: también mandan (en el celu incluido)
 	Telegram   struct {
 		APIID   int    `json:"api_id,omitempty"`
 		APIHash string `json:"api_hash,omitempty"`
@@ -296,7 +297,13 @@ func main() {
 		}
 		os.Exit(0)
 	}
-	go s.gestor.arrancar()
+	go func() {
+		if *datos == carpetaDatos() {
+			cerrarServidoresViejos() // el puerto ya es de este: si quedó otro de una actualización, sobra
+		}
+		s.gestor.arrancar()
+		s.gestor.vigilar()
+	}()
 	go s.vigilarErroresPuentes()
 	go s.correo.andar()
 	go s.llamadas.arrancar(context.Background())
@@ -410,6 +417,7 @@ func adminLocal(cfg Config, ruta string, cuerpo any, salida any) error {
 	b, _ := json.Marshal(cuerpo)
 	req, _ := http.NewRequest("POST", "http://127.0.0.1:"+strconv.Itoa(cfg.Puerto)+ruta, bytes.NewReader(b))
 	req.Header.Set("X-Alo-Admin", cfg.Admin)
+	req.Header.Set("X-Alo-Rescate", "1") // los comandos del menú Inicio
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {

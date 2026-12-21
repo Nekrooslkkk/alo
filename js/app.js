@@ -102,6 +102,7 @@ const App = (() => {
   function textoCorto(m) {
     if (!m) return "";
     if (m.borrado) return "🚫 Mensaje eliminado";
+    if (m.lugar && !m.texto) return "📍 " + (m.lugar.nombre || "Ubicación");
     if (m.media) return (PREVIA_MEDIO[m.media.tipo] || "📎 " + (m.media.nombre || "Archivo")) + (m.texto ? " " + m.texto : "");
     return m.texto || "";
   }
@@ -425,12 +426,15 @@ const App = (() => {
     if (enServidor()) {
       if (!Matrix.sesion()) return pintarLogin("Tu sesión se cerró: vuelve a entrar.");
       Matrix.presencia(yo());
-      Puentes.cargar().then(r => { refrescarPuentes(); if (r) Puentes.bienvenida(S.cuenta.usuario); setTimeout(resincronizarWhatsApp, 12000); });
+      Puentes.cargar().then(r => { revisarPuentesCaidos(); if (r) Puentes.bienvenida(S.cuenta.usuario); setTimeout(resincronizarWhatsApp, 12000); });
       clearInterval(mostrarApp.t);
       /* cada 5 minutos: ¿alguna app se desconectó? (por ejemplo, cerraron la sesión desde el celular) */
       mostrarApp.t = setInterval(() => Puentes.cargar().then(() => { revisarPuentesCaidos(); resincronizarWhatsApp(); }), 5 * 60000);
     }
     setTimeout(ofrecerExeNuevo, 4000);
+    Candado.alPartir();
+    Actualizar.boton();
+    volverDondeEstaba();
     Sonido.tocar("conectar");
   }
   function refrescarPuentes() { pintarLista(); pintarCuentas(); }
@@ -473,7 +477,50 @@ const App = (() => {
       alClick: () => abrirFuera(DESCARGAS + "Alo-Instalador.exe") });
   }
 
+  /* después de actualizarse sola, la app vuelve al mismo chat y con lo que estabas escribiendo */
+  function volverDondeEstaba() {
+    const m = Actualizar.volver();
+    if (!m) return;
+    let n = 0;
+    const probar = () => {
+      if (m.pestana && m.pestana !== "chats") irA(m.pestana, m.filtro);
+      else if (m.chat && S.chats[m.chat]) {
+        abrirChat(m.chat);
+        const v = [...S.vistasChat].find(x => x.chatId === m.chat), t = v && $("textarea", v.cont), b = (m.borradores || {})[m.chat];
+        if (t && b && !t.value) { t.value = b; t.dispatchEvent(new Event("input")); }
+      } else if (m.chat && n++ < 40) setTimeout(probar, 500);
+    };
+    probar();
+  }
+  /* el servidor avisa por la conexión abierta: hay una app más nueva, o una de tus apps se cayó o volvió */
+  function novedadServidor(x, inicial) {
+    if (x.app && Actualizar.mayor(x.app, VERSION)) {
+      if (CFG.servidorFijo) Actualizar.hay("app", x.app);
+      else { Actualizar.revisar(); if (typeof window.aloRevisarActualizacion === "function") window.aloRevisarActualizacion(); }
+    }
+    if (!inicial) Puentes.cargar().then(revisarPuentesCaidos);
+  }
+  /* cómo va la conexión con tus apps: una franja arriba de la lista. Se ve mientras dure, no un aviso que se va */
+  function pintarConexion() {
+    const c = $("#conex");
+    if (!c) return;
+    const l = [], mias = new Set(Almacen.leer("redesMias", [])); /* solo las apps que esta persona conectó */
+    ((Puentes.datos() || {}).puentes || []).forEach(p => {
+      const n = red(p.red).nombre;
+      if ((p.cuentas || []).length) mias.add(p.red); else if (p.estado === "listo" && !p.error_cuentas) mias.delete(p.red);
+      const con = (p.cuentas || []).map(x => (x.state && x.state.state_event) || x.state_event || "");
+      if (con.some(e => e === "BAD_CREDENTIALS" || e === "LOGGED_OUT")) l.push({ red: p.red, cl: "mal", t: n + " cerró la sesión de Aló!.", b: "Volver a conectar" });
+      else if (con.some(e => ["TRANSIENT_DISCONNECT", "UNKNOWN_ERROR", "CONNECTING"].includes(e)) || (p.conexion && p.conexion.estado === "reconectando" && con.length)) l.push({ red: p.red, cl: "va", t: n + " se está reconectando…" });
+      else if (mias.has(p.red) && ["encendiendo", "falla"].includes(p.estado)) l.push({ red: p.red, cl: "va", t: p.estado === "falla" ? n + " tuvo un problema: se está encendiendo de nuevo…" : "Encendiendo " + n + "…" });
+    });
+    Almacen.escribir("redesMias", [...mias]);
+    c.hidden = !l.length;
+    ponerHtml(c, l.map(x => `<div class="cx-fila ${x.cl}" style="--rc:${red(x.red).rc}">${icoRed(x.red)}<span>${esc(x.t)}</span>${x.b ? `<button type="button" class="btn-aero" data-reconectar="${esc(x.red)}">${x.b}</button>` : ""}</div>`).join(""));
+    if (l.some(x => x.cl === "va") && !pintarConexion.t) pintarConexion.t = setTimeout(() => { pintarConexion.t = 0; Puentes.cargar().then(revisarPuentesCaidos); }, 10000);
+  }
+
   function revisarPuentesCaidos() {
+    pintarConexion();
     refrescarPuentes();
     ((Puentes.datos() || {}).puentes || []).forEach(p => (p.cuentas || []).forEach(c => {
       const e = (c.state && c.state.state_event) || c.state_event;
@@ -511,7 +558,7 @@ const App = (() => {
       </header>
       <div class="app-cuerpo">
         <nav class="arbol" id="arbol" aria-label="Panel de navegación"></nav>
-        <section class="p-lista" aria-label="Lista"><div class="chips" id="chips"></div><div class="tipos" id="tipos" hidden></div><div class="cargando-barra" id="cargando" hidden></div><div class="correo-barra" id="correoBarra" hidden></div><div class="info-barra" id="demoCinta" hidden></div><div class="items" id="items" role="list"></div></section>
+        <section class="p-lista" aria-label="Lista"><div class="chips" id="chips"></div><div class="tipos" id="tipos" hidden></div><div class="conex" id="conex" role="status" hidden></div><div class="cargando-barra" id="cargando" hidden></div><div class="correo-barra" id="correoBarra" hidden></div><div class="info-barra" id="demoCinta" hidden></div><div class="items" id="items" role="list"></div></section>
         <section class="p-chat" id="pChat" aria-label="Conversación"></section>
       </div>
       <nav class="pestanas" id="pestanas" aria-label="Secciones"></nav>`;
@@ -522,6 +569,7 @@ const App = (() => {
     $("#arbol").addEventListener("click", e => { if (e.target.closest("[data-carpeta]")) return clicBarraCorreo(e); const b = e.target.closest("[data-ir]"); if (b) irA(b.dataset.ir, b.dataset.f); });
     $("#chips").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) irA(S.pestana, b.dataset.f); });
     $("#correoBarra").addEventListener("click", clicBarraCorreo);
+    $("#conex").addEventListener("click", e => { const b = e.target.closest("[data-reconectar]"); if (b) Puentes.asistente(b.dataset.reconectar); });
     $("#tipos").addEventListener("click", e => { const b = e.target.closest("[data-tipo]"); if (b) { S.tipo = b.dataset.tipo; caja0().scrollTop = 0; pintarLista(); } });
     $("#items").addEventListener("click", clicLista);
     $("#items").addEventListener("contextmenu", e => {
@@ -1362,7 +1410,7 @@ const App = (() => {
       <div class="c-solicitud"${ch.solicitud ? "" : " hidden"}><span>${glifo("g-info", "")}<b>${esc(c.nombre)}</b> no está en tus contactos. No suena hasta que lo aceptes o le respondas.</span><button type="button" class="btn" data-a="aceptar">Aceptar</button><button type="button" class="btn" data-a="bloquear">Bloquear</button><button type="button" class="btn" data-a="eliminar">Eliminar</button></div>
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
       <div class="escribiendo"></div>
-      <div class="c-barra"><button class="cromo chico" data-a="emo" title="Emoticonos" aria-expanded="false">${glifo("g-emo", "")}</button><button class="cromo chico" data-a="zumbido" title="Enviar un zumbido">${glifo("g-zumbido", "")}</button>${ch.con === "matrix" ? `<button class="cromo chico" data-a="adjuntar" title="Mandar una foto o un archivo">${glifo("g-adjunto", "")}</button><input type="file" class="c-archivo" multiple hidden><button class="cromo chico" data-a="voz" title="Grabar una nota de voz">${glifo("g-mic", "")}</button><button class="cromo chico" data-a="stickers" title="Stickers" aria-expanded="false">${glifo("g-sticker", "")}</button>` : ""}
+      <div class="c-barra"><button class="cromo chico" data-a="emo" title="Emoticonos" aria-expanded="false">${glifo("g-emo", "")}</button><button class="cromo chico" data-a="zumbido" title="Enviar un zumbido">${glifo("g-zumbido", "")}</button>${ch.con === "matrix" ? `<button class="cromo chico" data-a="adjuntar" title="Mandar una foto o un archivo">${glifo("g-adjunto", "")}</button><input type="file" class="c-archivo" multiple hidden><button class="cromo chico" data-a="lugar" title="Mandar una ubicación">${glifo("g-lugar", "")}</button><button class="cromo chico" data-a="voz" title="Grabar una nota de voz">${glifo("g-mic", "")}</button><button class="cromo chico" data-a="stickers" title="Stickers" aria-expanded="false">${glifo("g-sticker", "")}</button>` : ""}
         <span class="por"><span>Se envía por</span> ${icoRed(ch.red)} <b>${esc(r.nombre)}</b></span></div>
       <div class="c-responde" hidden></div>
       <form class="c-entrada"><textarea rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje para ${esc(c.nombre)}" maxlength="4000"></textarea><button class="orbe-enviar" type="submit" aria-label="Enviar" title="Enviar">${glifo("g-enviar", "")}</button></form>`;
@@ -1393,6 +1441,7 @@ const App = (() => {
       q("[data-a=adjuntar]").addEventListener("click", () => inp.click());
       inp.addEventListener("change", () => { Array.from(inp.files || []).forEach(f => enviarArchivo(v, f)); inp.value = ""; });
       q("[data-a=voz]").addEventListener("click", () => grabarVoz(v));
+      q("[data-a=lugar]").addEventListener("click", () => Mapa.elegir(c.nombre, (l, mini) => enviarLugar(v, l, mini)));
       q("[data-a=stickers]").addEventListener("click", e => { e.stopPropagation(); panelStickers(v, e.currentTarget); });
     }
     q(".c-msjs").addEventListener("click", e => clicEnMensajes(v, e));
@@ -1637,9 +1686,9 @@ const App = (() => {
       const cita = ci ? `<span class="cita-est">${ci.red ? icoRed(ci.red) : ""}<span>${m.de === "yo" ? "Respondiste a su estado" : "Respondió a tu estado"}: ${previaHtml(((ci.foto ? "📷 Foto " : "") + (ci.emoji || "") + " " + (ci.texto || "")).trim(), false)}</span></span>` : "";
       const estado = m.error ? " · ⚠ no se envió" : m.pendiente ? " · enviando…" : "";
       const cuerpo = m.borrado ? '<span class="borrado">🚫 Se eliminó este mensaje</span>'
-        : medioHtml(m) + (m.texto ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
+        : (m.lugar ? Mapa.tarjeta(m) : "") + medioHtml(m) + (m.texto ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
       const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Opciones del mensaje" title="Reaccionar, responder, editar, borrar…">${glifo("g-engranaje", "")}</button>` : "";
-      const clases = (!ci && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.aviso ? " aviso-puente" : "") + (m.media ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
+      const clases = (!ci && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.aviso ? " aviso-puente" : "") + (m.media || m.lugar ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
       g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}">${acc}<span class="txt">${cita}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}</span><span class="hora">${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
     });
     cerrar();
@@ -1736,6 +1785,7 @@ const App = (() => {
   /* las fotos se bajan recién cuando se ven en pantalla (los chats con muchas fotos no se ponen lentos) */
   let mirador = null;
   function activarMedios(caja) {
+    Mapa.activar(caja);
     const imgs = $$("img[data-mxc]", caja);
     if (!imgs.length) return;
     if (!mirador && "IntersectionObserver" in window) mirador = new IntersectionObserver(es => es.forEach(e => {
@@ -1781,6 +1831,8 @@ const App = (() => {
     }
     const img = t.closest(".m-img");
     if (img && !img.classList.contains("m-sticker")) { const b = img.closest(".burbuja"); return b && abrirMedioDe(v.chatId, b.dataset.id); }
+    const lug = t.closest("[data-lugar]");
+    if (lug) { if (t.closest(".mp-credito")) return; const m = ch.mensajes.find(x => x.id === lug.dataset.lugar); return m && Mapa.ver(m.lugar, m.de === "yo" ? "" : nombreAutor(m, S.contactos[ch.contacto])); }
     const vid = t.closest("[data-video]");
     if (vid) return abrirMedioDe(v.chatId, vid.dataset.video);
     const vz = t.closest("[data-voz]");
@@ -2096,6 +2148,13 @@ const App = (() => {
       }).filter(x => /^mxc:/.test(x.mxc));
     }
     return stickersIg.c[url];
+  }
+  async function enviarLugar(v, l, mini) {
+    const ch = S.chats[v.chatId], txn = uid(), m = { id: txn, de: "yo", t: Date.now(), pendiente: true, texto: "", lugar: l };
+    ch.mensajes.push(m); v.alFinal = true; actualizar(v.chatId);
+    try { await Matrix.enviarLugar(ch, l, mini, txn); m.pendiente = false; }
+    catch (e) { m.pendiente = false; m.error = true; anotarError("mandar ubicación: " + e.message); toast({ titulo: "No se pudo mandar la ubicación", texto: e.message || "Revisa tu conexión.", red: ch.red }); }
+    actualizar(v.chatId);
   }
   async function enviarSticker(v, st) {
     const ch = S.chats[v.chatId];
@@ -2754,7 +2813,7 @@ const App = (() => {
   }
   /* ---------- TELEGRAM: alo-llamadas con su propia sesión de Telegram (QR una vez) ---------- */
   async function llamarTg(id, video) {
-    if (!(await soyDueno()) || !Llamadas.disponible()) return toast({ titulo: "Telegram", texto: "Las llamadas de Telegram en Aló! son de quien maneja el servidor, desde Aló! para Windows o la APK." });
+    if (!(await soyDueno()) || !Llamadas.disponible()) return toast({ titulo: "Telegram", texto: "Las llamadas de Telegram funcionan desde Aló! para Windows (y una vez que entras ahí con tu cuenta, también desde tu celu)." });
     const e = await estadoLlamadas("tg");
     if (!e || e.activo === false || !e.vinculado) return activarTelegram(() => llamarTg(id, video));
     const conVideo = !!video && Llamadas.hayVideo();
@@ -3267,9 +3326,11 @@ const App = (() => {
       ${op("opBandeja", CFG.ventana.bandeja, "Seguir en la bandeja al cerrar", "Aló! queda al lado del reloj y te sigue avisando. Para salir del todo: clic derecho en su ícono ▸ Salir de Aló!.")}
       ${op("opAvisosAfuera", CFG.ventana.avisos, "Avisos afuera de la app", "El globito de Aló! abajo a la derecha (como el de MSN) cuando la ventana no está al frente. Se estrena al reabrir Aló!.")}
       ${op("opInicio", CFG.ventana.inicio, "Abrir Aló! al encender el PC", "Parte escondido en la bandeja, listo para avisarte.")}
+      ${op("opDespierto", !CFG.ventana.duerme, "Que el PC no se suspenda solo mientras Aló! está abierto", "Si el PC se duerme, se cortan WhatsApp, Instagram y tu celu. Solo cuando está enchufado; la pantalla sí se apaga.")}
       <div class="op-act"><button class="btn" id="opReabrir" type="button" hidden>Reabrir Aló! ahora</button><button class="btn" id="opProbarGlobo" type="button">Probar el globito</button><small id="opGloboRes"></small></div>` : ""}
       ${Matrix.sesion() && Puentes.hay() && Puentes.deRed("wa") && (Puentes.deRed("wa").cuentas || []).length ? `<h2 class="sec">WhatsApp</h2><div class="op-act"><div><b>Ordenar como en el celu</b><small>Vuelve a traer del celu qué chats están archivados, fijados y silenciados.</small></div><button class="btn" id="opOrdenarWa" type="button">Ordenar ahora</button></div>` : ""}
       ${!CFG.nativo && "Notification" in window && Notification.permission !== "granted" ? `<h2 class="sec">Avisos</h2><div class="op-act"><div><b>Avisos del navegador</b><small>${Notification.permission === "denied" ? "Este navegador tiene bloqueados los avisos de Aló!: se cambia en el candado de la barra de direcciones." : "Para que te avise aunque estés en otra pestaña."}</small></div>${Notification.permission === "denied" ? "" : '<button class="btn" id="opNotif" type="button">Permitir avisos</button>'}</div>` : ""}
+      ${enServidor() && Matrix.sesion() ? '<h2 class="sec" id="opSeguridad">Seguridad: tu candado, tu contraseña y tus equipos</h2><div id="opCandado"><p class="nota">Preguntándole al servidor…</p></div>' : ""}
       <h2 class="sec">Actualizaciones</h2>
       <div class="op-act"><div><b>Aló! ${VERSION}</b><small id="opVersiones">${enServidor() ? "Preguntándole al servidor…" : "Se actualiza sola desde internet."}</small></div><button class="btn" id="opBuscarAct" type="button">Buscar actualizaciones ahora</button></div>
       <p class="nota" id="opActRes" aria-live="polite"></p>
@@ -3277,6 +3338,7 @@ const App = (() => {
       <button class="btn peligro" id="opBorrar" type="button">Borrar todo de este equipo</button>
       <p class="nota" style="margin-top:14px">Aló! ${VERSION} · prototipo · todo se guarda solo en este navegador. Los chats de muestra se manejan en Cuentas conectadas.</p>`;
     cuerpo.scrollTop = top;
+    if ($("#opCandado", cuerpo)) Candado.pintarOpciones($("#opCandado", cuerpo));
     $$("[data-tema]", cuerpo).forEach(b => b.addEventListener("click", () => ponerTema(b.dataset.tema)));
     const enlazar = (id, clave, despues) => $("#" + id, cuerpo).addEventListener("change", e => { S.prefs[clave] = e.target.checked; guardarPrefs(); if (despues) despues(); });
     enlazar("opVidrio", "transparencia", aplicarTema);
@@ -3300,11 +3362,11 @@ const App = (() => {
     if ($("#opMarco", cuerpo)) {
       const v = CFG.ventana, reabrir = $("#opReabrir", cuerpo);
       const guardar = async () => {
-        const nuevo = { marco: $("#opMarco", cuerpo).checked ? "propio" : "windows", bandeja: $("#opBandeja", cuerpo).checked, avisos: $("#opAvisosAfuera", cuerpo).checked, inicio: $("#opInicio", cuerpo).checked };
+        const nuevo = { marco: $("#opMarco", cuerpo).checked ? "propio" : "windows", bandeja: $("#opBandeja", cuerpo).checked, avisos: $("#opAvisosAfuera", cuerpo).checked, inicio: $("#opInicio", cuerpo).checked, duerme: !$("#opDespierto", cuerpo).checked };
         try { Object.assign(v, JSON.parse(await window.aloConfigVentana(JSON.stringify(nuevo)))); } catch (e) { /* sin cambios */ }
         reabrir.hidden = !((nuevo.marco === "propio") !== (CFG.marco === "propio") || (nuevo.avisos && !v.hayAviso));
       };
-      ["opMarco", "opBandeja", "opAvisosAfuera", "opInicio"].forEach(id => $("#" + id, cuerpo).addEventListener("change", guardar));
+      ["opMarco", "opBandeja", "opAvisosAfuera", "opInicio", "opDespierto"].forEach(id => $("#" + id, cuerpo).addEventListener("change", guardar));
       reabrir.addEventListener("click", () => window.aloReiniciar && window.aloReiniciar());
     }
     if (enServidor() && Matrix.sesion()) Matrix.alo("GET", "/_alo/estado").then(e => {
@@ -3319,35 +3381,24 @@ const App = (() => {
   }
 
   /* el botón "Buscar actualizaciones ahora": el servidor revisa al tiro (si eres quien lo maneja), y el .exe o la APK también */
+  /* se actualiza solo cada 5 minutos: este botón es para quien quiere ver que está al día */
   async function buscarActualizaciones(btn, res) {
-    btn.disabled = true;
-    res.textContent = "Revisando…";
+    btn.disabled = true; res.textContent = "Revisando…";
+    const listo = x => { res.textContent = x; btn.disabled = false; };
     if (typeof window.aloRevisarActualizacion === "function") try { window.aloRevisarActualizacion(); } catch (e) { /* sin revisión nativa */ }
-    if (!enServidor() || !Matrix.sesion()) {
-      await revisarVersion().catch(() => {});
-      res.textContent = versionLista ? "Hay una versión nueva: toca el aviso para recargar." : "Estás al día: Aló! " + VERSION + ".";
-      btn.disabled = false;
-      return;
-    }
-    let antes = null;
-    try { antes = await Matrix.alo("GET", "/_alo/estado"); } catch (e) { /* seguimos igual */ }
-    try { await Matrix.alo("POST", "/_alo/actualizar", {}); } catch (e) {
-      res.textContent = e.status === 403 ? "Solo quien maneja el servidor puede pedirle que revise ahora. Igual se actualiza solo cada hora." : e.status === 404 ? "Este servidor es de una versión que no tiene este botón: se actualiza solo dentro de la próxima hora." : "No se pudo hablar con el servidor: " + (e.message || "sin conexión");
-      btn.disabled = false;
-      return;
-    }
-    const t0 = Date.now(), ultima = (antes && antes.revision && antes.revision.cuando) || 0;
-    const paso = async () => {
-      if (Date.now() - t0 > 240000) { res.textContent = "Se está demorando (bajando algo grande): el servidor sigue por su cuenta."; btn.disabled = false; return; }
+    if (enServidor() && Matrix.sesion()) try { await Matrix.alo("POST", "/_alo/actualizar", {}); } catch (e) { /* no manda en el servidor: igual se actualiza solo */ }
+    await Actualizar.revisar();
+    for (let i = 0; i < 80; i++) {
+      await new Promise(ok => setTimeout(ok, 1500));
+      const p = Actualizar.pendiente();
+      if (p) return listo("Aló! " + p.v + " está lista" + (Actualizar.ocupado() ? ": se pone sola cuando termines (" + Actualizar.ocupado() + "), o toca «Actualizar» arriba." : ": se pone sola en un segundo."));
       let e = null;
-      try { e = await Matrix.alo("GET", "/_alo/estado"); } catch (er) { res.textContent = "El servidor se está reiniciando con la versión nueva…"; return setTimeout(paso, 2500); }
-      const r = e.revision || {};
-      if (antes && e.version !== antes.version) { res.textContent = "✔ El servidor ya está en la " + e.version + "."; btn.disabled = false; hayVersionNueva(e.app || e.version); return; }
-      if (r.cuando > ultima && !r.revisando) { res.textContent = r.resultado || "Listo."; btn.disabled = false; hayVersionNueva(e.app || e.version); return; }
-      if (r.resultado) res.textContent = r.resultado;
-      setTimeout(paso, 1500);
-    };
-    setTimeout(paso, 1200);
+      if (enServidor() && Matrix.sesion()) try { e = await Matrix.alo("GET", "/_alo/estado"); } catch (er) { res.textContent = "El servidor se está reiniciando con la versión nueva…"; continue; }
+      const r = (e && e.revision) || {};
+      if (r.revisando) { res.textContent = r.resultado || "Revisando…"; continue; }
+      return listo("Estás al día: Aló! " + VERSION + (e ? " · servidor " + e.version : "") + ".");
+    }
+    listo("Se está demorando: sigue solo por su cuenta.");
   }
 
   /* ================= AYUDA ================= */
@@ -3441,6 +3492,8 @@ const App = (() => {
      en el navegador, el aviso del sistema. Solo cuando no estás mirando la app. */
   async function avisoAfuera(o) {
     if (document.hasFocus() && document.visibilityState === "visible") return;
+    /* con el candado puesto, el aviso no cuenta quién ni qué */
+    if (Candado.puesto()) o = { titulo: "Aló!", texto: "Tienes mensajes nuevos.", id: "candado", alClick: o.alClick };
     const foto = o.contacto && o.contacto.foto ? await fotoChica(o.contacto.foto).catch(() => "") : "";
     if (typeof window.aloAviso === "function") {
       try { window.aloAviso(JSON.stringify({ titulo: o.titulo || "Aló!", quien: o.quien || "", texto: o.texto || "", red: o.red || "", chat: o.chat || "", foto,
@@ -3667,52 +3720,6 @@ const App = (() => {
     if (m) { m.id = eventId; m.pendiente = false; actualizar(chatId); }
   }
 
-  /* ================= VERSIONES NUEVAS ================= */
-  const esMasNueva = (a, b) => {
-    const pa = String(a || "").split(".").map(n => parseInt(n, 10) || 0), pb = String(b || "").split(".").map(n => parseInt(n, 10) || 0);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
-    return false;
-  };
-  let versionLista = null;
-  function hayVersionNueva(v) {
-    if (!v || !esMasNueva(v, VERSION) || versionLista === v) return;
-    versionLista = v;
-    toast({ titulo: "Aló! " + v, texto: "Hay una versión nueva lista. Toca aquí para usarla (se recarga en un segundo).", dura: 25000, alClick: () => location.reload() });
-  }
-  /* si la app quedó abierta y vuelves después de un rato con una versión nueva lista, se recarga sola (si no estabas escribiendo) */
-  function recargarSiConviene() {
-    if (!versionLista || CFG.nativo === "windows" || CFG.nativo === "android") return;
-    if ($$("textarea").some(t => t.value.trim())) return;
-    if (Date.now() - (recargarSiConviene.oculta || 0) > 30 * 60000) location.reload();
-  }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") recargarSiConviene.oculta = Date.now(); });
-  /* la APK misma (lo nativo): la app de adentro se actualiza sola, pero la APK hay que instalarla.
-     Aló! la baja y abre el «Instalar» de Android (un toque tuyo: Android no deja instalar sin eso). Una vez al día. */
-  async function revisarApk() {
-    if (CFG.nativo !== "android" || !window.AloAndroid || !window.AloAndroid.version) return;
-    try {
-      const f = await fetch(DESCARGAS + "version.json?t=" + Date.now(), { cache: "no-store" }).then(x => x.json());
-      const v = f.android && (f.android.version || f.version), mia = window.AloAndroid.version();
-      if (!v || !esMasNueva(v, mia) || Almacen.leer("apkOfrecida", "") === v + "|" + new Date().toDateString()) return;
-      Almacen.escribir("apkOfrecida", v + "|" + new Date().toDateString());
-      window.AloHayInstalador(f.android.url || DESCARGAS + f.android.archivo, v);
-    } catch (e) { /* sin conexión: se revisa después */ }
-  }
-  async function revisarVersion() {
-    try {
-      if (CFG.nativo === "android") revisarApk();
-      if (CFG.nativo) return; // el .exe y la APK revisan solos y avisan con AloActualizada
-      if (CFG.servidorFijo) {
-        const r = await fetch("/_alo/estado", { cache: "no-store" }).then(x => x.json());
-        return hayVersionNueva(r.app);
-      }
-      if (/github\.io$/.test(location.hostname)) {
-        const r = await fetch("descargas/version.json?t=" + Date.now(), { cache: "no-store" }).then(x => x.json());
-        return hayVersionNueva(r.app && r.app.version);
-      }
-    } catch (e) { /* sin conexión: se revisa después */ }
-  }
-
   /* ================= ARRANQUE ================= */
   /* "atrás": Esc en el PC y el botón atrás del celular. Devuelve true si cerró algo. */
   function atras() {
@@ -3788,9 +3795,8 @@ const App = (() => {
     if (S.cuenta && Almacen.leer("sesion", false)) mostrarApp();
     else pintarLogin();
     window.AloAtras = atras;
-    /* versiones nuevas: las avisa el .exe/la APK (bajaron la app nueva) o el propio servidor de Aló! */
-    window.AloActualizada = v => hayVersionNueva(v);
-    /* Aló!.exe nuevo ya bajado: se estrena al reabrir (o al tiro con el aviso) */
+    Actualizar.iniciar(); /* versiones nuevas: se ponen solas (js/actualizar.js) */
+    Candado.iniciar();
     /* el menú de la bandeja de Windows (la flechita al lado del reloj) le pide cosas a la app */
     window.AloBandeja = accion => {
       const [qué, arg] = String(accion).split(":");
@@ -3799,20 +3805,9 @@ const App = (() => {
       else if (qué === "estado" && ESTADOS[arg]) { S.cuenta.estado = arg; guardarCuenta(); if (enServidor()) Matrix.presencia(yo()); pintarLista(); toast({ titulo: "Mi estado", texto: nombreEstado(arg), dura: 2500 }); }
       else if (qué === "silencio") { S.noMolestarHasta = +arg || 0; toast({ titulo: S.noMolestarHasta > Date.now() ? "No molestar" : "Avisos de vuelta", texto: S.noMolestarHasta > Date.now() ? "Sin globitos ni sonidos hasta las " + new Date(S.noMolestarHasta).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" }) + "." : "Aló! vuelve a avisarte.", dura: 3500 }); }
       else if (qué === "errores") reportarError();
-      else if (qué === "actualizar") toast({ titulo: "Aló!", texto: "Buscando actualizaciones…", dura: 2500 });
+      else if (qué === "actualizar") { toast({ titulo: "Aló!", texto: "Buscando actualizaciones… si hay una, se pone sola.", dura: 3500 }); Actualizar.revisar(); }
       else if (qué === "servidor") toast({ titulo: "Servidor de Aló!", texto: arg === "ok" ? "Reiniciado: se reconecta solo en unos segundos." : "No se pudo reiniciar. Revisa «Errores y problemas».", dura: 5000 });
     };
-    window.AloExeNuevo = v => Entrada.llegoExe() || toast({ titulo: "Aló! " + v + " para Windows listo", texto: "Se bajó solo. Toca para reabrir Aló! con la versión nueva (o se estrena la próxima vez que lo abras).", dura: 30000,
-      alClick: () => { if (typeof window.aloReiniciar === "function") window.aloReiniciar(); } });
-    window.AloHayInstalador = (url, v) => {
-      const apk = CFG.nativo === "android", sola = apk && window.AloAndroid && typeof window.AloAndroid.instalarApk === "function";
-      toast({ titulo: "Aló! " + v + (apk ? " para Android" : " para tu equipo"), dura: 30000,
-        texto: sola ? "Hay una APK nueva. Toca: se baja sola y Android te pregunta «¿Instalar?». No se pierde nada." : "Hay un instalador nuevo de Aló!. Toca para bajarlo e instalarlo encima: no se pierde nada.",
-        alClick: () => { if (sola) window.AloAndroid.instalarApk(url, v); else abrirFuera(url); } });
-    };
-    setInterval(revisarVersion, 15 * 60000);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { revisarVersion(); recargarSiConviene(); } });
-    setTimeout(revisarVersion, 20000);
     setTimeout(revisarReportes, 25000);
     setTimeout(cargarCorreo, 3000);
     setInterval(vigilarLlamadas, 3000);
@@ -3833,6 +3828,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, toast, sesionExpirada,
+  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, novedadServidor, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

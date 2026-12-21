@@ -15,7 +15,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.view.WindowManager;
 import android.webkit.PermissionRequest;
-import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -24,7 +23,6 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import java.io.OutputStream;
 import android.content.Context;
-import android.database.Cursor;
 import android.os.Environment;
 import android.content.Intent;
 import android.net.Uri;
@@ -79,6 +77,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
+        s.setGeolocationEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -95,7 +94,7 @@ public class MainActivity extends Activity {
             public void run() {
                 revisarVersion();
             }
-        }, 12000);
+        }, 2500);
     }
 
     String versionWeb() {
@@ -138,13 +137,15 @@ public class MainActivity extends Activity {
     }
 
     long ultimaRevision = System.currentTimeMillis();
+    boolean alFrente;
 
     @Override
     protected void onResume() {
         super.onResume();
+        alFrente = true;
         web.onResume();
         /* al volver a la app después de un rato, se revisa si hay versión nueva */
-        if (System.currentTimeMillis() - ultimaRevision > 6 * 3600 * 1000L) {
+        if (System.currentTimeMillis() - ultimaRevision > 3 * 60 * 1000L) {
             ultimaRevision = System.currentTimeMillis();
             revisarVersion();
         }
@@ -152,6 +153,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        alFrente = false;
         if (!enLlamada) web.onPause(); // en una llamada, Aló! sigue sonando aunque salgas de la app
         super.onPause();
     }
@@ -273,6 +275,22 @@ public class MainActivity extends Activity {
     }
 
     class Cromo extends WebChromeClient {
+        /* «Mandar mi ubicación»: solo para la app misma, y con el permiso de Android */
+        @Override
+        public void onGeolocationPermissionsShowPrompt(String origen, android.webkit.GeolocationPermissions.Callback cb) {
+            if (!HOST.equals(Uri.parse(origen).getHost())) {
+                cb.invoke(origen, false, false);
+                return;
+            }
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                cb.invoke(origen, true, false);
+                return;
+            }
+            lugarOrigen = origen;
+            lugarPedido = cb;
+            requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, PERMISOS_LUGAR);
+        }
+
         /* la app pide micrófono (llamadas, notas de voz) o cámara (videollamadas): se pide el permiso de Android */
         @Override
         public void onPermissionRequest(final PermissionRequest r) {
@@ -330,6 +348,13 @@ public class MainActivity extends Activity {
             ig.permisos(resultados);
             return;
         }
+        if (pedido == PERMISOS_LUGAR && lugarPedido != null) {
+            boolean alguno = false; // en Android 12+ se puede dar solo la ubicación aproximada: también sirve
+            for (int x : resultados) if (x == PackageManager.PERMISSION_GRANTED) alguno = true;
+            lugarPedido.invoke(lugarOrigen, alguno, false);
+            lugarPedido = null;
+            return;
+        }
         if (pedido != PERMISOS || pendiente == null) return;
         boolean todos = resultados.length > 0;
         for (int x : resultados) if (x != PackageManager.PERMISSION_GRANTED) todos = false;
@@ -339,7 +364,9 @@ public class MainActivity extends Activity {
     }
 
     boolean enLlamada;
-    static final int PERMISOS_IG = 9;
+    static final int PERMISOS_IG = 9, PERMISOS_LUGAR = 10;
+    String lugarOrigen;
+    android.webkit.GeolocationPermissions.Callback lugarPedido;
     LlamadaInstagram ig;
 
     void ponerLlamada(boolean on) {
@@ -390,6 +417,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String version() {
             return VERSION;
+        }
+
+        /* ¿hay algo nuevo? la app lo pregunta cada 5 minutos mientras está abierta */
+        @JavascriptInterface
+        public void revisar() {
+            ultimaRevision = System.currentTimeMillis();
+            revisarVersion();
+        }
+
+        /* hay una APK nueva: se baja sola, y cuando está lista avisa con AloApkLista(version, sola) */
+        @JavascriptInterface
+        public void apkNueva(String url, String sha, String version) {
+            instalador().bajar(url, sha, version);
+        }
+
+        /* el botón «Actualizar» */
+        @JavascriptInterface
+        public void instalarLista() {
+            instalador().instalar();
         }
 
         /* 0.7.7 · busca el Servidor de Aló! en el WiFi: cada uno que halla llama a AloEncontrado, y al final AloBusquedaFin */
@@ -529,62 +575,43 @@ public class MainActivity extends Activity {
         }
     }
 
+    /* APK de una app vieja que todavía lo pide así: se baja con la huella de la ficha (window.AloAndroid.apkNueva) */
     void instalarApk(String url, String version) {
-        if (!url.startsWith("https://")) return;
-        final DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-        if (dm == null) {
-            abrirFuera(url);
-            return;
-        }
-        try {
-            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-            r.setTitle("Aló! " + version);
-            r.setDescription("Bajando la versión nueva de Aló!");
-            r.setMimeType("application/vnd.android.package-archive");
-            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            r.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "Alo-" + version.replaceAll("[^0-9.]", "") + ".apk");
-            final long id = dm.enqueue(r);
-            avisar("window.App&&App.toast({titulo:'Aló! " + version.replaceAll("[^0-9.]", "") + "',texto:'Bajando la APK nueva… cuando termine, Android te pregunta si instalarla.',dura:6000})");
-            /* se espera a que termine (sin permisos extra): luego se abre el instalador del sistema */
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    for (int i = 0; i < 1200; i++) {
-                        try {
-                            Thread.sleep(1000);
-                        } catch (InterruptedException e) {
-                            return;
-                        }
-                        Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
-                        if (c == null) return;
-                        try {
-                            if (!c.moveToFirst()) return;
-                            int estado = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                            if (estado == DownloadManager.STATUS_FAILED) return;
-                            if (estado != DownloadManager.STATUS_SUCCESSFUL) continue;
-                        } finally {
-                            c.close();
-                        }
-                        final Uri apk = dm.getUriForDownloadedFile(id);
-                        runOnUiThread(new Runnable() {
-                            @Override
-                            public void run() {
-                                try {
-                                    Intent i = new Intent(Intent.ACTION_VIEW);
-                                    i.setDataAndType(apk, "application/vnd.android.package-archive");
-                                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                                    startActivity(i);
-                                } catch (Exception e) {
-                                    abrirFuera(BASE_DESCARGAS + "Alo.apk");
-                                }
-                            }
-                        });
-                        return;
-                    }
-                }
-            }).start();
-        } catch (Exception e) {
-            abrirFuera(url);
-        }
+        abrirFuera(url);
+    }
+
+    InstaladorApk instalador;
+
+    InstaladorApk instalador() {
+        if (instalador == null) instalador = new InstaladorApk(this, new InstaladorApk.Aviso() {
+            @Override
+            public void lista(String v, boolean sola) {
+                avisar("window.AloApkLista&&window.AloApkLista(" + JSONString(v) + "," + sola + ")");
+            }
+
+            @Override
+            public void falla(String porque) {
+                avisar("window.AloApkFalla&&window.AloApkFalla(" + JSONString(porque) + ")");
+            }
+        });
+        return instalador;
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        /* saliste de Aló! y hay una versión lista: se cambia ahora, que no te molesta */
+        web.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!alFrente && !enLlamada && instalador != null && instalador.hayLista() && InstaladorApk.sola()) instalador.instalar();
+            }
+        }, 4000);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (instalador != null) instalador.soltar();
+        super.onDestroy();
     }
 }

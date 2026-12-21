@@ -214,6 +214,7 @@ const Matrix = (() => {
         const inicial = !since;
         since = d.next_batch;
         procesar(d, inicial);
+        if (d["cl.alo"]) App.novedadServidor(d["cl.alo"], inicial);
         if (inicial || espera > 1000) App.conector(id, { ok: true, texto: "Conectado como " + ses.usuario + " · " + Object.keys(salas).length + " chats" });
         espera = 1000; fallas = 0;
       } catch (e) {
@@ -523,10 +524,10 @@ const Matrix = (() => {
       m.texto = c.filename && c.body && c.body !== c.filename && !(m.media.tipo === "audio" && /^(nota de voz|voice message|audio)$/i.test(c.body)) ? c.body : "";
       if (m.media.voz) m.texto = "";
     } else if (c.msgtype === "m.location") {
-      m.texto = "📍 " + (c.body || "Ubicación");
-      const g = /^geo:([-\d.]+),([-\d.]+)/.exec(c.geo_uri || "");
-      if (g) m.enlace = "https://www.openstreetmap.org/?mlat=" + g[1] + "&mlon=" + g[2] + "#map=16/" + g[1] + "/" + g[2];
+      m.lugar = Mapa.deEvento(c);
+      if (!m.lugar) m.texto = "📍 " + (c.body || "Ubicación");
     } else m.texto = textoDe(c) || (MEDIOS[c.msgtype] ? "📎 " + (c.body || "Archivo") : "");
+    if (!m.media && !m.lugar && m.texto) { const l = Mapa.deTexto(m.texto); if (l) { m.lugar = l; if (l.solo) m.texto = ""; } }
     if (c.msgtype === "m.notice") m.aviso = true;
     const resp = rel["m.in_reply_to"] && rel["m.in_reply_to"].event_id;
     if (resp) m.responde = resp;
@@ -621,6 +622,14 @@ const Matrix = (() => {
     txnPropias.add(txn);
     await api("PUT", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/send/m.sticker/" + encodeURIComponent(txn), { body: st.nombre || "Sticker", url, info });
     return { mxc: url, info };
+  }
+  /* una ubicación: como mapa de verdad en WhatsApp, Telegram y Aló!. Instagram y Messenger no reciben mapas desde afuera: ahí va
+     el enlace, que igual se abre en el mapa */
+  async function enviarLugar(chat, l, mini, txn) {
+    if (chat.red === "ig" || chat.red === "fb") return enviarContenido(chat, { msgtype: "m.text", body: "📍 " + (l.nombre || "Ubicación") + "\n" + "https://maps.google.com/?q=" + l.lat + "," + l.lon }, txn);
+    const geo = "geo:" + l.lat + "," + l.lon, c = { msgtype: "m.location", body: l.nombre || "Ubicación", geo_uri: geo, "org.matrix.msc3488.location": { uri: geo, description: l.nombre || "" } };
+    if (mini) try { c.info = { thumbnail_url: await subir(new File([mini], "mapa.jpg", { type: "image/jpeg" })), thumbnail_info: { mimetype: "image/jpeg", w: 300, h: 180, size: mini.size } }; } catch (e) { /* sin la foto chica igual llega el mapa */ }
+    return enviarContenido(chat, c, txn);
   }
   function editar(chat, evento, texto) {
     return enviarContenido(chat, { msgtype: "m.text", body: "* " + texto, "m.new_content": { msgtype: "m.text", body: texto },
@@ -829,7 +838,7 @@ const Matrix = (() => {
   }
   /* el ID del chat en la otra app (para Instagram: instagram.com/direct/t/<este>/) */
   const canalPuente = chat => { const s = salaChat(chat); return (s && s.puente && s.puente.canal) || ""; };
-  return { entrarConDatos, pedirEntrar, esperarEntrar, esElMio, subir, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+  return { enviarLugar, entrarConDatos, pedirEntrar, esperarEntrar, esElMio, subir, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();
