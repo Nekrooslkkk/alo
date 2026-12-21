@@ -35,7 +35,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-var VERSION = "0.7.5"
+var VERSION = "0.7.6"
 
 type Config struct {
 	Nombre     string `json:"nombre_servidor"`

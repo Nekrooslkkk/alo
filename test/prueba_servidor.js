@@ -98,6 +98,10 @@ async function cerrarBienvenida(p, quien) {
   revisar(await hasta(a, () => Object.values(App._S.contactos).some(x => x.usuario === '@cami:alo' && x.estado === 'ocupado'), null, 6000), 'PC: ve a Cami como Ocupada (el estado viaja por el servidor)');
   await a.screenshot({ path: OUT + 's5-pc-chat.png' });
 
+  /* 0.7.6: personalizar el chat en un equipo se guarda en el servidor (así aparece en los demás) */
+  await a.evaluate(() => { const id = App._S.actual; App.accionChat(id, 'personalizar'); });
+  await a.waitForSelector('#pzMuestra'); await a.click('[data-fondo="aurora"]'); await a.click('#pzGuardar'); await espera(500);
+  revisar(await a.evaluate(async () => { const ch = App._S.chats[App._S.actual], s = Matrix.sesion(); const d = await Matrix.alo('GET', '/_matrix/client/v3/user/' + encodeURIComponent(s.usuario) + '/rooms/' + encodeURIComponent(ch.id.slice(3)) + '/account_data/cl.alo.aspecto'); return d.fondo === 'aurora' && document.querySelector('#pChat').classList.contains('con-fondo'); }), '0.7.6: el fondo del chat queda en tu servidor y te sigue a tus otros equipos');
   /* 0.7.5: llamada Aló! a Aló! (WebRTC; las señales van por el servidor) con video */
   await a.click('.p-chat [data-a="video"]');
   revisar(await hasta(c, () => !!document.querySelector('.llamada [data-ll="contestar"]'), null, 10000), '0.7.5: a Cami le suena la videollamada de Vicente (Aló! a Aló!)');

@@ -47,6 +47,17 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.7.6
+- **Reproductor (la base de Gemini, revisada):** cierras la ventana y la música **sigue**, con un reproductor chico al pie
+  de tus chats. Carátulas de verdad, etiquetas de MP3, M4A y FLAC, soltar archivos encima, y se calla solo en las llamadas.
+- **Correo como Windows Live Mail:** los correos se ven **con su diseño** (sin scripts y sin cargar imágenes de internet
+  hasta que lo pidas), carpetas en el árbol, Spam y Papelera de verdad, y reenviar manda los adjuntos.
+- **Ventana de llamada nueva** para WhatsApp, Telegram y Aló!: auroras del color de la red, medidores de voz de verdad y,
+  con video, imagen completa con tu cámara movible. Cerrarla con la X **cuelga** (antes la llamada seguía con el micrófono abierto).
+- **Personalizar cada chat** (menú ⋯ ▸ 🎨): siete fondos dibujados o tu foto, y el color de tus mensajes. Con servidor, te
+  sigue a tus otros equipos.
+- **Trayendo tus chats:** cuánto lleva cada app, cuánto falta (medido, no inventado) y quién acaba de llegar.
+
 ## Lo nuevo de la 0.7.5
 - **Llamadas y videollamadas desde las 4 apps, dentro de Aló!** (el «harness»: no abres WhatsApp, Instagram ni Telegram):
   - **WhatsApp:** voz y **video** (H.264), entrantes y salientes.
@@ -271,6 +282,7 @@ Estilo: identificadores en español, `"use strict"`, funciones cortas.
 node --check js/*.js sw.js                       # sintaxis
 python3 -m http.server 8731 &                    # la app
 node test/prueba_ui.js                           # la interfaz en iPhone, Android y PC (modo local); sale con error si algo falla
+node test/prueba_reproductor.js   # el reproductor con archivos de verdad (test/musica)
 node test/prueba_musica.js                       # el cerebro del Reproductor (sin navegador)
 bash scripts/empaquetar.sh servidor              # compila el servidor (Linux y Windows)
 node test/prueba_servidor.js                     # 3 personas (PC, celu y APK simulada) chateando por el servidor de Aló!

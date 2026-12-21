@@ -32,6 +32,9 @@ partas de cero y para que **no nos pisemos**. Léelo entero antes de tocar algo.
    Si es un error de verdad, arréglalo y déjalo anotado en `TRABAJO.md`.
 
 ## 2. Cómo no pisarnos (el protocolo)
+- **Lo que no está en GitHub, no existe para el otro.** Al terminar cada sesión: `git add -A && git commit` y
+  `git push origin HEAD:gemini/<tema>`, aunque esté a medias (di «a medias» en el mensaje). El 21 dic 2026 Vicente pidió
+  revisar tus avances y no había nada subido después de la 0.4.1.
 - **Al empezar:** anota tu tarea en `TRABAJO.md ▸ En curso`: quién, qué, **qué archivos o carpetas** vas a tocar y
   la fecha. Haz commit de esa línea y súbela antes de empezar, para que el otro la vea.
 - **No toques** archivos que la otra IA tiene anotados en *En curso*. Si de verdad los necesitas, deja la petición en
@@ -68,6 +71,7 @@ partas de cero y para que **no nos pisemos**. Léelo entero antes de tocar algo.
 ## 4. Probar (antes de cada commit a `main`)
 ```bash
 node --check js/*.js sw.js
+node test/prueba_reproductor.js     # el reproductor con archivos de verdad (con el servidor 8731 prendido)
 node test/prueba_musica.js          # solo Node: el cerebro del reproductor (13 chequeos)
 python -m http.server 8731          # en otra terminal: la app en http://localhost:8731
 node test/prueba_ui.js              # la interfaz en iPhone, Android y PC (Playwright + Chromium)

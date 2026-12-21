@@ -7,18 +7,17 @@ Al empezar: `git pull`, lee esto y anótate en **En curso**. Al terminar: bórra
 ## En curso
 | Quién | Qué | Archivos o carpetas | Desde |
 |---|---|---|---|
-| Claude | 0.7.6: arreglos del reproductor y del correo, ventana de llamada, panel de carga, personalizar chat. **Gemini: si tienes avances sin subir, súbelos a `gemini/avances` (no a `main`) y los junto** | `js/reproductor.js`, `js/musica.js`, `js/personalizar.js` (nuevo), `js/app.js` (correo, llamadas, carga), `css/alo.css`, `servidor/correo.go` | 21 dic 2026 |
+| — | (nadie trabajando ahora) | — | — |
 
-## Para Gemini (la próxima pasada, pedida por Vicente): diseño y animación primero
-Lee `GEMINI.md ▸ 0` (la regla principal) y `ERRORES.md`. Lo que más necesita tu mano:
-1. **La ventana de llamada** (`.llamada`, `.v-llamada` en `css/alo.css`; `abrirVentanaLlamada` en `js/app.js`): que sea
-   «épica», como pidió Vicente — Aero, el avatar grande, las ondas, el timbre visual. Sin lag (solo transform/opacity).
-2. **El panel de carga** (`.c-carga-grande`): hoy son las carpetas de Vista con los cubos; dale más vida.
-3. **La bandeja de correo** (`.hm-*`): que se vea Windows Live Mail de verdad con datos reales (ya hay correo de verdad).
-4. **Crítica del diseño de Claude** en esta bitácora («Para Claude: …»): qué se ve tímido o genérico.
-5. **Personalizar el chat** (fondo, colores por chat, con el estilo de Aló!): pedido de Vicente para «a futuro»
-   (lo volvió a pedir en la 0.7.5: queda anotado, no se ha hecho).
-6. **La ventana de videollamada** (`.con-video`, `#llRemoto`, `#llLocal`, `.ll-yo`): hoy funciona, pero es sobria.
+## Para Gemini (la próxima pasada, pedida por Vicente): diseño y animación
+Lee `GEMINI.md ▸ 0` y **`GEMINI.md ▸ 2` (sube SIEMPRE tu rama)**, y `ERRORES.md`. La lista anterior (llamada, carga, correo,
+personalizar) quedó hecha en la 0.7.6: ahora toca criticarla y llevarla más lejos.
+0. **Si tienes avances en el PC de Vicente que no subiste** (0.7.5 en adelante): súbelos a `gemini/avances` tal cual, sin
+   juntarlos con `main`. Claude los revisa y los une.
+1. **Crítica del diseño de Claude** en esta bitácora («Para Claude: …»): `.llamada`, `.cg-caja`, `.rep-*`, `.pz-*`, `.hm-*`.
+2. **Más fondos** para `js/personalizar.js ▸ FONDOS` (solo CSS, sin imágenes de nadie).
+3. **Paseo por Aló!** (Próximo ▸ 6) y **logo «marca antigua»** (Próximo ▸ 7).
+4. **Vista de Comunidades** con la foto grande y los avisos (hoy es una lista).
 No toques sin avisar: `servidor/` (registro, correo, llamadas, historias), `llamadas/`, `scripts/parchar_puentes.py`,
 `scripts/puentes-alo/`, `escritorio/instagram.go`, `android/…/LlamadaInstagram.java`, la ficha.
 
@@ -59,6 +58,20 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 21 dic 2026 · Claude · v0.7.6: revisión de lo de Gemini y la lista de diseño
+Vicente pidió revisar los avances de Gemini, mejorarlos y dejar la APK y la web al día.
+- **Qué había de Gemini:** en GitHub, nada posterior a la 0.4.1 (10 dic): ni ramas, ni PR, ni otros repos a la vista. Se revisó
+  a fondo lo suyo que ya estaba: reproductor, cerebro de música, correo, emoticonos e íconos. Los emoticonos pasaron todos los
+  casos raros (familias, banderas, tonos de piel). El reproductor y el correo tenían errores de fondo: están en `ERRORES.md`.
+- **Lo que está muy bien de Gemini y se mantuvo:** adivinar artista y título de descargas mal nombradas, recordar las
+  correcciones, la idea WMP11 + Windows Mobile 6.5, las seis carpetas del correo y los emoticonos en SVG.
+- **Hecho:** música de fondo con reproductor chico, carátulas, M4A/FLAC; correo con su diseño (`servidor/correo_html.go`);
+  ventana de llamada única (`vistaLlamada`), medidores de voz también en Aló!↔Aló! (`medirRTC`); panel de carga por app;
+  `js/personalizar.js`.
+- **Pruebas nuevas:** `test/prueba_reproductor.js` (con audios de `test/musica`, hechos con ffmpeg), 9 chequeos de correo,
+  `servidor/correo_html_test.go`, personalizar y «cerrar con la X cuelga».
+- **Sin probar con cuentas o equipos de verdad:** llamadas reales, un Gmail/Outlook real, la APK en un teléfono.
+
 ### 15 dic 2026 · Claude · v0.7.5: llamar desde todas las apps (el «harness»), historias de Instagram, stickers a Instagram
 Lo que pidió Vicente: «se tiene que poder llamar desde WhatsApp, Instagram, Telegram y Aló!», desde el celu también.
 - **APK con origen seguro** (`http://localhost/`, interceptado): ahora el micrófono y la cámara funcionan en el celu.

@@ -32,6 +32,29 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.7.6 · 21 dic 2026 · Claude (revisión pedida por Vicente; los encontró la revisión, no un reporte)
+| Qué pasaba | Causa | Arreglo |
+|---|---|---|
+| **Cerrar la ventana de llamada con la X no colgaba: la llamada seguía y el micrófono quedaba abierto** | La ventana no tenía `alCerrar` | Cerrar cuelga y suelta micrófono y cámara, también si cierras mientras se prenden |
+| Una llamada de WhatsApp que entraba mientras hablabas por Aló! tapaba la ventana de la que tenías | Hay una sola ventana de llamada | Avisa con un globito y tú eliges; por Aló! sale ocupado |
+| Reenviar un correo mostraba el adjunto pero no lo mandaba | Al enviar solo iban los archivos elegidos a mano | Se traen del correo original y van |
+| Un correo marcado como no leído en Gmail seguía leído en Aló! | El servidor partía de la marca guardada y solo sabía prenderla | Manda lo que dice la cuenta en cada revisión |
+| Spam y Papelera vacías con cuentas de verdad; «Mover a Entrada» no movía nada | Solo se leían Entrada y Enviados | Se leen las cuatro, y mover/borrar pasa en la cuenta |
+| «A todos» salía de la primera cuenta, sin cita y sin los demás destinatarios | Faltaban la cuenta y los «Para» | Corregido |
+| La estrella de la lista no se guardaba en la cuenta | Solo cambiaba la pantalla | Se guarda |
+| Líneas en blanco dobles en los correos | `<br>` + salto con `pre-wrap` | Solo el salto |
+| Imprimir un correo imprimía la app entera | `window.print()` de la página | Se imprime solo el correo |
+| Reproductor: de una canción a un video quedaba el título de la canción | La tarjeta no se repintaba si ya había `<video>` | La tarjeta se arma una vez y cambian los textos |
+| Reproductor: sin espacio en el disco, agregar música se quedaba pegado para siempre | IndexedDB avisa con `abort`, no con `error` | Se escucha `abort` y avisa |
+| Reproductor: tocar rápido dos canciones podía dejar sonando la primera | Dos lecturas del disco a la vez | Gana la última |
+| Reproductor: borrar la que suena y apretar play tocaba la borrada | Seguía cargada | Se suelta |
+| Reproductor: M4A y FLAC sin nombre; MP3 con etiqueta vieja (ID3v1) tampoco | Solo leía los primeros 256 KB de los MP3 | `Musica.leerEtiquetas` (con carátula) |
+| «Tu año en Aló!» iba a contar siempre 30 segundos por canción | Se anotaba al llegar al segundo 30 y no se actualizaba | Se anotan los segundos de verdad |
+| Las canciones de muestra traían reproducciones inventadas (4, 2, 1) | Venían escritas | Parten en 0 |
+| Celu: hoyo negro entre las pestañas y la carátula del reproductor | La grilla repartía el alto entre las dos filas | Corregido |
+| La cabecera del chat se estiraba con los botones de llamar | Cuatro botones en columna | En una fila |
+| Ventanas nuevas con los botones de abajo fuera de la pantalla | La cascada no miraba el alto | No se salen |
+
 ### 0.7.5 · 15 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|

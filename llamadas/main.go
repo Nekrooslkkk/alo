@@ -45,7 +45,7 @@ import (
 	"modernc.org/sqlite"
 )
 
-var VERSION = "0.7.5"
+var VERSION = "0.7.6"
 
 func init() { sql.Register("sqlite3", &sqlite.Driver{}) }
 

@@ -453,6 +453,9 @@ func cuerpoDe(r io.Reader) (string, []adjuntoCorreo) {
 				htm = string(b)
 			}
 		case *mail.AttachmentHeader:
+			if imagenInterna(h) {
+				continue // va dentro del diseño (el logo, la firma): no es un adjunto
+			}
 			nombre, _ := h.Filename()
 			ct, _, _ := h.ContentType()
 			n, _ := io.Copy(io.Discard, io.LimitReader(p.Body, 50<<20))
@@ -466,6 +469,12 @@ func cuerpoDe(r io.Reader) (string, []adjuntoCorreo) {
 		plano = htmlATexto(htm)
 	}
 	return recortar(plano), adj
+}
+
+func imagenInterna(h *mail.AttachmentHeader) bool {
+	tipo, _, _ := h.ContentType()
+	disp, _, _ := h.ContentDisposition()
+	return disp != "attachment" && strings.HasPrefix(tipo, "image/") && h.Get("Content-Id") != ""
 }
 
 func recortar(t string) string {
@@ -601,7 +610,7 @@ func (c *Correo) adjunto(k *CuentaCorreo, carpeta string, uid uint32, n int) (st
 			if err != nil {
 				return errors.New("no está ese adjunto")
 			}
-			if h, ok := p.Header.(*mail.AttachmentHeader); ok {
+			if h, ok := p.Header.(*mail.AttachmentHeader); ok && !imagenInterna(h) {
 				if i == n {
 					nombre, _ = h.Filename()
 					tipo, _, _ = h.ContentType()

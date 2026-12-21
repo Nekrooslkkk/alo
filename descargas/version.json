@@ -1,41 +1,41 @@
 {
-  "version": "0.7.5",
-  "fecha": "2026-12-15",
+  "version": "0.7.6",
+  "fecha": "2026-12-21",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 9489440,
-    "sha256": "366aabc9be4a27baf110b92a7a2587805c2de5727b10e122b7b9ce3947449f62"
+    "bytes": 9539163,
+    "sha256": "acb7834c3a20e8dd5640c96eabdb275f6b4fd152d146bafc40127d509bc0fe56"
   },
   "android": {
-    "version": "0.7.5",
+    "version": "0.7.6",
     "archivo": "Alo.apk",
-    "bytes": 790319,
-    "sha256": "d5be9ae4ac66058832faf644fdfc2a29c4bc40c801741ffcdb7d8e593d01f3ac"
+    "bytes": 810874,
+    "sha256": "af3ead3dd25061f04dcfbaf25f7e2236cd5e67b09267a058e97e69bfaf2ce5cd"
   },
   "app": {
-    "version": "0.7.5",
+    "version": "0.7.6",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 617802,
-    "sha256": "843a1553a7f5c81b122876a163cc176f7329d5b07b23b3fa437d9a62f0b68278"
+    "bytes": 638085,
+    "sha256": "c552080a9c79184557ee9c8dd3acced9f3ae0a22d2e5fdf5885e0d772395f2bd"
   },
   "servidor": {
-    "version": "0.7.5",
+    "version": "0.7.6",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 10919424,
-        "sha256": "7ded9c52d7c874c2f1c149493d49b26c0b40ac7dbe4349588bc9f4770ea1a63f"
+        "bytes": 11038720,
+        "sha256": "d29dbbc4cc2c6a1eb0ac3520c3ba064d75f434dd74a96ad851056bcf068c8080"
       }
     }
   },
   "escritorio": {
-    "version": "0.7.5",
+    "version": "0.7.6",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 8782848,
-        "sha256": "55c0342661e9103ced2727f281daccdbdb4ff87197f130b76a9b5b3319ffd920"
+        "bytes": 8847360,
+        "sha256": "abcbe00879fcbd083030e7fd558f4e959e8fad40a65afd095d2fa598fea10639"
       }
     }
   },
@@ -81,12 +81,12 @@
       }
     },
     "alo-llamadas": {
-      "version": "0.7.5",
+      "version": "0.7.6",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/alo-llamadas-windows-amd64.zip",
-          "bytes": 20522732,
-          "sha256": "c1981f07d3eec51cc51cc64fe8886220f73c5f7d3fd374d6b48cc631d32272f8"
+          "bytes": 20522726,
+          "sha256": "3df3b4ef3573115dfb03362336555567fc3814b8c351c99a03c107e21c8d8166"
         }
       }
     }

@@ -22,8 +22,9 @@ const Ventanas = (() => {
       ${o.vidrio ? '<div class="v-vidrio"></div>' : ""}<div class="v-cuerpo"></div></section>`);
     const zona = area();
     const ancho = Math.min(o.ancho || 560, zona.width - 16), alto = Math.min(o.alto || 460, zona.height - 16);
-    const x = o.x != null ? o.x : Math.max(8, (zona.width - ancho) / 2 + cascada * 26);
-    const y = o.y != null ? o.y : Math.max(8, (zona.height - alto) / 2 + cascada * 22);
+    /* en cascada, pero sin salirse de la pantalla (antes los botones de abajo podían quedar cortados) */
+    const x = o.x != null ? o.x : Math.max(8, Math.min(zona.width - ancho - 8, (zona.width - ancho) / 2 + cascada * 26));
+    const y = o.y != null ? o.y : Math.max(8, Math.min(zona.height - alto - 8, (zona.height - alto) / 2 + cascada * 22));
     cascada = (cascada + 1) % 6;
     Object.assign(el.style, { left: x + "px", top: y + "px", width: ancho + "px", height: alto + "px" });
     if (o.redimensionable !== false) el.classList.add("redim");

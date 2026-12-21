@@ -269,6 +269,13 @@ async function pruebas07(a, chatAna) {
     revisar(await a.evaluate(() => Llamadas.enCurso().mudo === true), '0.7.4: silenciar el micrófono');
     await a.click('.llamada [data-ll="colgar"]');
     revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.enCurso(), null, 8000), '0.7.4: colgar cierra la llamada y suelta el micrófono');
+    /* 0.7.6: cerrar la ventana con la X cuelga y suelta el micrófono (antes la llamada seguía sola, con el micrófono abierto) */
+    await a.evaluate(() => document.querySelector('.c-cab [data-a="llamar"]').click());
+    await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || '') && Llamadas.enCurso(), null, 15000);
+    revisar(await hasta(a, () => { const e = document.querySelector('#llYo'); return e && /scaleX\(0?\.\d*[1-9]|scaleX\(1/.test(e.style.transform); }, null, 6000), '0.7.6: el medidor de tu micrófono se mueve de verdad');
+    await a.click('.ventana[data-id="llamada"] .cb.cerrar');
+    revisar(await hasta(a, async () => { const e = await Matrix.alo('GET', '/_alo/llamadas/estado'); return !Llamadas.enCurso() && (!e.llamada || e.llamada.estado === 'terminada'); }, null, 8000), '0.7.6: cerrar con la X cuelga la llamada y suelta el micrófono');
+    await a.waitForTimeout(600);
     /* 0.7.5: videollamada (cámara → H.264 con WebCodecs → «WhatsApp» → de vuelta en pantalla) */
     await a.click('#pChat [data-a="video"]');
     revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || '') && !!document.querySelector('.llamada.con-video'), null, 15000), '0.7.5: videollamada de WhatsApp dentro de Aló!');

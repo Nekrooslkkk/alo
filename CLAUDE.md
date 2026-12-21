@@ -75,6 +75,12 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   en `llamadas/` (módulo aparte, Go 1.26, `ALO_LLAMADAS_PRUEBA=1` = llamada de mentira con eco) y `servidor/llamadas.go`;
   código para otro equipo en `/_alo/vincular`. AloServidor.exe va con `-H=windowsgui` (sin consola: los comandos sueltos
   la piden con `consolaParaComandos`).
+- **0.7.6 (revisión de las piezas de Gemini + diseño):** `js/reproductor.js` tiene un solo `<audio>` y un solo `<video>` para
+  siempre (la tarjeta se arma una vez y cambian los textos: no la rehagas con `innerHTML` o el video se corta);
+  `Reproductor.callar(true/false)` lo usan las llamadas y las notas de voz. El correo con diseño: `servidor/correo_html.go`
+  limpia y la app lo muestra en `<iframe sandbox="allow-same-origin">` **sin `allow-scripts`** y con CSP; no aflojes ninguno
+  de los dos. Las tres ventanas de llamada salen de `vistaLlamada()` y **siempre cuelgan en `alCerrar`**. Aspecto de cada
+  chat: `js/personalizar.js`, guardado en `cl.alo.aspecto` (dato de la sala). Prueba: `node test/prueba_reproductor.js`.
 - **0.7.5 (llamadas desde todas las apps):** Telegram en `llamadas/telegram.go` (gotd `telegram/calls`; en modo prueba
   queda «vinculado» de mentira); Aló!↔Aló! por WebRTC (`m.call.*` → `App.senalLlamada`); Instagram con la ventana de
   instagram.com (`escritorio/instagram.go`, `android/…/LlamadaInstagram.java`; su script se prueba con
@@ -107,6 +113,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 4a. Si tocas puentes o actualización: `bash scripts/puente-prueba.sh`, `node test/prueba_puentes.js` (copia
    `mautrix-whatsapp` a `test/puente-prueba/bin` para probar también el QR real), `node test/prueba_actualizar.js`,
    `bash test/prueba_actualizador_apk.sh`, `go test` en `comun/` y `servidor/`.
+   (`prueba_puentes.js` y `prueba_actualizar.js` usan el mismo puerto 29399: no las corras a la vez.)
 4b. Wine en esta nube funciona solo con el entorno limpio: `env -i PATH=/usr/lib/wine:/usr/bin:/bin HOME=… DISPLAY=:99
    WINEPREFIX=… /usr/lib/wine/wine64 programa.exe` (con el entorno normal se cae con «free(): invalid pointer»).
 5. Mira las capturas (`SALIDA=/carpeta`) en PC y en celular: lo visual se revisa con los ojos, no solo con tests.

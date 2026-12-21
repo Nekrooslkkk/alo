@@ -266,6 +266,7 @@ const Matrix = (() => {
     if (e.type === "m.tag") s.tags = c.tags || {};
     else if (e.type === "com.beeper.mute") s.mute = Number(c.muted_until) || 0;
     else if (e.type === "cl.alo.aceptada") s.aceptada = c.aceptada !== false;
+    else if (e.type === "cl.alo.aspecto") s.aspecto = c;
     else if (e.type === "m.marked_unread" || e.type === "com.famedly.marked_unread") s.marcada = !!c.unread;
   }
   const silenciada = s => s.mute === -1 || s.mute > Date.now() || !!reglasSilencio[s.id];
@@ -398,7 +399,7 @@ const Matrix = (() => {
     App.upsertContacto(c);
     App.upsertChat({ id: "mx:" + s.id, contacto: c.id, red: s.red, con: id, tipo, archivado: !!s.tags["m.lowpriority"], fijado: !!s.tags["m.favourite"],
       silenciado: silenciada(s), solicitud: esSolicitud(s), comunidad: comunidadDe(s), bloqueado: !!(s.puente && s.puente.bloqueado),
-      oculto: tipo === "comunidad", creado: s.creada || 0 });
+      oculto: tipo === "comunidad", creado: s.creada || 0, aspecto: s.aspecto || null });
     if (mxc && !fotos.has(mxc)) bajarFoto(mxc).then(url => { if (url) { c.foto = url; App.upsertContacto(c); } });
   }
 
@@ -607,6 +608,12 @@ const Matrix = (() => {
     if (!hasta && s && reglasSilencio[s.id]) pasos.push(api("DELETE", "/_matrix/client/v3/pushrules/global/room/" + encodeURIComponent(s.id)).catch(() => {}));
     return Promise.all(pasos);
   }
+  /* el fondo y el color del chat: dato tuyo de la sala, así te sigue del PC al celu */
+  function ponerAspecto(chat, a) {
+    const s = salaChat(chat);
+    if (s) s.aspecto = a || {};
+    return api("PUT", rutaYo() + "/rooms/" + salaDe(chat) + "/account_data/cl.alo.aspecto", a || {});
+  }
   function marcarNoLeido(chat, on) {
     return api("PUT", rutaYo() + "/rooms/" + salaDe(chat) + "/account_data/m.marked_unread", { unread: !!on }).catch(() => {});
   }
@@ -775,7 +782,7 @@ const Matrix = (() => {
   }
   /* el ID del chat en la otra app (para Instagram: instagram.com/direct/t/<este>/) */
   const canalPuente = chat => { const s = salaChat(chat); return (s && s.puente && s.puente.canal) || ""; };
-  return { evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+  return { subir, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

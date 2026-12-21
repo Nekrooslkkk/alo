@@ -160,6 +160,22 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   await p.click('[data-rv="todas"]'); await p.waitForTimeout(250);
   await p.screenshot({ path: OUT + 'p10-reproductor.png' });
   await p.click('[data-id="reproductor"] .cb.cerrar'); await p.waitForTimeout(250);
+  /* 0.7.6: personalizar un chat (fondo dibujado, color propio, foto) y que el resto no cambie */
+  await p.click('.a-item[data-f="todo"]'); await p.click('[data-chat="d-benja"]'); await p.waitForTimeout(700);
+  await p.click('.p-chat [data-a="menu"]'); await p.click('[data-accion="personalizar"]'); await p.waitForSelector('#pzMuestra');
+  await p.click('[data-fondo="pradera"]'); await p.click('[data-color="verde"]'); await p.waitForTimeout(200);
+  await p.screenshot({ path: OUT + 'p11-personalizar.png' });
+  revisar(await p.evaluate(() => { const r = document.querySelector('[data-id="personalizar"]').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }), 'PC: las ventanas nuevas nunca se salen de la pantalla');
+  await p.click('#pzGuardar'); await p.waitForTimeout(400);
+  const conFondo = () => p.evaluate(() => { const c = document.querySelector('#pChat'); return [c.classList.contains('con-fondo'), getComputedStyle(c.querySelector('.c-msjs')).backgroundImage.includes('radial-gradient'), c.style.getPropertyValue('--ac')].join('|'); });
+  revisar(await conFondo() === 'true|true|120,226,96', 'Personalizar: el chat toma su fondo y su color');
+  await p.screenshot({ path: OUT + 'p12-chat-personalizado.png' });
+  await p.click('[data-chat="d-juanito-wa"]'); await p.waitForTimeout(700);
+  revisar((await conFondo()).startsWith('false|'), 'Personalizar: los demás chats quedan igual');
+  await p.click('.p-chat [data-a="menu"]'); await p.click('[data-accion="personalizar"]'); await p.waitForSelector('#pzMuestra');
+  await p.setInputFiles('#pzFoto', { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }); await p.waitForTimeout(500);
+  await p.click('#pzGuardar'); await p.waitForTimeout(400);
+  revisar(await p.evaluate(() => /url\("data:image\/jpeg/.test(getComputedStyle(document.querySelector('#pChat .c-msjs')).backgroundImage)), 'Personalizar: una foto tuya de fondo');
   /* Opciones: tema claro y panel de navegación */
   await p.click('#orbe'); await p.click('.inicio [data-m="opciones"]'); await p.waitForTimeout(400);
   await p.click('.tema-m[data-tema="claro"]'); await p.waitForTimeout(800);

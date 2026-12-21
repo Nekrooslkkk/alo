@@ -248,15 +248,26 @@ registerProcessor("alo-salida", Salida);`;
     pc.ontrack = e => { if (ui.remoto && e.streams[0]) { ui.remoto.srcObject = e.streams[0]; ui.remoto.play().catch(() => {}); } };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === "connected" && r.estado !== "en-llamada") { r.estado = "en-llamada"; r.activa = Date.now(); ui.alEstado({ estado: "en-llamada", activa: r.activa }); }
+      if (s === "connected" && r.estado !== "en-llamada") { r.estado = "en-llamada"; r.activa = Date.now(); ui.alEstado({ estado: "en-llamada", activa: r.activa }); medirRTC(r); }
       if (s === "failed") colgarRTC("ice_failed");
     };
     rtc = r;
     return r;
   }
+  /* las luces de voz de Aló! a Aló!: mide tu micrófono y lo que llega (10 veces por segundo) */
+  function medirRTC(r) {
+    if (!r.ui.nivel || !r.stream || r.medidor) return;
+    try {
+      const ctx = new AudioContext(), oido = s => { const a = ctx.createAnalyser(); a.fftSize = 512; ctx.createMediaStreamSource(s).connect(a); return a; };
+      const yo = oido(r.stream), suyo = r.ui.remoto && r.ui.remoto.srcObject ? oido(r.ui.remoto.srcObject) : null, b = new Float32Array(512);
+      const pico = a => { a.getFloatTimeDomainData(b); let p = 0; for (let i = 0; i < b.length; i += 4) p = Math.max(p, Math.abs(b[i])); return p; };
+      r.medidor = { ctx, t: setInterval(() => r.ui.nivel(pico(yo), suyo ? pico(suyo) : 0), 100) };
+    } catch (e) { /* sin luces: la llamada sigue igual */ }
+  }
   async function medios(r, video) {
     r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: video ? { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20 } } : false });
+    if (rtc !== r) { r.stream.getTracks().forEach(t => t.stop()); throw new Error("colgada"); } /* colgaste mientras se prendía el micrófono */
     r.stream.getTracks().forEach(t => r.pc.addTrack(t, r.stream));
     if (r.ui.local && video) { r.ui.local.srcObject = r.stream; r.ui.local.muted = true; r.ui.local.play().catch(() => {}); }
     if (window.AloAndroid && window.AloAndroid.enLlamada) try { window.AloAndroid.enLlamada(true); } catch (e) { /* APK vieja */ }
@@ -320,6 +331,7 @@ registerProcessor("alo-salida", Salida);`;
     if (!r) return;
     rtc = null;
     clearTimeout(r.vence);
+    if (r.medidor) { clearInterval(r.medidor.t); r.medidor.ctx.close().catch(() => {}); }
     try { r.pc.close(); } catch (e) { /* ya cerrada */ }
     if (r.stream) r.stream.getTracks().forEach(t => t.stop());
     if (window.AloAndroid && window.AloAndroid.enLlamada) try { window.AloAndroid.enLlamada(false); } catch (e) { /* APK vieja */ }
