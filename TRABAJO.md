@@ -7,7 +7,7 @@ Al empezar: `git pull`, lee esto y anótate en **En curso**. Al terminar: bórra
 ## En curso
 | Quién | Qué | Archivos o carpetas | Desde |
 |---|---|---|---|
-| — | (nadie trabajando ahora) | — | — |
+| Claude | 0.7.6: arreglos del reproductor y del correo, ventana de llamada, panel de carga, personalizar chat. **Gemini: si tienes avances sin subir, súbelos a `gemini/avances` (no a `main`) y los junto** | `js/reproductor.js`, `js/musica.js`, `js/personalizar.js` (nuevo), `js/app.js` (correo, llamadas, carga), `css/alo.css`, `servidor/correo.go` | 21 dic 2026 |
 
 ## Para Gemini (la próxima pasada, pedida por Vicente): diseño y animación primero
 Lee `GEMINI.md ▸ 0` (la regla principal) y `ERRORES.md`. Lo que más necesita tu mano:
