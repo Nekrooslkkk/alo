@@ -82,7 +82,7 @@ type adjuntoCorreo struct {
 
 type correoMsj struct {
 	Cuenta    string          `json:"cuenta"`
-	Carpeta   string          `json:"carpeta"` // entrada | enviados
+	Carpeta   string          `json:"carpeta"` // entrada | enviados | spam | papelera
 	UID       uint32          `json:"uid"`
 	MessageID string          `json:"message_id,omitempty"`
 	De        persona         `json:"de"`
@@ -325,10 +325,13 @@ func (c *Correo) leerCuenta(k *CuentaCorreo, antes map[string]correoMsj) ([]corr
 	defer cl.Logout()
 	carp := carpetasEspeciales(cl)
 	out := []correoMsj{}
-	for _, nom := range []string{"entrada", "enviados"} {
-		buzon := carp[nom]
+	for _, nom := range []string{"entrada", "enviados", "spam", "papelera"} {
+		buzon, tope := carp[nom], uint32(correosPorCarpeta)
 		if buzon == "" {
 			continue
+		}
+		if nom == "spam" || nom == "papelera" {
+			tope = 30 // de estas basta con lo último
 		}
 		mb, err := cl.Select(buzon, true)
 		if err != nil {
@@ -341,8 +344,8 @@ func (c *Correo) leerCuenta(k *CuentaCorreo, antes map[string]correoMsj) ([]corr
 			continue
 		}
 		desde := uint32(1)
-		if mb.Messages > correosPorCarpeta {
-			desde = mb.Messages - correosPorCarpeta + 1
+		if mb.Messages > tope {
+			desde = mb.Messages - tope + 1
 		}
 		seq := new(imap.SeqSet)
 		seq.AddRange(desde, mb.Messages)
@@ -362,6 +365,7 @@ func (c *Correo) leerCuenta(k *CuentaCorreo, antes map[string]correoMsj) ([]corr
 				nuevos.AddNum(m.Uid)
 			}
 			sobre(&x, m)
+			x.Leido, x.Destacado = false, false // manda lo que dice tu correo AHORA, no lo guardado
 			for _, f := range m.Flags {
 				switch f {
 				case imap.SeenFlag:
@@ -545,6 +549,21 @@ func (c *Correo) mover(k *CuentaCorreo, carpeta string, uid uint32, a string) er
 		if err := cl.UidCopy(seq, dest); err != nil {
 			return err
 		}
+		if err := cl.UidStore(seq, imap.FormatFlagsOp(imap.AddFlags, true), []interface{}{imap.DeletedFlag}, nil); err != nil {
+			return err
+		}
+		return cl.Expunge(nil)
+	})
+}
+
+/* borrar para siempre: solo desde Papelera o Spam (la app pregunta antes) */
+func (c *Correo) borrar(k *CuentaCorreo, carpeta string, uid uint32) error {
+	return c.conCarpeta(k, carpeta, func(cl *client.Client, carp map[string]string) error {
+		if carp[carpeta] == "" {
+			return errors.New("no existe esa carpeta en tu correo")
+		}
+		seq := new(imap.SeqSet)
+		seq.AddNum(uid)
 		if err := cl.UidStore(seq, imap.FormatFlagsOp(imap.AddFlags, true), []interface{}{imap.DeletedFlag}, nil); err != nil {
 			return err
 		}
@@ -945,6 +964,7 @@ func (c *Correo) rutas(m *http.ServeMux) {
 	m.HandleFunc("POST /_alo/correo/marcar", solo(c.marcarAPI))
 	m.HandleFunc("POST /_alo/correo/enviar", solo(c.enviarAPI))
 	m.HandleFunc("GET /_alo/correo/adjunto", solo(c.adjuntoAPI))
+	m.HandleFunc("GET /_alo/correo/html", solo(c.htmlAPI))
 }
 
 func (c *Correo) ver(w http.ResponseWriter, r *http.Request, ses *Sesion) {
@@ -1060,6 +1080,7 @@ func (c *Correo) marcarAPI(w http.ResponseWriter, r *http.Request, ses *Sesion) 
 		Leido     *bool  `json:"leido"`
 		Destacado *bool  `json:"destacado"`
 		Mover     string `json:"mover"`
+		Borrar    bool   `json:"borrar"`
 	}
 	if err := leerJSON(r, &p); err != nil {
 		fallo(w, 400, "M_BAD_JSON", "No se entendió")
@@ -1072,6 +1093,12 @@ func (c *Correo) marcarAPI(w http.ResponseWriter, r *http.Request, ses *Sesion) 
 	}
 	var err error
 	switch {
+	case p.Borrar:
+		if p.Carpeta != "papelera" && p.Carpeta != "spam" {
+			fallo(w, 400, "ALO_CORREO", "Solo se borra para siempre desde la Papelera o Spam")
+			return
+		}
+		err = c.borrar(k, p.Carpeta, p.UID)
 	case p.Leido != nil:
 		err = c.marcar(k, p.Carpeta, p.UID, imap.SeenFlag, *p.Leido)
 	case p.Destacado != nil:
@@ -1094,7 +1121,7 @@ func (c *Correo) marcarAPI(w http.ResponseWriter, r *http.Request, ses *Sesion) 
 			if p.Destacado != nil {
 				l[i].Destacado = *p.Destacado
 			}
-			if p.Mover != "" {
+			if p.Mover != "" || p.Borrar {
 				l = append(l[:i], l[i+1:]...)
 				i--
 			}

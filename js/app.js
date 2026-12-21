@@ -505,7 +505,7 @@ const App = (() => {
     $$("[data-nav]", A).forEach(b => b.addEventListener("click", () => navegar(+b.dataset.nav)));
     $("#direccion").addEventListener("click", e => { const b = e.target.closest("[data-ir]"); if (b) irA(b.dataset.ir, b.dataset.f); });
     $("#buscar").addEventListener("input", e => { S.busqueda = e.target.value; pintarLista(); });
-    $("#arbol").addEventListener("click", e => { const b = e.target.closest("[data-ir]"); if (b) irA(b.dataset.ir, b.dataset.f); });
+    $("#arbol").addEventListener("click", e => { if (e.target.closest("[data-carpeta]")) return clicBarraCorreo(e); const b = e.target.closest("[data-ir]"); if (b) irA(b.dataset.ir, b.dataset.f); });
     $("#chips").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) irA(S.pestana, b.dataset.f); });
     $("#correoBarra").addEventListener("click", clicBarraCorreo);
     $("#tipos").addEventListener("click", e => { const b = e.target.closest("[data-tipo]"); if (b) { S.tipo = b.dataset.tipo; caja0().scrollTop = 0; pintarLista(); } });
@@ -589,9 +589,17 @@ const App = (() => {
     const cur = (p, f) => S.pestana === p && S.filtro === f;
     a.innerHTML = `<div class="a-tit">Chats</div>
       <button class="a-item" data-ir="chats" data-f="todo" aria-current="${cur("chats", "todo")}">${LOGO}<span>Todos los chats</span>${n ? `<b>${conteo(n)}</b>` : ""}</button>
-      ${redesVisibles().map(r => { const k = noLeidosDe(lista, r); return `<button class="a-item" data-ir="chats" data-f="${r}" aria-current="${cur("chats", r)}">${icoRed(r, false)}<span>${esc(red(r).nombre)}</span>${k ? `<b>${conteo(k)}</b>` : ""}</button>`; }).join("")}
+      ${redesVisibles().map(r => { const k = noLeidosDe(lista, r); return `<button class="a-item" data-ir="chats" data-f="${r}" aria-current="${cur("chats", r)}">${icoRed(r, false)}<span>${esc(red(r).nombre)}</span>${k ? `<b>${conteo(k)}</b>` : ""}</button>${r === "mail" && esVistaCorreo() ? arbolCorreo() : ""}`; }).join("")}
       <div class="a-tit">Estados</div>
       <button class="a-item" data-ir="estados" data-f="todo" aria-current="${S.pestana === "estados"}">${glifo("g-estados", "")}<span>Estados de hoy</span>${est ? `<b>${est}</b>` : ""}</button>`;
+  }
+  const CARPETAS_CORREO = [["entrada", "Bandeja de entrada", "g-correo-nuevo"], ["destacados", "Destacados", "g-estrella"], ["enviados", "Enviados", "g-reenviar"], ["borradores", "Borradores", "g-lapiz"], ["spam", "Correo no deseado", "g-spam"], ["papelera", "Papelera", "g-borrar"]];
+  function arbolCorreo() {
+    const mails = chatsVis().filter(ch => ch.red === "mail" && (!S.cuentaCorreo || ch.cuentaCorreo === S.cuentaCorreo));
+    return `<div class="a-sub">${CARPETAS_CORREO.map(([k, nom, ico]) => {
+      const n = k === "destacados" ? 0 : mails.filter(ch => (ch.carpeta || "entrada") === k && (k === "borradores" || ch.noLeidos > 0)).length;
+      return `<button type="button" class="a-item" data-carpeta="${k}" aria-current="${S.carpetaCorreo === k}">${glifo(ico, "")}<span>${nom}</span>${n ? `<b>${conteo(n)}</b>` : ""}</button>`;
+    }).join("")}</div>`;
   }
   /* fichas de redes: en pantallas angostas, en el celular y siempre en Estados */
   function pintarChips() {
@@ -626,7 +634,7 @@ const App = (() => {
     if (star) {
       e.stopPropagation();
       const c = S.chats[star.dataset.estrella];
-      if (c) { c.destacado = !c.destacado; guardarDatos(); pintarLista(); if (S.actual === c.id) actualizar(c.id); }
+      if (c) { c.destacado = !c.destacado; if (esCorreoReal(c)) correoMarcar(c, { destacado: c.destacado }); guardarDatos(); pintarLista(); if (S.actual === c.id) actualizar(c.id); }
       return;
     }
     const ch = e.target.closest("[data-chat]");
@@ -722,16 +730,75 @@ const App = (() => {
   function cuerpoCorreo(texto) {
     return String(texto || "").replace(/^Asunto:[^\n]*\n*/i, "").trim();
   }
+  /* el texto va con white-space:pre-wrap: los saltos son "\n" (antes además iba un <br> y cada línea en blanco salía doble) */
   function formatoCorreoHtml(texto) {
-    return cuerpoCorreo(texto).split("\n").map(lin => {
-      if (/^>\s?/.test(lin)) return `<blockquote class="hm-cita">${textoAHtml(lin.replace(/^>\s?/, ""), false)}</blockquote>`;
-      let h = textoAHtml(lin, false);
-      h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|\s)_([^_]+)_(?=\s|[.,!?;:]|$)/g, "$1<em>$2</em>");
-      return h || "<br>";
-    }).join("\n");
+    let sal = "", cita = [];
+    const cerrar = () => { if (cita.length) { sal = sal.replace(/\n$/, "") + `<blockquote class="hm-cita">${cita.join("\n")}</blockquote>`; cita = []; } };
+    cuerpoCorreo(texto).split("\n").forEach(lin => {
+      if (/^>/.test(lin)) return cita.push(textoAHtml(lin.replace(/^[>\s]+/, ""), false));
+      cerrar();
+      sal += textoAHtml(lin, false).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|\s)_([^_]+)_(?=\s|[.,!?;:]|$)/g, "$1<em>$2</em>") + "\n";
+    });
+    cerrar();
+    return sal.replace(/\n+$/, "");
+  }
+  /* 0.7.6 · el correo con su diseño: HTML ya limpio por el servidor, en un marco sin scripts y sin permiso de salir a internet.
+     Las imágenes de afuera se piden solo si tocas «Mostrar imágenes» (muchas avisan a quien lo mandó que lo abriste). */
+  async function traerHtmlCorreo(ch) {
+    if (!CORREO.html.has(ch.id)) {
+      if (CORREO.html.size > 40) CORREO.html.delete(CORREO.html.keys().next().value);
+      CORREO.html.set(ch.id, Matrix.alo("GET", "/_alo/correo/html?" + new URLSearchParams({ cuenta: ch.cuentaCorreo, carpeta: ch.carpeta, uid: ch.uid })).catch(() => { CORREO.html.delete(ch.id); return null; }));
+    }
+    return CORREO.html.get(ch.id);
+  }
+  function documentoCorreo(html, imagenes) {
+    if (imagenes) html = html.replace(/ data-alo-(src|background)="/g, ' $1="'); /* el servidor las deja apagadas */
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:${imagenes ? " https: http:" : ""}"><meta name="referrer" content="no-referrer">` +
+      `<style>html,body{margin:0;background:#fff;color:#16202a;font:13px/1.5 Tahoma,Geneva,sans-serif;overflow-wrap:anywhere}body{padding:14px 16px;overflow:hidden}img{max-width:100%}a{color:#1a5fb4}</style></head><body>${html}</body></html>`;
+  }
+  async function vestirCorreo(cont, ch) {
+    const d = await traerHtmlCorreo(ch), caja = $(".hm-cuerpo", cont);
+    if (!d || !d.html || !caja || !caja.isConnected) return;
+    const f = document.createElement("iframe"), txt = $(".hm-msg", caja);
+    f.className = "hm-marco"; f.title = "El correo con su diseño"; f.setAttribute("sandbox", "allow-same-origin"); /* sin allow-scripts: adentro no corre nada */
+    f.onload = () => {
+      const doc = f.contentDocument;
+      if (!doc || !doc.body) return;
+      const medir = () => {
+        doc.body.style.zoom = 1;
+        const w = doc.documentElement.scrollWidth, z = w > f.clientWidth + 2 ? Math.max(.4, f.clientWidth / w) : 1; /* los que son más anchos que el celu se achican */
+        if (z < 1) doc.body.style.zoom = z;
+        f.style.height = Math.ceil(doc.body.getBoundingClientRect().height * (doc.body.currentCSSZoom ? 1 : z)) + 2 + "px";
+      };
+      medir();
+      $$("img", doc).forEach(i => { if (!i.complete) i.addEventListener("load", medir, { once: true }); });
+      doc.addEventListener("click", e => { const a = e.target.closest("a[href]"); if (a) { e.preventDefault(); if (/^(https?|mailto):/i.test(a.href)) abrirFuera(a.href); } });
+    };
+    f.srcdoc = documentoCorreo(d.html, false);
+    const barra = nodo(`<div class="hm-barra-marco">${d.remotas ? `<span class="hm-bloq">${glifo("g-info", "")} Se bloque${d.remotas === 1 ? "ó 1 imagen" : "aron " + d.remotas + " imágenes"} de internet, para que quien lo mandó no sepa que lo abriste.</span><button type="button" class="btn" data-m="img">Mostrar imágenes</button>` : ""}<button type="button" class="btn" data-m="txt" aria-pressed="false">Solo texto</button></div>`);
+    barra.addEventListener("click", e => {
+      const b = e.target.closest("[data-m]");
+      if (!b) return;
+      if (b.dataset.m === "img") { f.srcdoc = documentoCorreo(d.html, true); const s = $(".hm-bloq", barra); if (s) s.remove(); b.remove(); return; }
+      const solo = b.getAttribute("aria-pressed") !== "true";
+      b.setAttribute("aria-pressed", solo); f.hidden = solo; txt.hidden = !solo;
+    });
+    txt.hidden = true;
+    txt.before(barra, f);
+  }
+  /* imprimir solo el correo (antes salía la app entera en el papel) */
+  function imprimirCorreo(ch, cab) {
+    Promise.resolve(esCorreoReal(ch) ? traerHtmlCorreo(ch) : null).then(d => {
+      const f = document.createElement("iframe");
+      f.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
+      f.setAttribute("sandbox", "allow-same-origin allow-modals");
+      f.srcdoc = documentoCorreo(`<div style="border-bottom:1px solid #999;margin-bottom:12px;padding-bottom:8px">${cab}</div>` + (d && d.html ? d.html : ch.mensajes.map(m => `<div style="white-space:pre-wrap">${formatoCorreoHtml(m.texto)}</div>`).join("<hr>")), false);
+      f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast({ titulo: "Aló! Mail", texto: "Este equipo no deja imprimir desde Aló!." }); } setTimeout(() => f.remove(), 60000); };
+      document.body.appendChild(f);
+    });
   }
   /* ================= CORREO DE VERDAD (tus cuentas, por tu servidor: IMAP y SMTP) ================= */
-  const CORREO = { cuentas: [], cargado: false, msApp: "" };
+  const CORREO = { cuentas: [], cargado: false, msApp: "", html: new Map() };
   const esCorreoReal = ch => ch && ch.con === "correo";
   async function cargarCorreo() {
     if (!Matrix.sesion()) return;
@@ -760,14 +827,17 @@ const App = (() => {
     try { await Matrix.alo("POST", "/_alo/correo/marcar", Object.assign({ cuenta: ch.cuentaCorreo, carpeta: ch.carpeta, uid: ch.uid }, cambio)); }
     catch (e) { anotarError("correo: " + e.message); toast({ titulo: "Aló! Mail", texto: "No se pudo: " + e.message }); }
   }
-  /* bajar un adjunto de verdad (con tu sesión) */
-  async function bajarAdjuntoCorreo(ch, a) {
+  /* traer un adjunto de verdad (con tu sesión): para guardarlo o para reenviarlo */
+  async function traerAdjuntoCorreo(ch, a) {
     const s = Matrix.sesion();
+    const r = await fetch(s.hs + "/_alo/correo/adjunto?" + new URLSearchParams({ cuenta: ch.cuentaCorreo, carpeta: ch.carpeta, uid: ch.uid, n: a.n }), { headers: { Authorization: "Bearer " + s.token } });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "error " + r.status);
+    return r.blob();
+  }
+  async function bajarAdjuntoCorreo(ch, a) {
     toast({ titulo: "Aló! Mail", texto: "Bajando " + a.nombre + "…", dura: 2500 });
     try {
-      const r = await fetch(s.hs + "/_alo/correo/adjunto?" + new URLSearchParams({ cuenta: ch.cuentaCorreo, carpeta: ch.carpeta, uid: ch.uid, n: a.n }), { headers: { Authorization: "Bearer " + s.token } });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "error " + r.status);
-      const u = URL.createObjectURL(await r.blob()), l = document.createElement("a");
+      const u = URL.createObjectURL(await traerAdjuntoCorreo(ch, a)), l = document.createElement("a");
       l.href = u; l.download = a.nombre; document.body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(u), 60000);
     } catch (e) { toast({ titulo: "No se pudo bajar el adjunto", texto: e.message }); }
@@ -1006,7 +1076,7 @@ const App = (() => {
       caja._html = null;
       caja.innerHTML = `<div class="hm-cols"><span>De / Asunto</span><span>Fecha</span></div>` +
         (lista.length
-          ? `<div class="g-cab">${esc(nomCarp)} <small>(${lista.length})</small></div>` + lista.map(itemCorreo).join("")
+          ? agruparCorreo(lista)
           : `<div class="vacio-lista">No hay correos en ${esc(nomCarp)}.</div>`);
       if (!S.actual) pintarVacio();
     } else {
@@ -1063,6 +1133,13 @@ const App = (() => {
     });
     return grupos.filter(g => g[1].length).map(([t, l]) => `<div class="g-cab">${esc(t)} <small>(${l.length})</small></div>` + l.map(itemChat).join("")).join("");
   }
+  /* el correo, por fecha como en Windows Live Mail (lo no leído va en negrita, en su día) */
+  function agruparCorreo(lista) {
+    const h = new Date(); h.setHours(0, 0, 0, 0);
+    const h0 = h.getTime(), sem = h0 - ((h.getDay() + 6) % 7) * DIA, g = [["Hoy", []], ["Ayer", []], ["Esta semana", []], ["La semana pasada", []], ["Más antiguos", []]];
+    lista.forEach(ch => { const t = horaChat(ch); g[t >= h0 ? 0 : t >= h0 - DIA ? 1 : t >= sem ? 2 : t >= sem - 7 * DIA ? 3 : 4][1].push(ch); });
+    return g.filter(x => x[1].length).map(([n, l]) => `<div class="g-cab">${n} <small>(${l.length})</small></div>` + l.map(itemCorreo).join("")).join("");
+  }
   /* las comunidades de WhatsApp: cada una con sus grupos adentro */
   function porComunidad(lista) {
     const com = new Map();
@@ -1083,6 +1160,7 @@ const App = (() => {
     const c = S.contactos[ch.contacto] || { nombre: "?" }, u = ultimo(ch), n = ch.noLeidos || 0, mudo = silenciado(ch);
     let previa = "";
     if (S.escribiendo[ch.id]) previa = "<i>escribiendo…</i>";
+    else if (ch.red === "mail" && u) previa = esc(asuntoCorreo(ch));
     else if (u) {
       const quien = u.de === "yo" ? "Tú: " : (c.grupo ? esc(nombreAutor(u, c)) + ": " : "");
       previa = quien + (u.tipo === "zumbido" ? previaHtml("🔔 Zumbido") : previaHtml(textoCorto(u), S.prefs.atajos));
@@ -1279,15 +1357,14 @@ const App = (() => {
       <div class="hm-toolbar">
         ${enVentana ? "" : `<button class="cromo atras" data-a="atras" aria-label="Volver a la bandeja">${glifo("g-atras", "")}</button>`}
         ${carp === "borradores" ? `<button type="button" class="btn-aero" data-hm="editar-borr">${glifo("g-correo-nuevo", "")} Seguir escribiendo</button>` : ""}
-        <button type="button" class="btn" data-hm="responder">${glifo("g-responder", "")} Responder</button>
-        ${ch.cc ? `<button type="button" class="btn" data-hm="responder-todos">${glifo("g-responder", "")} A todos</button>` : ""}
-        <button type="button" class="btn" data-hm="reenviar">${glifo("g-reenviar", "")} Reenviar</button>
-        <button type="button" class="btn" data-hm="destacar" aria-pressed="${!!ch.destacado}">${glifo("g-estrella", "")} ${ch.destacado ? "Destacado" : "Destacar"}</button>
-        <button type="button" class="btn" data-hm="noleido">No leído</button>
-        ${enEspecial ? `<button type="button" class="btn" data-hm="restaurar">${glifo("g-restaurar", "")} Mover a Entrada</button>` :
-          `<button type="button" class="btn" data-hm="spam">${glifo("g-spam", "")} Spam</button>`}
-        <button type="button" class="btn peligro" data-hm="borrar">${glifo("g-borrar", "")} ${carp === "papelera" ? "Borrar definitivo" : "Eliminar"}</button>
-        <button type="button" class="btn" data-hm="imprimir" title="Imprimir correo">${glifo("g-imprimir", "")} Imprimir</button>
+        <span class="hm-grupo"><button type="button" class="btn" data-hm="responder">${glifo("g-responder", "")} Responder</button>
+        ${ch.cc || (real && (ch.para || []).length > 1) ? `<button type="button" class="btn" data-hm="responder-todos">${glifo("g-responder", "")} A todos</button>` : ""}
+        <button type="button" class="btn" data-hm="reenviar">${glifo("g-reenviar", "")} Reenviar</button></span>
+        <span class="hm-grupo"><button type="button" class="btn peligro" data-hm="borrar">${glifo("g-borrar", "")} ${carp === "papelera" ? "Borrar definitivo" : "Eliminar"}</button>
+        ${enEspecial ? `<button type="button" class="btn" data-hm="restaurar">${glifo("g-restaurar", "")} Mover a Entrada</button>` : carp === "entrada" ? `<button type="button" class="btn" data-hm="spam">${glifo("g-spam", "")} Spam</button>` : ""}</span>
+        <span class="hm-grupo"><button type="button" class="btn" data-hm="destacar" aria-pressed="${!!ch.destacado}">${glifo("g-estrella", "")} ${ch.destacado ? "Destacado" : "Destacar"}</button>
+        ${carp === "enviados" || carp === "borradores" ? "" : '<button type="button" class="btn" data-hm="noleido">No leído</button>'}
+        ${CFG.nativo === "android" ? "" : `<button type="button" class="btn" data-hm="imprimir" title="Imprimir correo">${glifo("g-imprimir", "")} Imprimir</button>`}</span>
       </div>
       <div class="hm-cab banda"><div class="banda-lineas"></div>
         <div class="hm-cab-top">
@@ -1303,7 +1380,7 @@ const App = (() => {
             <div><b>Fecha:</b> ${esc(fechaLarga(ult.t))}</div>
           </div>
         </div>
-        ${adj.length ? `<div class="hm-adjuntos">${adj.map(a => `<button type="button" class="hm-adj" data-adj="${esc(a.nombre)}">${glifo("g-adjunto", "")} <b>${esc(a.nombre)}</b> <small>(${esc(a.peso || "")})</small></button>`).join("")}</div>` : ""}
+        ${adj.length ? `<div class="hm-adjuntos">${adj.map((a, i) => `<button type="button" class="hm-adj" data-adj="${i}">${glifo("g-adjunto", "")} <b>${esc(a.nombre)}</b> <small>(${esc(a.peso || "")})</small></button>`).join("")}</div>` : ""}
       </div>
       <div class="hm-cuerpo">
         ${ch.mensajes.map((m, idx) => `<article class="hm-msg${m.de === "yo" ? " yo" : ""}">
@@ -1316,34 +1393,46 @@ const App = (() => {
     const v = { chatId, cont, enVentana, correo: true };
     S.vistasChat.add(v);
     const q = s => $(s, cont);
+    const citar = () => "\n\n> " + c.nombre + " escribió:\n" + cuerpoCorreo(ult.texto).split("\n").slice(0, 40).map(l => "> " + l).join("\n");
     if (q("[data-a=atras]")) q("[data-a=atras]").addEventListener("click", () => cerrarChatMovil());
     if (q("[data-hm=editar-borr]")) q("[data-hm=editar-borr]").addEventListener("click", () => abrirNuevoCorreo({ para: c.usuario || c.nombre, cc: ch.cc || "", asunto, cuerpo: cuerpoCorreo(ult.texto), prioridad: ch.prioridad || "normal", borradorId: chatId }));
     q("[data-hm=responder]").addEventListener("click", () => abrirNuevoCorreo({ para: c.usuario || c.nombre, asunto: /^Re:/i.test(asunto) ? asunto : "Re: " + asunto, hiloId: chatId,
-      cuenta: ch.cuentaCorreo, responde: ch.messageId, cuerpo: real ? "\n\n> " + c.nombre + " escribió:\n" + cuerpoCorreo(ult.texto).split("\n").slice(0, 40).map(l => "> " + l).join("\n") : "" }));
-    if (q("[data-hm=responder-todos]")) q("[data-hm=responder-todos]").addEventListener("click", () => abrirNuevoCorreo({ para: c.usuario || c.nombre, cc: ch.cc, asunto: /^Re:/i.test(asunto) ? asunto : "Re: " + asunto, hiloId: chatId }));
+      cuenta: ch.cuentaCorreo, responde: ch.messageId, cuerpo: real ? citar() : "" }));
+    if (q("[data-hm=responder-todos]")) q("[data-hm=responder-todos]").addEventListener("click", () => {
+      /* desde la cuenta que lo recibió, a todos menos a ti (antes salía de la primera cuenta y sin la cita) */
+      const para = [c.usuario || c.nombre].concat(real ? (ch.para || []).filter(x => x.toLowerCase() !== miDir.toLowerCase() && x !== c.usuario) : []);
+      abrirNuevoCorreo({ para: para.join(", "), cc: ch.cc, asunto: /^Re:/i.test(asunto) ? asunto : "Re: " + asunto, hiloId: chatId, cuenta: ch.cuentaCorreo, responde: ch.messageId, cuerpo: real ? citar() : "" });
+    });
     q("[data-hm=reenviar]").addEventListener("click", () => abrirNuevoCorreo({
       asunto: /^Fwd:/i.test(asunto) ? asunto : "Fwd: " + asunto,
       cuerpo: `\n\n> ---------- Mensaje reenviado ----------\n> De: ${c.nombre} <${c.usuario || ""}>\n> Asunto: ${asunto}\n>\n` + cuerpoCorreo(ult.texto).split("\n").map(l => "> " + l).join("\n"),
-      adjuntos: adj.slice()
+      cuenta: ch.cuentaCorreo,
+      adjuntos: adj.map(a => (real ? Object.assign({ deCorreo: ch }, a) : a)) /* al mandar se bajan y van de verdad */
     }));
     q("[data-hm=destacar]").addEventListener("click", () => { ch.destacado = !ch.destacado; if (real) correoMarcar(ch, { destacado: ch.destacado }); guardarDatos(); montarCorreo(cont, chatId, enVentana); pintarLista(); });
-    q("[data-hm=noleido]").addEventListener("click", () => { ch.noLeidos = Math.max(1, (ch.noLeidos || 0) + 1); if (real) correoMarcar(ch, { leido: false }); S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); });
-    /* de verdad: Spam y Eliminar mueven el correo en tu cuenta (a Spam / Papelera) */
-    if (real) {
-      const mover = (a, txt) => { correoMarcar(ch, { mover: a }).then(() => setTimeout(cargarCorreo, 1500)); delete S.chats[chatId]; S.actual = null; pintarVacio(); pintarLista(); toast({ titulo: "Aló! Mail", texto: txt }); };
-      const re = (sel, f) => { const b = q(sel); if (b) { const n = b.cloneNode(true); b.replaceWith(n); n.addEventListener("click", f); } };
-      re("[data-hm=spam]", () => mover("spam", "Movido a Spam en tu cuenta."));
-      re("[data-hm=borrar]", () => mover("papelera", "Movido a la Papelera de tu cuenta."));
-      $$("[data-adj]", cont).forEach(b => b.addEventListener("click", e => { e.stopImmediatePropagation(); const a = adj.find(x => x.nombre === b.dataset.adj); if (a) bajarAdjuntoCorreo(ch, a); }, true));
-    }
-    if (q("[data-hm=spam]")) q("[data-hm=spam]").addEventListener("click", () => { ch.carpeta = "spam"; S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); toast({ titulo: "Aló! Mail", texto: "Movido a Correo no deseado." }); });
-    if (q("[data-hm=restaurar]")) q("[data-hm=restaurar]").addEventListener("click", () => { ch.carpeta = "entrada"; S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); toast({ titulo: "Aló! Mail", texto: "Correo movido a Bandeja de entrada." }); });
-    q("[data-hm=borrar]").addEventListener("click", () => {
-      if (carp === "papelera") { quitarChat(chatId); guardarDatos(); toast({ titulo: "Aló! Mail", texto: "Correo eliminado definitivamente." }); }
-      else { ch.carpeta = "papelera"; S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); toast({ titulo: "Aló! Mail", texto: "Correo movido a la Papelera." }); }
+    if (q("[data-hm=noleido]")) q("[data-hm=noleido]").addEventListener("click", () => { ch.noLeidos = Math.max(1, (ch.noLeidos || 0) + 1); if (real) correoMarcar(ch, { leido: false }); S.actual = null; guardarDatos(); pintarVacio(); pintarLista(); });
+    /* mover: en tus cuentas se mueve el correo de verdad; en los de muestra, solo aquí */
+    const salir = txt => { S.actual = null; guardarDatos(); if (enVentana) Ventanas.cerrar("chat:" + chatId); cerrarChatMovil(true); pintarVacio(); pintarLista(); toast({ titulo: "Aló! Mail", texto: txt, dura: 3000 }); };
+    const mover = (a, txt) => {
+      if (real) { correoMarcar(ch, { mover: a }).then(() => setTimeout(cargarCorreo, 1500)); delete S.chats[chatId]; }
+      else ch.carpeta = a;
+      salir(txt);
+    };
+    const al = (a, f) => { const b = q(`[data-hm=${a}]`); if (b) b.addEventListener("click", f); };
+    al("spam", () => mover("spam", "Movido a Correo no deseado."));
+    al("restaurar", () => mover("entrada", "Movido a la Bandeja de entrada."));
+    al("borrar", () => {
+      if (carp !== "papelera") return mover("papelera", "Movido a la Papelera.");
+      if (!confirm("¿Borrar este correo para siempre?" + (real ? " Se borra también en tu cuenta." : ""))) return;
+      if (real) { correoMarcar(ch, { borrar: true }).then(() => setTimeout(cargarCorreo, 1500)); delete S.chats[chatId]; } else quitarChat(chatId);
+      salir("Correo borrado para siempre.");
     });
-    q("[data-hm=imprimir]").addEventListener("click", () => { try { window.print(); } catch (e) { /* nada */ } });
-    $$("[data-adj]", cont).forEach(b => b.addEventListener("click", () => toast({ titulo: "Adjunto de muestra", texto: b.dataset.adj + " — los archivos reales se descargarán al conectar tu cuenta IMAP." })));
+    al("imprimir", () => imprimirCorreo(ch, $(".hm-campos", cont).innerHTML + `<div><b>Asunto:</b> ${esc(asunto)}</div>`));
+    $$("[data-adj]", cont).forEach(b => b.addEventListener("click", () => {
+      const a = adj[+b.dataset.adj];
+      if (real) bajarAdjuntoCorreo(ch, a); else toast({ titulo: "Adjunto de muestra", texto: a.nombre + " es de un correo inventado: los de tus cuentas sí se bajan." });
+    }));
+    if (real) vestirCorreo(cont, ch).catch(e => anotarError("correo con diseño: " + e.message));
     return v;
   }
 
@@ -1424,9 +1513,12 @@ const App = (() => {
           const para = $("#hmPara", cuerpo).value.trim(), txt = ta.value.trim(), boton = $("#hmEnviar", cuerpo);
           if (!para) return $("#hmPara", cuerpo).focus();
           if (!txt) return ta.focus();
-          const archivos = adjs.filter(a => a.archivo);
-          if (archivos.reduce((n, a) => n + a.archivo.size, 0) > 25 * 1048576) return toast({ titulo: "Aló! Mail", texto: "Los adjuntos pasan de 25 MB." });
           boton.disabled = true; boton.lastChild.textContent = " Mandando…";
+          const falla = (titulo, texto) => { boton.disabled = false; boton.lastChild.textContent = " Enviar correo"; toast({ titulo, texto }); };
+          try { for (const a of adjs) if (!a.archivo && a.deCorreo) a.archivo = await traerAdjuntoCorreo(a.deCorreo, a); }
+          catch (er) { return falla("No se pudo adjuntar", "No se pudo traer un archivo del correo original: " + er.message); }
+          const archivos = adjs.filter(a => a.archivo);
+          if (archivos.reduce((n, a) => n + a.archivo.size, 0) > 25 * 1048576) return falla("Aló! Mail", "Los adjuntos pasan de 25 MB.");
           try {
             const adjuntos = await Promise.all(archivos.map(async a => ({ nombre: a.nombre, tipo: a.archivo.type, datos: await leerBase64(a.archivo) })));
             await Matrix.alo("POST", "/_alo/correo/enviar", { cuenta: $("#hmDe", cuerpo).value, para, cc: $("#hmCC", cuerpo).value.trim(), asunto: $("#hmAsunto", cuerpo).value.trim() || "(Sin asunto)", texto: txt, responde_a: opc.responde || "", adjuntos });
@@ -1434,7 +1526,7 @@ const App = (() => {
             Ventanas.cerrar("nuevo-correo");
             toast({ titulo: "Aló! Mail", texto: "Correo enviado a " + para + " ✓" });
             setTimeout(cargarCorreo, 5000);
-          } catch (er) { boton.disabled = false; boton.lastChild.textContent = " Enviar correo"; toast({ titulo: "No se pudo mandar", texto: er.message }); }
+          } catch (er) { falla("No se pudo mandar", er.message); }
         };
         $("#hmForm", cuerpo).addEventListener("submit", e => { e.preventDefault(); if ($("#hmDe", cuerpo)) mandar(); else guardar("enviados"); });
         $("#hmBorrador", cuerpo).addEventListener("click", () => guardar("borradores"));
@@ -1543,6 +1635,8 @@ const App = (() => {
   /* un solo reproductor para las notas de voz (si pones otra, la anterior se detiene) */
   const voz = { a: new Audio(), id: null, chat: null, vel: 1 };
   voz.a.preload = "auto";
+  voz.a.addEventListener("play", () => Reproductor.callar(true)); /* tu música se calla mientras escuchas un audio */
+  ["pause", "ended"].forEach(x => voz.a.addEventListener(x, () => setTimeout(() => { if (voz.a.paused) Reproductor.callar(false); }, 700)));
   ["timeupdate", "play", "pause", "ended"].forEach(t => voz.a.addEventListener(t, () => {
     const el = voz.id && document.querySelectorAll(`.m-voz[data-voz="${CSS.escape(voz.id)}"]`);
     (el || []).forEach(x => {

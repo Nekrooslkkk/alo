@@ -210,6 +210,33 @@ async function cerrarBienvenida(p, quien) {
     let mandado = '';
     for (let i = 0; i < 40 && !/Re:[ _]Pauta/.test(mandado); i++) { await espera(250); try { mandado = fs.readFileSync(path.join(correoDir, 'enviados.txt'), 'utf8'); } catch (e) { /* todavía no */ } }
     revisar(/Re:[ _]Pauta/.test(mandado) && /In-Reply-To: <pauta@uc\.cl>/.test(mandado) && /el viernes la mando/.test(mandado), '0.7.4: la respuesta sale de verdad por SMTP (con In-Reply-To)');
+    /* 0.7.6: reenviar manda el adjunto de verdad (antes lo mostraba y no lo mandaba) */
+    await a.evaluate(() => Ventanas.cerrarTodas());
+    await a.click(`#items [data-chat="${idPauta}"]`); await a.click('[data-hm="reenviar"]'); await a.waitForSelector('#hmDe');
+    await a.fill('#hmPara', 'cami@uc.cl'); await a.click('#hmEnviar');
+    for (let i = 0; i < 40 && !/cami@uc\.cl/.test(mandado); i++) { await espera(250); mandado = fs.readFileSync(path.join(correoDir, 'enviados.txt'), 'utf8'); }
+    const fwd = mandado.slice(mandado.indexOf('cami@uc.cl'));
+    revisar(/pauta\.txt/.test(fwd) && fwd.includes(Buffer.from('pauta de prueba').toString('base64').slice(0, 16)), '0.7.6: reenviar un correo manda su adjunto de verdad');
+    /* 0.7.6: el correo con su diseño, sin scripts, sin avisarle a nadie que lo abriste */
+    const espia = []; a.on('request', q => { if (/espia\.example/.test(q.url())) espia.push(q.url()); });
+    const idBol = await a.evaluate(() => Object.values(App._S.chats).find(ch => ch.con === 'correo' && /Boletin/.test(ch.mensajes[0].asunto)).id);
+    await a.click(`#items [data-chat="${idBol}"]`);
+    revisar(await hasta(a, () => { const f = document.querySelector('.hm-marco'), d = f && f.contentDocument; return d && d.querySelector('#titulo') && f.clientHeight > 150; }, null, 10000), '0.7.6: el correo se ve con su diseño (HTML en su hoja, con el alto justo)');
+    revisar(await a.evaluate(() => { const d = document.querySelector('.hm-marco').contentDocument; return d.querySelector('img[src^="data:"]').naturalWidth === 1 && !d.querySelector('script') && !d.querySelector('[onclick]') && !/HACKEADO/.test(document.title); }), '0.7.6: las imágenes de adentro se ven y los scripts del correo no corren');
+    revisar(!espia.length && await a.isVisible('.hm-bloq'), '0.7.6: la imagen espía no se pide y Aló! avisa que la bloqueó');
+    await a.screenshot({ path: OUT + 's12-correo-diseno.png' });
+    await a.route('https://espia.example/**', r => r.fulfill({ status: 200, contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACw=', 'base64') }));
+    await a.click('.hm-barra-marco [data-m="img"]'); await espera(600);
+    revisar(espia.length === 1, '0.7.6: «Mostrar imágenes» las pide recién ahí');
+    await a.evaluate(() => { window._fuera = []; window.aloAbrirFuera = u => window._fuera.push(u); document.querySelector('.hm-marco').contentDocument.querySelector('#enlace').click(); });
+    revisar(await a.evaluate(() => window._fuera[0] === 'https://biblioteca.example/libros'), '0.7.6: los enlaces del correo se abren afuera, en el navegador');
+    await a.evaluate(() => { delete window.aloAbrirFuera; });
+    revisar(await a.isVisible('[data-hm="responder-todos"]'), '0.7.6: «A todos» aparece cuando el correo le llegó a más gente');
+    await a.click('[data-hm="responder-todos"]'); await a.waitForSelector('#hmPara');
+    revisar(await a.evaluate(() => { const p = document.querySelector('#hmPara').value; return /biblio@uc\.cl/.test(p) && /otra@uc\.cl/.test(p) && !/username@localhost/.test(p); }), '0.7.6: «A todos» pone a los demás y no a ti');
+    await a.evaluate(() => Ventanas.cerrarTodas());
+    await a.click('.a-sub [data-carpeta="spam"]');
+    revisar(await hasta(a, () => /Ganaste un auto/.test(document.querySelector('#items').textContent), null, 6000), '0.7.6: Spam muestra lo que hay en tu cuenta (antes salía vacío), desde el árbol');
   } else revisar(false, '0.7.4: falta el correo de prueba (cd test/correo-prueba && go build -o bin/correo-prueba .)');
 
   revisar(!errores.length, 'sin errores de consola' + (errores.length ? ':\n  ' + errores.join('\n  ') : ''));

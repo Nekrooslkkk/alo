@@ -3,6 +3,7 @@
       "Artista desconocido - Pepito Pérez - Mi canción (Video Oficial).mp3" → artista Pepito Pérez, título Mi canción.
       Si no hay cómo saberlo seguro, marca `dudoso` para que la persona lo corrija una vez (y se recuerde).
    2. leerEtiquetasID3(): lee título, artista y álbum de MP3 (ID3v2 / ID3v1) en vanilla JS sin librerías.
+   2b. leerEtiquetas(archivo): lo mismo para MP3, M4A/MP4 y FLAC, con la carátula y sin cargar el archivo entero (0.7.6).
    3. resumenAnual(): "Tu año en Aló!", listo para cuando el autor decida activarlo (nada sale del equipo).
    Prueba: node test/prueba_musica.js */
 "use strict";
@@ -64,9 +65,9 @@ const Musica = (() => {
   }
 
   /* Tu año en Aló!: reproducciones = [{ id, t (ms), seg }], canciones = { id: { artista, titulo } }.
-     Cuenta como escuchada una canción oída 30 segundos o más. */
+     Cuenta como escuchada una canción oída 30 segundos o más, o completa si dura menos. */
   function resumenAnual(reproducciones, canciones, anio = new Date().getFullYear()) {
-    const del = (reproducciones || []).filter(r => new Date(r.t).getFullYear() === anio && r.seg >= 30 && canciones[r.id]).sort((a, b) => a.t - b.t);
+    const del = (reproducciones || []).filter(r => new Date(r.t).getFullYear() === anio && (r.seg >= 30 || r.completa) && canciones[r.id]).sort((a, b) => a.t - b.t);
     const contar = (f) => { const m = new Map(); del.forEach(r => { const k = f(r); m.set(k, (m.get(k) || 0) + 1); }); return m; };
     const top = (m, n) => Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, n);
     /* el nombre que se muestra es la forma en que más aparece escrito */
@@ -130,6 +131,121 @@ const Musica = (() => {
     return res;
   }
 
+  /* ---------- 0.7.6: etiquetas de verdad desde el archivo (MP3, M4A/MP4 y FLAC), con la carátula ----------
+     Lee solo los pedazos que necesita (un video de 1 GB no se carga entero). Devuelve { titulo, artista, album, caratula: Blob|null }. */
+  const sinc = (b, p) => ((b[p] & 0x7f) << 21) | ((b[p + 1] & 0x7f) << 14) | ((b[p + 2] & 0x7f) << 7) | (b[p + 3] & 0x7f);
+  const u32 = (b, p) => ((b[p] << 24) >>> 0) + (b[p + 1] << 16) + (b[p + 2] << 8) + b[p + 3];
+  const letras = (b, p, n) => String.fromCharCode.apply(null, b.subarray(p, p + n));
+  const pedazo = async (f, a, z) => new Uint8Array(await f.slice(a, Math.min(z, f.size)).arrayBuffer());
+  const TOPE_CARATULA = 6 * 1048576;
+  /* el tipo se mira en los primeros bytes: muchas descargas dicen «image/jpg» y son PNG */
+  function imagenDe(b) {
+    if (!b || b.length < 24) return null;
+    const tipo = b[0] === 0xff && b[1] === 0xd8 ? "image/jpeg" : b[0] === 0x89 && b[1] === 0x50 ? "image/png" : letras(b, 0, 4) === "RIFF" ? "image/webp" : letras(b, 0, 3) === "GIF" ? "image/gif" : "";
+    return tipo ? new Blob([b], { type: tipo }) : null;
+  }
+  function caratulaID3(b) {
+    if (letras(b, 0, 3) !== "ID3") return null;
+    const ver = b[3], lim = Math.min(b.length, 10 + sinc(b, 6));
+    let pos = 10;
+    if (ver === 2) { /* ID3v2.2: marcos de 6 bytes («PIC») */
+      while (pos + 6 <= lim && b[pos]) {
+        const id = letras(b, pos, 3), n = (b[pos + 3] << 16) + (b[pos + 4] << 8) + b[pos + 5];
+        pos += 6;
+        if (n <= 0 || pos + n > lim) break;
+        if (id === "PIC") return buscarImagen(b.subarray(pos + 5, pos + n));
+        pos += n;
+      }
+      return null;
+    }
+    while (pos + 10 <= lim && b[pos]) {
+      const id = letras(b, pos, 4), n = ver === 4 ? sinc(b, pos + 4) : u32(b, pos + 4);
+      pos += 10;
+      if (n <= 0 || pos + n > lim) break;
+      if (id === "APIC") return buscarImagen(b.subarray(pos + 1, pos + n));
+      pos += n;
+    }
+    return null;
+  }
+  /* antes de la imagen va el tipo y una descripción de largo variable: se busca dónde empieza de verdad */
+  function buscarImagen(b) {
+    for (let i = 0; i < Math.min(b.length - 24, 600); i++) {
+      if ((b[i] === 0xff && b[i + 1] === 0xd8 && b[i + 2] === 0xff) || (b[i] === 0x89 && b[i + 1] === 0x50 && b[i + 2] === 0x4e && b[i + 3] === 0x47)) return imagenDe(b.slice(i));
+    }
+    return null;
+  }
+  async function etiquetasMp3(f) {
+    const cab = await pedazo(f, 0, 10);
+    const tam = cab.length === 10 && letras(cab, 0, 3) === "ID3" ? 10 + sinc(cab, 6) : 0;
+    const b = await pedazo(f, 0, Math.min(tam, TOPE_CARATULA));
+    const res = Object.assign({ caratula: null }, leerEtiquetasID3(b.buffer));
+    if (tam) res.caratula = caratulaID3(b);
+    if ((!res.titulo || !res.artista) && f.size > 128) { /* ID3v1: los últimos 128 bytes del archivo */
+      const v1 = leerEtiquetasID3((await pedazo(f, f.size - 128, f.size)).buffer);
+      ["titulo", "artista", "album"].forEach(k => { if (!res[k]) res[k] = v1[k]; });
+    }
+    return res;
+  }
+  /* M4A/MP4: cajas moov ▸ udta ▸ meta ▸ ilst (moov puede estar al final del archivo) */
+  async function etiquetasM4a(f) {
+    const res = { titulo: "", artista: "", album: "", caratula: null };
+    let pos = 0, moov = null;
+    for (let i = 0; i < 64 && pos + 8 <= f.size; i++) {
+      const c = await pedazo(f, pos, pos + 16);
+      let tam = u32(c, 0);
+      if (tam === 1) tam = u32(c, 8) * 4294967296 + u32(c, 12); else if (tam === 0) tam = f.size - pos;
+      if (tam < 8) break;
+      if (letras(c, 4, 4) === "moov") { if (tam < 32 * 1048576) moov = await pedazo(f, pos + 8, pos + tam); break; }
+      pos += tam;
+    }
+    if (!moov) return res;
+    const hijas = (b, desde, hasta, ver) => { let p = desde; while (p + 8 <= hasta) { const n = u32(b, p); if (n < 8 || p + n > hasta) break; if (ver(letras(b, p + 4, 4), p + 8, p + n) === false) return; p += n; } };
+    const bajar = (camino, d, h) => { if (!camino.length) return leerIlst(d, h); hijas(moov, d, h, (id, a, z) => { if (id === camino[0]) { bajar(camino.slice(1), id === "meta" ? a + 4 : a, z); return false; } }); };
+    const leerIlst = (d, h) => hijas(moov, d, h, (id, a, z) => hijas(moov, a, z, (id2, a2, z2) => {
+      if (id2 !== "data") return;
+      const v = moov.slice(a2 + 8, z2), campo = { "\u00a9nam": "titulo", "\u00a9ART": "artista", "\u00a9alb": "album" }[id];
+      if (campo && !res[campo]) res[campo] = new TextDecoder("utf-8").decode(v).trim();
+      else if (id === "covr" && !res.caratula && v.length < TOPE_CARATULA) res.caratula = imagenDe(v);
+    }));
+    bajar(["udta", "meta", "ilst"], 0, moov.length);
+    return res;
+  }
+  async function etiquetasFlac(f) {
+    const res = { titulo: "", artista: "", album: "", caratula: null };
+    if (letras(await pedazo(f, 0, 4), 0, 4) !== "fLaC") return res;
+    let pos = 4;
+    for (let i = 0; i < 64; i++) {
+      const c = await pedazo(f, pos, pos + 4);
+      if (c.length < 4) break;
+      const tipo = c[0] & 0x7f, n = (c[1] << 16) + (c[2] << 8) + c[3];
+      if ((tipo === 4 || tipo === 6) && n < TOPE_CARATULA) {
+        const b = await pedazo(f, pos + 4, pos + 4 + n), v = new DataView(b.buffer);
+        if (tipo === 6) res.caratula = res.caratula || buscarImagen(b);
+        else {
+          let p = 4 + v.getUint32(0, true); const cuantos = v.getUint32(p, true); p += 4;
+          for (let k = 0; k < cuantos && p + 4 <= b.length; k++) {
+            const l = v.getUint32(p, true), [llaveV, ...val] = new TextDecoder("utf-8").decode(b.subarray(p + 4, p + 4 + l)).split("=");
+            const campo = { TITLE: "titulo", ARTIST: "artista", ALBUM: "album" }[String(llaveV).toUpperCase()];
+            if (campo && !res[campo]) res[campo] = val.join("=").trim();
+            p += 4 + l;
+          }
+        }
+      }
+      if (c[0] & 0x80) break;
+      pos += 4 + n;
+    }
+    return res;
+  }
+  async function leerEtiquetas(f) {
+    const vacio = { titulo: "", artista: "", album: "", caratula: null };
+    try {
+      if (/\.mp3$/i.test(f.name) || /mpeg|mp3/i.test(f.type) && !/^video/i.test(f.type)) return await etiquetasMp3(f);
+      if (/\.(m4a|mp4|m4v|mov)$/i.test(f.name) || /mp4|m4a/i.test(f.type)) return await etiquetasM4a(f);
+      if (/\.flac$/i.test(f.name) || /flac/i.test(f.type)) return await etiquetasFlac(f);
+    } catch (e) { /* archivo raro: queda el nombre */ }
+    return vacio;
+  }
+
   function aplicarCorrecciones(info, mapa = {}) {
     const k = llave(info.archivo || info.titulo || "");
     const c = (k && mapa[k]) || (info.llaveArtista && mapa["a:" + info.llaveArtista]);
@@ -146,6 +262,6 @@ const Musica = (() => {
     return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0");
   }
 
-  return { leerNombre, leerEtiquetasID3, aplicarCorrecciones, formatearTiempo, resumenAnual, llave, limpiar, esDesconocido };
+  return { leerNombre, leerEtiquetasID3, leerEtiquetas, aplicarCorrecciones, formatearTiempo, resumenAnual, llave, limpiar, esDesconocido };
 })();
 if (typeof module !== "undefined") module.exports = Musica;

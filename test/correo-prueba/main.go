@@ -79,6 +79,15 @@ func main() {
 			"\r\nMessage-ID: <pauta@uc.cl>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=XX\r\n\r\n--XX\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" +
 			"Hola Vicente: la crónica se entrega el viernes. Va la pauta adjunta.\r\n--XX\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"pauta.txt\"\r\n\r\npauta de prueba\r\n--XX--\r\n"
 		_ = cl.Append("INBOX", nil, time.Now(), bytes.NewBufferString(msj))
+		/* 0.7.6: uno con diseño (con trampas: script, imagen espía de internet) y uno en Spam */
+		bonito := "From: Biblioteca <biblio@uc.cl>\r\nTo: username@localhost, otra@uc.cl\r\nSubject: Boletin con diseno\r\nDate: " + time.Now().Add(-time.Hour).Format(time.RFC1123Z) +
+			"\r\nMessage-ID: <boletin@uc.cl>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=RR\r\n\r\n--RR\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" +
+			"<html><body bgcolor=\"#eef6ff\"><script>parent.document.title='HACKEADO'</script><table width=\"640\" style=\"background:linear-gradient(#0b4fa0,#5db4ff);color:#fff\"><tr><td style=\"padding:22px\"><h1 id=\"titulo\" onclick=\"parent.x=1\">Boletín de la Biblioteca</h1><img src=\"cid:logo\" width=\"60\" height=\"60\"></td></tr></table>" +
+			"<p>Llegaron libros nuevos. <a id=\"enlace\" href=\"https://biblioteca.example/libros\">Ver los libros</a></p><img src=\"https://espia.example/p.gif\" width=\"1\" height=\"1\"></body></html>\r\n" +
+			"--RR\r\nContent-Type: image/png\r\nContent-ID: <logo>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8Dwn4EIwDiqEAAxFQP/TfZxOwAAAABJRU5ErkJggg==\r\n--RR--\r\n"
+		_ = cl.Append("INBOX", nil, time.Now(), bytes.NewBufferString(bonito))
+		_ = cl.Create("Spam")
+		_ = cl.Append("Spam", nil, time.Now(), bytes.NewBufferString("From: Premio <premio@spam.example>\r\nTo: username@localhost\r\nSubject: Ganaste un auto\r\nDate: "+time.Now().Format(time.RFC1123Z)+"\r\nMessage-ID: <spam@x>\r\n\r\nHaz clic.\r\n"))
 		cl.Logout()
 	}
 	b, _ := json.Marshal(map[string]int{"imap": lnI.Addr().(*net.TCPAddr).Port, "smtp": lnS.Addr().(*net.TCPAddr).Port})

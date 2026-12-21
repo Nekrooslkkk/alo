@@ -151,10 +151,11 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   await p.fill('#repPlNom', 'Noche Dark Aero'); await p.click('#repPlForm button[type="submit"]'); await p.waitForTimeout(300);
   revisar(await p.evaluate(() => Reproductor._E.playlists.some(pl => pl.nombre === 'Noche Dark Aero')), 'Reproductor: crea playlists propias');
   await p.click('[data-rv="dudosos"]'); await p.waitForTimeout(250);
+  const antesRep = await p.evaluate(() => Reproductor._E.canciones.find(c => c.id === 'm-demo-2').reproducciones);
   await p.click('[data-ed="m-demo-2"]'); await p.waitForTimeout(250);
   revisar(!(await p.$('#edReps')), 'Reproductor: no permite editar reproducciones manualmente');
   await p.fill('#edArtista', 'Los Prisioneros'); await p.click('#edGuardar'); await p.waitForTimeout(350);
-  revisar(await p.evaluate(() => { const x = Reproductor._E.canciones.find(c => c.id === 'm-demo-2'); return x && x.artista === 'Los Prisioneros' && x.reproducciones === 2 && !x.dudoso; }),
+  revisar(await p.evaluate(n => { const x = Reproductor._E.canciones.find(c => c.id === 'm-demo-2'); return x && x.artista === 'Los Prisioneros' && x.reproducciones === n && !x.dudoso; }, antesRep),
     'Reproductor: corrige Artista desconocido manteniendo las reproducciones reales');
   await p.click('[data-rv="todas"]'); await p.waitForTimeout(250);
   await p.screenshot({ path: OUT + 'p10-reproductor.png' });

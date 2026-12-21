@@ -1,16 +1,17 @@
-/* ALÓ! · reproductor.js — Reproductor de Aló! (v0.4.0)
+/* ALÓ! · reproductor.js — Reproductor de Aló! (Gemini 0.4.0, revisado por Claude en la 0.7.6)
    Inspirado en Windows Media Player 11 + tarjeta de música de Windows Mobile 6.5 sobre Dark Aero / Frutiger Aero.
-   Soporta archivos de audio y video locales (sin subir nada), playlists propias, edición de artista/título/álbum
-   y edición directa de reproducciones (para corregir "Artista desconocido" y preparar futuros resúmenes).
-   "Tu año en Aló!" queda en standby por petición del autor; el historial y los conteos igual se guardan ordenados. */
+   Audio y video de tu equipo (sin subir nada), carátulas de verdad, playlists propias, edición de artista/título/álbum.
+   Al cerrar la ventana la música SIGUE: queda un reproductor chico al pie de la lista de chats (0.7.6).
+   Las reproducciones y los segundos oídos se cuentan solos, para «Tu año en Aló!» (en standby por petición del autor). */
 "use strict";
 const Reproductor = (() => {
   const DB_NOM = "alo_musica_v1";
   let db = null, listo = false;
   let audioEl = null, videoEl = null, medio = null;
   let actx = null, anal = null, fuenteAudio = null, rafViz = 0;
-  let urlActiva = null, contVentana = null;
-  let segAcum = 0, ultTick = 0, contadoPista = false;
+  let urlActiva = null, contVentana = null, turno = 0;
+  let segAcum = 0, ultTick = 0, contadoPista = false, registro = null, ultGuardado = 0;
+  const caratulas = new Map(); /* id → url de la carátula ("" = no tiene) */
 
   const E = {
     canciones: [],     /* [{ id, titulo, artista, album, dur, archivo, tipo, muestra, dudoso, reproducciones, color }] */
@@ -23,6 +24,9 @@ const Reproductor = (() => {
     actualId: null,
     sonando: false,
     aleatorio: false,
+    cola: [],          /* la lista desde la que pusiste la canción: «siguiente» sigue por ahí aunque mires otra cosa */
+    previas: [],       /* lo que ya sonó (para «anterior» en aleatorio) */
+    miniCerrado: true, /* el reproductor chico se muestra cuando la música sigue con la ventana cerrada */
     repetir: "no",     /* "no" | "todo" | "una" */
     volumen: 0.82,
     editandoId: null
@@ -67,7 +71,7 @@ const Reproductor = (() => {
           const tx = d.transaction(tienda, "readwrite");
           tx.objectStore(tienda).put(val, clave);
           tx.oncomplete = () => ok(true);
-          tx.onerror = () => ok(false);
+          tx.onerror = tx.onabort = () => ok(false); /* sin espacio, IndexedDB «aborta»: sin esto se colgaba */
         } catch (e) { ok(false); }
       });
     });
@@ -79,8 +83,7 @@ const Reproductor = (() => {
         try {
           const tx = d.transaction(tienda, "readwrite");
           tx.objectStore(tienda).delete(clave);
-          tx.oncomplete = () => ok();
-          tx.onerror = () => ok();
+          tx.oncomplete = tx.onerror = tx.onabort = () => ok();
         } catch (e) { ok(); }
       });
     });
@@ -117,9 +120,9 @@ const Reproductor = (() => {
 
   function sembrarMuestra() {
     E.canciones = [
-      { id: "m-demo-1", titulo: "Aero Nocturno (Muestra)", artista: "Nekrodeinas", album: "Sesiones Aló!", dur: 6, archivo: "Nekrodeinas - Aero Nocturno.wav", tipo: "audio/wav", muestra: 0, dudoso: false, reproducciones: 4, color: "f9" },
-      { id: "m-demo-2", titulo: "Pista 02 sin etiqueta (Muestra)", artista: "Artista desconocido", album: "Descargas", dur: 6, archivo: "Artista desconocido - Pista 02.wav", tipo: "audio/wav", muestra: 1, dudoso: true, reproducciones: 2, color: "f5" },
-      { id: "m-demo-3", titulo: "Brisa Frutiger (Muestra)", artista: "Aló! Synth", album: "Aero Claro", dur: 6, archivo: "Alo Synth - Brisa Frutiger.wav", tipo: "audio/wav", muestra: 2, dudoso: false, reproducciones: 1, color: "f1" }
+      { id: "m-demo-1", titulo: "Aero Nocturno (Muestra)", artista: "Nekrodeinas", album: "Sesiones Aló!", dur: 6, archivo: "Nekrodeinas - Aero Nocturno.wav", tipo: "audio/wav", muestra: 0, dudoso: false, reproducciones: 0, color: "f9" },
+      { id: "m-demo-2", titulo: "Pista 02 sin etiqueta (Muestra)", artista: "Artista desconocido", album: "Descargas", dur: 6, archivo: "Artista desconocido - Pista 02.wav", tipo: "audio/wav", muestra: 1, dudoso: true, reproducciones: 0, color: "f5" },
+      { id: "m-demo-3", titulo: "Brisa Frutiger (Muestra)", artista: "Aló! Synth", album: "Aero Claro", dur: 6, archivo: "Alo Synth - Brisa Frutiger.wav", tipo: "audio/wav", muestra: 2, dudoso: false, reproducciones: 0, color: "f1" }
     ];
     E.playlists = [
       { id: "pl-favoritas", nombre: "Favoritas Aero", ids: ["m-demo-1", "m-demo-3"] }
@@ -136,6 +139,8 @@ const Reproductor = (() => {
       E.reproducciones = Array.isArray(g.reproducciones) ? g.reproducciones : [];
       E.correcciones = g.correcciones || {};
       if (typeof g.volumen === "number") E.volumen = g.volumen;
+      /* 0.7.6: las muestras venían con reproducciones inventadas: quedan solo las que oíste de verdad */
+      E.canciones.forEach(c => { if (c.muestra != null) c.reproducciones = E.reproducciones.filter(r => r.id === c.id).length; });
     } else {
       sembrarMuestra();
       guardarEstado();
@@ -144,10 +149,10 @@ const Reproductor = (() => {
   }
 
   function guardarEstado() {
-    const snap = { canciones: E.canciones, playlists: E.playlists, reproducciones: E.reproducciones.slice(-2000), correcciones: E.correcciones, volumen: E.volumen };
-    Almacen.escribir("musica_estado", snap);
-    idbGuardar("meta", "estado", snap);
+    const snap = { canciones: E.canciones, playlists: E.playlists, reproducciones: E.reproducciones.slice(-20000), correcciones: E.correcciones, volumen: E.volumen };
+    idbGuardar("meta", "estado", snap).then(ok => { if (!ok) Almacen.escribir("musica_estado", Object.assign({}, snap, { reproducciones: snap.reproducciones.slice(-2000) })); });
   }
+  function guardarLuego() { clearTimeout(guardarLuego.t); guardarLuego.t = setTimeout(guardarEstado, 600); }
 
   /* ---------- helpers de biblioteca y playlists ---------- */
   const pistaPorId = id => E.canciones.find(c => c.id === id) || null;
@@ -181,63 +186,116 @@ const Reproductor = (() => {
   }
 
   /* ---------- agregar archivos locales (audio y video) ---------- */
+  const EXT_VIDEO = /\.(mp4|m4v|webm|mkv|mov)$/i;
+  const avisar = (titulo, texto, dura) => { if (typeof App !== "undefined" && App.toast) App.toast({ titulo, texto, dura }); };
+  /* cuánto dura, sin tocarla (los .wma y otros que el navegador no conoce quedan en 0) */
+  function duracionDe(archivo, esVideo) {
+    return new Promise(ok => {
+      const m = document.createElement(esVideo ? "video" : "audio"), u = URL.createObjectURL(archivo);
+      const fin = d => { clearTimeout(t); m.removeAttribute("src"); URL.revokeObjectURL(u); ok(d); };
+      const t = setTimeout(() => fin(0), 5000);
+      m.preload = "metadata";
+      m.onloadedmetadata = () => fin(isFinite(m.duration) ? Math.round(m.duration) : 0);
+      m.onerror = () => fin(0);
+      m.src = u;
+    });
+  }
+  let agregando = false;
   async function agregarArchivos(archivos) {
-    const lista = Array.from(archivos || []).filter(f => /^(audio|video)\//i.test(f.type) || /\.(mp3|m4a|aac|ogg|opus|flac|wav|wma|mp4|webm|mkv|mov)$/i.test(f.name));
-    if (!lista.length) return;
-    let agregadas = 0;
+    const lista = Array.from(archivos || []).filter(f => /^(audio|video)\//i.test(f.type) || /\.(mp3|m4a|aac|ogg|opus|flac|wav|wma|mp4|m4v|webm|mkv|mov)$/i.test(f.name));
+    if (!lista.length) return avisar("Reproductor de Aló!", "Eso no es música ni video.");
+    if (agregando) return avisar("Reproductor de Aló!", "Espera a que termine de agregar lo anterior.");
+    agregando = true;
+    /* que el navegador no borre tu música cuando le falte espacio */
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* no se puede: igual sigue */ }
+    const plDestino = E.vista.startsWith("pl:") ? E.vista.slice(3) : null;
+    let agregadas = 0, repetidas = 0, sinEspacio = false, hechas = 0;
     for (const f of lista) {
-      let tags = { titulo: "", artista: "", album: "" };
-      if (/\.mp3$/i.test(f.name) || f.type === "audio/mpeg") {
-        try {
-          const trozo = f.size > 262144 ? f.slice(0, 262144) : f;
-          tags = Musica.leerEtiquetasID3(await trozo.arrayBuffer());
-        } catch (e) { /* sigue con el nombre del archivo */ }
+      progresoAgregar(++hechas, lista.length, f.name);
+      const igual = E.canciones.find(c => c.archivo === f.name && c.peso === f.size);
+      if (igual) {
+        repetidas++;
+        const pl = plDestino && playlistPorId(plDestino);
+        if (pl && !pl.ids.includes(igual.id)) pl.ids.push(igual.id);
+        continue;
       }
+      const tags = await Musica.leerEtiquetas(f);
       let info = Musica.leerNombre({ archivo: f.name, artista: tags.artista, titulo: tags.titulo });
       info.archivo = f.name;
       info.album = tags.album || "";
       info = Musica.aplicarCorrecciones(info, E.correcciones);
-      const id = "m-" + uid();
-      const pista = {
+      const id = "m-" + uid(), esVideo = /^video\//i.test(f.type) || (!f.type && EXT_VIDEO.test(f.name));
+      if (!(await idbGuardar("archivos", id, f))) { sinEspacio = true; break; }
+      if (tags.caratula) await idbGuardar("archivos", "cov:" + id, tags.caratula);
+      E.canciones.push({
         id,
         titulo: info.titulo || Musica.limpiar(f.name) || f.name,
         artista: info.artista || "Artista desconocido",
         album: info.album || "Sin álbum",
-        dur: 0,
+        dur: await duracionDe(f, esVideo),
         archivo: f.name,
-        tipo: f.type || (/\.mp4|webm|mkv|mov$/i.test(f.name) ? "video/mp4" : "audio/mpeg"),
+        peso: f.size,
+        tipo: f.type || (esVideo ? "video/mp4" : "audio/mpeg"),
         muestra: null,
+        etiq: 2,
         dudoso: !!info.dudoso || Musica.esDesconocido(info.artista),
         reproducciones: 0,
         color: COLORES[E.canciones.length % COLORES.length]
-      };
-      await idbGuardar("archivos", id, f);
-      E.canciones.push(pista);
-      if (E.vista.startsWith("pl:")) {
-        const pl = playlistPorId(E.vista.slice(3));
-        if (pl && !pl.ids.includes(id)) pl.ids.push(id);
-      }
+      });
+      const pl = plDestino && playlistPorId(plDestino);
+      if (pl && !pl.ids.includes(id)) pl.ids.push(id);
       if (!E.actualId) E.actualId = id;
       agregadas++;
+      if (agregadas % 20 === 0) guardarEstado(); /* si se corta a la mitad, no se pierde lo que ya entró */
     }
+    agregando = false;
+    progresoAgregar(0, 0);
     guardarEstado();
     pintar();
-    if (agregadas && typeof App !== "undefined" && App.toast) {
-      App.toast({ titulo: "Reproductor de Aló!", texto: agregadas === 1 ? "Se agregó 1 archivo a tu biblioteca." : `Se agregaron ${agregadas} archivos a tu biblioteca.` });
+    const partes = [];
+    if (agregadas) partes.push(agregadas === 1 ? "Se agregó 1 archivo a tu biblioteca." : `Se agregaron ${agregadas} archivos a tu biblioteca.`);
+    if (repetidas) partes.push(repetidas === 1 ? "1 ya estaba." : `${repetidas} ya estaban.`);
+    if (sinEspacio) partes.push("No cupieron todos: a este equipo no le queda espacio para guardar más.");
+    avisar("Reproductor de Aló!", partes.join(" "), sinEspacio ? 9000 : undefined);
+  }
+  function progresoAgregar(n, total, nombre) {
+    const b = contVentana && $("#repAgregando", contVentana);
+    if (!b) return;
+    b.hidden = !total;
+    if (total) b.innerHTML = `<span class="vista-progreso det"><i style="width:${Math.round(n * 100 / total)}%"></i></span><span>Agregando ${n} de ${total}: ${esc(nombre || "")}</span>`;
+  }
+
+  /* ---------- carátulas ---------- */
+  async function caratulaDe(p) {
+    if (!p || p.muestra != null) return "";
+    if (caratulas.has(p.id)) return caratulas.get(p.id);
+    let b = await idbLeer("archivos", "cov:" + p.id);
+    if (!b && p.etiq !== 2) { /* las que agregaste antes de la 0.7.6: se le busca la carátula una vez */
+      const f = await idbLeer("archivos", p.id);
+      if (f) {
+        b = (await Musica.leerEtiquetas(f instanceof File ? f : new File([f], p.archivo || "x.mp3", { type: p.tipo }))).caratula;
+        if (b) await idbGuardar("archivos", "cov:" + p.id, b);
+        p.etiq = 2; guardarLuego();
+      }
     }
+    const u = b ? URL.createObjectURL(b) : "";
+    if (caratulas.size > 40) { const [k, v] = caratulas.entries().next().value; caratulas.delete(k); if (v) URL.revokeObjectURL(v); }
+    caratulas.set(p.id, u);
+    return u;
   }
 
   /* ---------- reproducción real (audio / video) + visualizador ---------- */
+  /* un solo <audio> y un solo <video> para siempre: el video se mueve a la ventana cuando está abierta */
   function asegurarMedios() {
-    if (!audioEl) {
-      audioEl = document.createElement("audio");
-      audioEl.preload = "metadata";
-      enlazarEventosMedio(audioEl);
+    if (!audioEl) { audioEl = document.createElement("audio"); audioEl.preload = "metadata"; enlazarEventosMedio(audioEl); }
+    if (!videoEl) {
+      videoEl = document.createElement("video");
+      videoEl.id = "repVideo"; videoEl.playsInline = true; videoEl.hidden = true;
+      videoEl.addEventListener("dblclick", () => { try { (document.fullscreenElement ? document.exitFullscreen() : videoEl.requestFullscreen()).catch(() => {}); } catch (e) { /* no se puede */ } });
+      enlazarEventosMedio(videoEl);
     }
-    if (!videoEl && contVentana) {
-      videoEl = $("#repVideo", contVentana);
-      if (videoEl) enlazarEventosMedio(videoEl);
-    }
+    const hueco = contVentana && $("#repCaratula", contVentana);
+    if (hueco && videoEl.parentNode !== hueco) hueco.prepend(videoEl);
   }
   function enlazarEventosMedio(el) {
     if (el._enlazado) return;
@@ -254,26 +312,33 @@ const Reproductor = (() => {
       ultTick = ahora;
       const p = pistaPorId(E.actualId);
       const umbral = p && p.dur > 0 && p.dur < 30 ? Math.max(3, p.dur * .65) : 30;
-      if (p && !contadoPista && segAcum >= umbral) registrarReproduccion(p, Math.round(segAcum));
+      if (p && !contadoPista && segAcum >= umbral) registrarReproduccion(p);
+      if (registro) { /* los segundos de verdad que llevas oídos (se guardan cada 15 s) */
+        registro.seg = Math.round(segAcum);
+        if (ahora - ultGuardado > 15000) { ultGuardado = ahora; guardarEstado(); }
+      }
       actualizarProgreso();
     });
     el.addEventListener("ended", () => {
       if (el !== medio) return;
       const p = pistaPorId(E.actualId);
-      if (p && !contadoPista && segAcum >= 2) registrarReproduccion(p, Math.round(segAcum));
-      if (E.repetir === "una") { el.currentTime = 0; segAcum = 0; contadoPista = false; el.play().catch(() => {}); return; }
+      if (p && !contadoPista && segAcum >= 2) registrarReproduccion(p);
+      if (registro) { registro.seg = Math.round(segAcum); registro.completa = true; guardarLuego(); }
+      if (E.repetir === "una") { el.currentTime = 0; segAcum = 0; contadoPista = false; registro = null; el.play().catch(() => {}); return; }
       siguiente(true);
     });
     el.addEventListener("play", () => { if (el === medio) { E.sonando = true; ultTick = performance.now(); actualizarEstadoPlay(); iniciarViz(); } });
-    el.addEventListener("pause", () => { if (el === medio) { E.sonando = false; ultTick = 0; actualizarEstadoPlay(); } });
+    el.addEventListener("pause", () => { if (el === medio) { E.sonando = false; ultTick = 0; if (registro) guardarLuego(); actualizarEstadoPlay(); } });
   }
 
-  function registrarReproduccion(p, seg) {
+  function registrarReproduccion(p) {
     contadoPista = true;
     p.reproducciones = (Number(p.reproducciones) || 0) + 1;
-    E.reproducciones.push({ id: p.id, t: Date.now(), seg: Math.max(30, seg) });
+    registro = { id: p.id, t: Date.now(), seg: Math.round(segAcum) };
+    E.reproducciones.push(registro);
     guardarEstado();
-    pintarLista();
+    const n = contVentana && contVentana.querySelector(`[data-pista="${CSS.escape(p.id)}"] .rep-f-reps`);
+    if (n) n.textContent = "▶ " + p.reproducciones;
     pintarHero();
   }
 
@@ -285,7 +350,8 @@ const Reproductor = (() => {
       if (!fuenteAudio) {
         fuenteAudio = actx.createMediaElementSource(audioEl);
         anal = actx.createAnalyser();
-        anal.fftSize = 64;
+        anal.fftSize = 256;
+        anal.smoothingTimeConstant = .72;
         fuenteAudio.connect(anal);
         anal.connect(actx.destination);
       }
@@ -295,46 +361,68 @@ const Reproductor = (() => {
   async function reproducir(id, autoPlay = true) {
     const p = pistaPorId(id);
     if (!p) return;
+    const mio = ++turno; /* si tocas otra canción mientras esta se lee del disco, gana la última */
     asegurarMedios();
     if (medio) { try { medio.pause(); } catch (e) { /* nada */ } }
-    if (urlActiva) { URL.revokeObjectURL(urlActiva); urlActiva = null; }
+    if (E.actualId && E.actualId !== p.id) { E.previas.push(E.actualId); E.previas = E.previas.slice(-50); }
     E.actualId = p.id;
-    segAcum = 0; ultTick = 0; contadoPista = false;
+    E.sonando = false;
+    segAcum = 0; ultTick = 0; contadoPista = false; registro = null;
     const esVideo = /^video\//i.test(p.tipo || "");
     const blob = p.muestra != null ? generarWavDemo(p.muestra) : await idbLeer("archivos", p.id);
+    if (mio !== turno) return;
+    soltarMedio();
     if (!blob) {
-      E.sonando = false;
       pintar();
-      if (typeof App !== "undefined" && App.toast) App.toast({ titulo: "Archivo no encontrado", texto: "Vuelve a agregar «" + p.titulo + "» desde tu equipo." });
+      avisar("Archivo no encontrado", "Vuelve a agregar «" + p.titulo + "» desde tu equipo.");
       return;
     }
     urlActiva = URL.createObjectURL(blob);
-    medio = esVideo && videoEl ? videoEl : audioEl;
-    if (videoEl) videoEl.hidden = !esVideo;
+    medio = esVideo ? videoEl : audioEl;
     medio.src = urlActiva;
     medio.volume = E.volumen;
     if (!esVideo) prepararAnalizador(audioEl);
+    if (esVideo && !contVentana) abrir(); /* un video sin ventana no se ve */
     actualizarMediaSession(p);
     pintarHero();
-    pintarLista();
+    marcarFila();
     if (autoPlay) {
-      try { await medio.play(); E.sonando = true; } catch (e) { E.sonando = false; }
+      try { await medio.play(); if (mio === turno) E.sonando = true; }
+      catch (e) {
+        if (mio !== turno) return;
+        E.sonando = false;
+        if (e && e.name === "NotSupportedError") avisar("No se puede tocar", "Este equipo no entiende el formato de «" + p.titulo + "» (" + (p.archivo || "").split(".").pop() + ").");
+      }
       actualizarEstadoPlay();
       iniciarViz();
     }
   }
+  function soltarMedio() {
+    [audioEl, videoEl].forEach(m => { if (m && m.getAttribute("src")) { m.pause(); m.removeAttribute("src"); m.load(); } });
+    if (urlActiva) { URL.revokeObjectURL(urlActiva); urlActiva = null; }
+    medio = null;
+  }
+  /* la llaman las llamadas y las notas de voz: se calla mientras hablas y después sigue */
+  let callada = false;
+  function callar(on) {
+    if (on) { if (medio && !medio.paused) { callada = true; medio.pause(); } }
+    else if (callada) { callada = false; if (medio && medio.paused) medio.play().catch(() => {}); }
+  }
 
   function alternarPlay() {
     if (!E.actualId && E.canciones.length) return reproducir(E.canciones[0].id, true);
-    if (!medio || !medio.src) return reproducir(E.actualId, true);
+    callada = false;
+    if (!medio) return reproducir(E.actualId, true);
     if (medio.paused) {
       if (actx && actx.state === "suspended") actx.resume();
       medio.play().catch(() => {});
     } else medio.pause();
   }
 
+  function ponerCola() { E.cola = pistasVisibles().map(c => c.id); }
+  const colaViva = () => { const l = E.cola.map(pistaPorId).filter(Boolean); return l.length ? l : E.canciones; };
   function siguiente(desdeFin = false) {
-    const lista = pistasVisibles().length ? pistasVisibles() : E.canciones;
+    const lista = colaViva();
     if (!lista.length) return;
     let idx = lista.findIndex(c => c.id === E.actualId);
     if (E.aleatorio && lista.length > 1) {
@@ -352,8 +440,12 @@ const Reproductor = (() => {
 
   function anterior() {
     if (medio && medio.currentTime > 3) { medio.currentTime = 0; return; }
-    const lista = pistasVisibles().length ? pistasVisibles() : E.canciones;
+    const lista = colaViva();
     if (!lista.length) return;
+    if (E.aleatorio && E.previas.length) {
+      const id = E.previas.pop();
+      if (pistaPorId(id)) return reproducir(id, true).then(() => { E.previas.pop(); });
+    }
     let idx = lista.findIndex(c => c.id === E.actualId);
     idx = idx <= 0 ? lista.length - 1 : idx - 1;
     reproducir(lista[idx].id, true);
@@ -362,7 +454,9 @@ const Reproductor = (() => {
   function actualizarMediaSession(p) {
     if (!("mediaSession" in navigator)) return;
     try {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: p.titulo, artist: p.artista, album: p.album });
+      const poner = art => { navigator.mediaSession.metadata = new MediaMetadata({ title: p.titulo, artist: p.artista, album: p.album, artwork: art ? [{ src: art, sizes: "512x512" }] : [] }); };
+      poner("");
+      caratulaDe(p).then(u => { if (u && E.actualId === p.id) poner(u); }).catch(() => {});
       navigator.mediaSession.setActionHandler("play", alternarPlay);
       navigator.mediaSession.setActionHandler("pause", alternarPlay);
       navigator.mediaSession.setActionHandler("previoustrack", anterior);
@@ -370,35 +464,40 @@ const Reproductor = (() => {
     } catch (e) { /* nada */ }
   }
 
-  /* ---------- visualizador de barras estilo WMP11 / Aero ---------- */
+  /* ---------- visualizador «Barras y ondas» de WMP: el sonido de verdad, con la puntita que cae despacio ---------- */
+  const BARRAS = 32, picos = new Float32Array(BARRAS);
   function iniciarViz() {
     cancelAnimationFrame(rafViz);
-    if (!contVentana) return;
-    const cv = $("#repViz", contVentana);
+    rafViz = 0;
+    const cv = contVentana && $("#repViz", contVentana);
     if (!cv) return;
-    const g = cv.getContext("2d");
+    const w = cv.width = Math.max(120, Math.round(cv.clientWidth)), h = cv.height = Math.max(40, Math.round(cv.clientHeight));
+    const g = cv.getContext("2d"), paso = (w + 3) / BARRAS, bw = Math.max(2, paso - 3);
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, "#d6f4ff"); gr.addColorStop(.35, "#4db5ff"); gr.addColorStop(.75, "#1a5fd0"); gr.addColorStop(1, "#c8182e");
     const datos = anal ? new Uint8Array(anal.frequencyBinCount) : null;
-    const paso = t => {
+    const quieto = document.documentElement.classList.contains("liviano") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let ant = 0;
+    const cuadro = t => {
       rafViz = 0;
       if (!contVentana || !contVentana.isConnected) return;
-      const w = cv.width, h = cv.height;
+      const vivo = E.sonando && medio === audioEl && datos && !quieto;
+      if (vivo && t - ant < 32) { rafViz = requestAnimationFrame(cuadro); return; } /* 30 por segundo: alcanza y no cansa al PC */
+      ant = t;
+      if (vivo) anal.getByteFrequencyData(datos);
       g.clearRect(0, 0, w, h);
-      const barras = 20, bw = (w - (barras - 1) * 2) / barras;
-      if (anal && E.sonando) anal.getByteFrequencyData(datos);
-      for (let i = 0; i < barras; i++) {
-        let v = E.sonando ? (datos ? datos[i] / 255 : (.25 + .55 * Math.abs(Math.sin(t * .006 + i * .6)))) : .08;
-        if (E.sonando && datos && v < .06) v = .14 + .28 * Math.abs(Math.sin(t * .005 + i * .5));
-        const bh = Math.max(3, Math.round(v * (h - 4)));
-        const gr = g.createLinearGradient(0, h - bh, 0, h);
-        gr.addColorStop(0, "#7ce2ff"); gr.addColorStop(.45, "#2892f0"); gr.addColorStop(1, "#c8182e");
-        g.fillStyle = gr;
-        g.fillRect(i * (bw + 2), h - bh, bw, bh);
-        g.fillStyle = "rgba(255,255,255,.75)";
-        g.fillRect(i * (bw + 2), h - bh, bw, 2);
+      let queda = false;
+      for (let i = 0; i < BARRAS; i++) {
+        const v = vivo ? datos[Math.min(datos.length - 1, Math.floor(Math.pow(i / BARRAS, 1.6) * datos.length * .8) + 1)] / 255 : 0;
+        picos[i] = Math.max(v, picos[i] - .022);
+        if (picos[i] > .01) queda = true;
+        const bh = Math.max(2, v * (h - 6));
+        g.fillStyle = gr; g.fillRect(i * paso, h - bh, bw, bh);
+        g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(i * paso, h - 3 - picos[i] * (h - 6), bw, 2);
       }
-      if (E.sonando && !document.documentElement.classList.contains("liviano")) rafViz = requestAnimationFrame(paso);
+      if (vivo || (queda && !quieto)) rafViz = requestAnimationFrame(cuadro);
     };
-    rafViz = requestAnimationFrame(paso);
+    rafViz = requestAnimationFrame(cuadro);
   }
 
   /* ---------- playlists y edición de pistas ---------- */
@@ -453,12 +552,14 @@ const Reproductor = (() => {
     E.canciones = E.canciones.filter(c => c.id !== id);
     E.playlists.forEach(pl => { pl.ids = pl.ids.filter(x => x !== id); });
     if (E.actualId === id) {
-      if (medio) { try { medio.pause(); } catch (e) { /* nada */ } }
+      turno++; soltarMedio(); /* antes seguía cargada: «play» tocaba la canción borrada */
       E.sonando = false;
       E.actualId = E.canciones[0] ? E.canciones[0].id : null;
     }
     if (E.editandoId === id) E.editandoId = null;
     await idbBorrar("archivos", id);
+    await idbBorrar("archivos", "cov:" + id);
+    const u = caratulas.get(id); if (u) URL.revokeObjectURL(u); caratulas.delete(id);
     guardarEstado();
     pintar();
   }
@@ -470,25 +571,56 @@ const Reproductor = (() => {
         id: "reproductor",
         titulo: "Reproductor de Aló!",
         icono: glifo("g-musica", ""),
-        ancho: 860,
-        alto: 620,
+        ancho: 900,
+        alto: 640,
         clase: "v-reproductor",
         alCerrar: () => {
-          if (medio) { try { medio.pause(); } catch (e) { /* nada */ } }
-          E.sonando = false;
           cancelAnimationFrame(rafViz);
           contVentana = null;
-          videoEl = null;
+          if (medio && medio === videoEl) medio.pause(); /* la música sigue; un video sin ventana, no */
+          E.miniCerrado = !(E.sonando && medio === audioEl);
+          pintarMini();
         },
         contenido: cuerpo => {
           contVentana = cuerpo;
           montarUI(cuerpo);
           asegurarMedios();
           pintar();
+          pintarMini();
           iniciarViz();
         }
       });
     });
+  }
+
+  /* el reproductor chico: al pie de la lista de chats mientras suena música con la ventana cerrada */
+  function pintarMini() {
+    const cont = $(".p-lista"), p = pistaPorId(E.actualId);
+    let m = $("#miniRep");
+    if (!cont || contVentana || E.miniCerrado || !p) { if (m) m.remove(); return; }
+    if (!m || m.parentNode !== cont) {
+      if (m) m.remove();
+      m = nodo(`<div class="mini-rep" id="miniRep" role="region" aria-label="Reproductor chico"><i class="mr-prog"></i>
+        <button type="button" class="mr-abrir" data-mr="abrir" title="Abrir el Reproductor de Aló!"><span class="mr-car">${glifo("g-musica", "")}</span><span class="mr-txt"><b></b><small></small></span></button>
+        <button type="button" class="cromo chico" data-mr="prev" title="Anterior" aria-label="Anterior">${glifo("g-prev", "")}</button>
+        <button type="button" class="cromo mr-play" data-mr="play" aria-label="Reproducir o pausar"></button>
+        <button type="button" class="cromo chico" data-mr="sig" title="Siguiente" aria-label="Siguiente">${glifo("g-sig", "")}</button>
+        <button type="button" class="mr-x" data-mr="cerrar" title="Parar la música" aria-label="Parar la música">×</button></div>`);
+      m.addEventListener("click", e => {
+        const b = e.target.closest("[data-mr]");
+        if (!b) return;
+        ({ abrir, prev: anterior, play: alternarPlay, sig: () => siguiente(false), cerrar: () => { if (medio) medio.pause(); E.miniCerrado = true; pintarMini(); } })[b.dataset.mr]();
+      });
+      cont.appendChild(m);
+    }
+    $("b", m).textContent = p.titulo;
+    $("small", m).textContent = p.artista;
+    $(".mr-play", m).innerHTML = glifo(E.sonando ? "g-pausa" : "g-play", "");
+    if (m._id !== p.id) {
+      m._id = p.id;
+      const c = $(".mr-car", m); c.style.backgroundImage = ""; c.classList.remove("con");
+      caratulaDe(p).then(u => { if (u && E.actualId === p.id) { c.style.backgroundImage = `url("${u}")`; c.classList.add("con"); } }).catch(() => {});
+    }
   }
 
   function montarUI(cuerpo) {
@@ -496,12 +628,20 @@ const Reproductor = (() => {
       <div class="rep-barra-top">
         <label class="btn-aero rep-subir">${glifo("g-mas", "")}<span>Agregar música / video</span><input type="file" id="repArchivos" multiple accept="audio/*,video/*" hidden></label>
         <button type="button" class="btn" id="repNuevaPl">${glifo("g-playlist", "")} Nueva playlist</button>
+        <span class="rep-agregando" id="repAgregando" hidden></span>
         <label class="rep-busca"><span class="sr">Buscar en tu música</span><input type="search" id="repBuscar" placeholder="Buscar canción, artista o álbum…" value="${esc(E.busqueda)}">${glifo("g-buscar", "")}</label>
       </div>
       <div class="rep-cuerpo">
         <aside class="rep-nav" id="repNav" aria-label="Biblioteca y playlists"></aside>
         <div class="rep-centro">
-          <div class="rep-hero" id="repHero"></div>
+          <div class="rep-hero" id="repHero"><div class="rep-wm-card">
+            <div class="rep-caratula" id="repCaratula"><span class="rep-car-ico">${glifo("g-musica", "")}</span></div>
+            <div class="rep-info">
+              <div class="rep-wm-top"><span class="rep-wm-estado"></span><span class="rep-wm-pos"></span></div>
+              <div class="rep-titulo"></div><div class="rep-artista"></div><div class="rep-meta-linea"></div>
+              <canvas id="repViz" aria-hidden="true"></canvas>
+            </div>
+          </div><div class="rep-card-vacio" hidden>${glifo("g-musica", "ico")}<div><b>Tu biblioteca está vacía</b><small>Agrega o arrastra hasta aquí archivos MP3, M4A, FLAC, WAV o videos.</small></div></div></div>
           <div class="rep-editor" id="repEditor" hidden></div>
           <div class="rep-lista-wrap" id="repLista"></div>
         </div>
@@ -524,16 +664,23 @@ const Reproductor = (() => {
           </div>
           <div class="rep-vol">
             ${glifo("g-volumen", "ico")}
-            <input type="range" id="repVol" min="0" max="1" step="0.02" value="${E.volumen}" aria-label="Volumen">
+            <input type="range" id="repVol" min="0" max="1" step="0.02" value="${E.volumen}" style="--v:${E.volumen * 100}%" aria-label="Volumen">
           </div>
         </div>
-        <div class="rep-pie-nota">Tus archivos viven solo en este equipo (sin subir nada). «Tu año en Aló!» está en pausa por ahora, pero tus reproducciones y nombres corregidos ya quedan guardados.</div>
+        <div class="rep-pie-nota">Tus archivos viven solo en este equipo (no se suben). Puedes cerrar esta ventana: la música sigue.</div>
       </div>
     </div>`;
 
     const q = s => $(s, cuerpo);
     q("#repArchivos").addEventListener("change", e => { agregarArchivos(e.target.files); e.target.value = ""; });
-    q("#repBuscar").addEventListener("input", e => { E.busqueda = e.target.value; pintarLista(); });
+    q("#repBuscar").addEventListener("input", e => { E.busqueda = e.target.value; E.tope = TOPE; pintarLista(); });
+    /* soltar archivos encima de la ventana */
+    const shell = q(".rep-shell"); let dentro = 0;
+    const conArchivos = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+    shell.addEventListener("dragenter", e => { if (conArchivos(e)) { e.preventDefault(); dentro++; shell.classList.add("soltar"); } });
+    shell.addEventListener("dragover", e => { if (conArchivos(e)) e.preventDefault(); });
+    shell.addEventListener("dragleave", () => { if (dentro && !--dentro) shell.classList.remove("soltar"); });
+    shell.addEventListener("drop", e => { if (!conArchivos(e)) return; e.preventDefault(); dentro = 0; shell.classList.remove("soltar"); agregarArchivos(e.dataTransfer.files); });
     q("#repNuevaPl").addEventListener("click", () => mostrarFormPlaylist());
     q("#repPlay").addEventListener("click", alternarPlay);
     q("#repPrev").addEventListener("click", anterior);
@@ -548,9 +695,10 @@ const Reproductor = (() => {
     });
     q("#repVol").addEventListener("input", e => {
       E.volumen = parseFloat(e.target.value);
+      e.target.style.setProperty("--v", E.volumen * 100 + "%");
       if (audioEl) audioEl.volume = E.volumen;
       if (videoEl) videoEl.volume = E.volumen;
-      guardarEstado();
+      guardarLuego();
     });
     q("#repBarra").addEventListener("input", e => {
       if (medio && isFinite(medio.duration) && medio.duration > 0) {
@@ -560,10 +708,6 @@ const Reproductor = (() => {
     });
     q("#repNav").addEventListener("click", clicNav);
     q("#repLista").addEventListener("click", clicLista);
-    q("#repHero").addEventListener("click", e => {
-      const ed = e.target.closest("[data-rep-editar]");
-      if (ed) { E.editandoId = ed.dataset.repEditar; pintarEditor(); }
-    });
   }
 
   function mostrarFormPlaylist(plEditar = null) {
@@ -614,44 +758,28 @@ const Reproductor = (() => {
         '<div class="rep-nav-vacio">Crea tu primera playlist arriba.</div>'}`;
   }
 
+  /* la tarjeta se arma una vez y después solo cambian los textos: así un video no se corta al repintar */
   function pintarHero() {
-    const hero = $("#repHero", contVentana);
+    pintarMini();
+    const hero = contVentana && $("#repHero", contVentana);
     if (!hero) return;
-    const lista = pistasVisibles(), p = pistaPorId(E.actualId) || lista[0] || E.canciones[0];
-    const idx = p ? Math.max(0, lista.findIndex(c => c.id === p.id)) : 0;
-    const esVideo = p && /^video\//i.test(p.tipo || "");
-    if (!p) {
-      hero.innerHTML = `<div class="rep-card-vacio">${glifo("g-musica", "ico")}<div><b>Tu biblioteca está vacía</b><small>Agrega archivos MP3, WAV, M4A o videos desde tu computador.</small></div></div>`;
-      return;
-    }
-    const alerta = p.dudoso || Musica.esDesconocido(p.artista);
-    const vid = $("#repVideo", hero);
-    const keepVid = vid && esVideo;
-    if (!keepVid) {
-      hero.innerHTML = `<div class="rep-wm-card">
-        <div class="rep-wm-top">
-          <span class="rep-wm-estado">${E.sonando ? "▶ Reproduciendo" : "❚❚ En pausa"} <span id="repTiempoHero">(${Musica.formatearTiempo(medio ? medio.currentTime : 0)})</span></span>
-          <span class="rep-wm-pos">◄ ${idx + 1}/${Math.max(1, lista.length)} ►</span>
-        </div>
-        <div class="rep-wm-cuerpo">
-          <div class="rep-caratula ${esc(p.color || "f9")}">
-            <video id="repVideo" playsinline ${esVideo ? "" : "hidden"}></video>
-            <canvas id="repViz" width="120" height="84"${esVideo ? " hidden" : ""}></canvas>
-            <span class="rep-car-ico"${esVideo ? " hidden" : ""}>${glifo("g-musica", "")}</span>
-          </div>
-          <div class="rep-info">
-            <div class="rep-titulo">${esc(p.titulo)}</div>
-            <div class="rep-artista">${esc(p.artista)}${alerta ? ' <span class="rep-tag-alerta">⚠ Sin identificar</span>' : ""}</div>
-            <div class="rep-meta-linea">${esc(p.album || "Sin álbum")} · <b class="rep-reps-badge">▶ ${Number(p.reproducciones) || 0} reproducciones</b>${p.muestra != null ? ' · <span class="rep-tag-muestra">Muestra</span>' : ""}</div>
-            <div class="rep-hero-acc">
-              <button type="button" class="btn" data-rep-editar="${esc(p.id)}">${glifo("g-lapiz", "")} Editar nombre / artista</button>
-            </div>
-          </div>
-        </div>
-      </div>`;
-      videoEl = $("#repVideo", hero);
-      if (videoEl) enlazarEventosMedio(videoEl);
-    }
+    const p = pistaPorId(E.actualId) || E.canciones[0];
+    $(".rep-wm-card", hero).hidden = !p; $(".rep-card-vacio", hero).hidden = !!p;
+    if (!p) return;
+    const lista = E.cola.length ? colaViva() : pistasVisibles(), idx = lista.findIndex(c => c.id === p.id), esVideo = /^video\//i.test(p.tipo || "");
+    $(".rep-titulo", hero).textContent = p.titulo;
+    $(".rep-artista", hero).innerHTML = esc(p.artista) + (p.dudoso || Musica.esDesconocido(p.artista) ? ' <span class="rep-tag-alerta">⚠ Sin identificar</span>' : "");
+    $(".rep-meta-linea", hero).innerHTML = `${esc(p.album || "Sin álbum")} · <b class="rep-reps-badge">▶ ${Number(p.reproducciones) || 0} ${Number(p.reproducciones) === 1 ? "reproducción" : "reproducciones"}</b>${p.muestra != null ? ' <span class="rep-tag-muestra">Muestra</span>' : ""}`;
+    $(".rep-wm-pos", hero).textContent = idx >= 0 ? `${idx + 1} de ${lista.length}` : "";
+    $(".rep-wm-estado", hero).textContent = E.sonando ? "Reproduciendo" : "En pausa";
+    if (videoEl) videoEl.hidden = !esVideo;
+    hero.classList.toggle("es-video", esVideo);
+    const c = $("#repCaratula", hero);
+    if (c._id === p.id) return;
+    c._id = p.id;
+    c.className = "rep-caratula " + (p.color || "f9");
+    hero.style.removeProperty("--car");
+    if (!esVideo) caratulaDe(p).then(u => { if (u && c._id === p.id) { hero.style.setProperty("--car", `url("${u}")`); c.classList.add("con-foto"); } }).catch(() => {});
   }
 
   function pintarEditor() {
@@ -686,8 +814,9 @@ const Reproductor = (() => {
     });
   }
 
+  const TOPE = 200; /* con miles de canciones se pintan de a 200 (en un PC lento se nota) */
   function pintarLista() {
-    const wrap = $("#repLista", contVentana);
+    const wrap = contVentana && $("#repLista", contVentana);
     if (!wrap) return;
     if (E.vista === "artistas" && !E.artistaFiltro) {
       const arts = resumenArtistas();
@@ -699,21 +828,22 @@ const Reproductor = (() => {
         </button>`).join("")}</div>`;
       return;
     }
-    const lista = pistasVisibles();
+    const todas = pistasVisibles(), lista = todas.slice(0, E.tope || TOPE), n = todas.length;
+    const total = todas.reduce((s, c) => s + (c.dur || 0), 0), cuanto = total ? ` <small>${Musica.formatearTiempo(total)}</small>` : "";
     let cab = "";
     if (E.vista.startsWith("pl:")) {
       const pl = playlistPorId(E.vista.slice(3));
       if (pl) {
-        cab = `<div class="rep-subcab"><span>${glifo("g-playlist", "ico")} <b>${esc(pl.nombre)}</b> (${lista.length})</span>
+        cab = `<div class="rep-subcab"><span>${glifo("g-playlist", "ico")} <b>${esc(pl.nombre)}</b> (${n})${cuanto}</span>
           <span class="rep-subcab-acc"><button type="button" class="btn" data-pl-ren="${esc(pl.id)}">Renombrar</button>
           <button type="button" class="btn peligro" data-pl-del="${esc(pl.id)}">Eliminar playlist</button></span></div>`;
       }
     } else if (E.vista === "artistas" && E.artistaFiltro) {
       cab = `<div class="rep-subcab"><button type="button" class="btn" data-art-volver>← Todos los artistas</button><b>${esc(lista[0] ? lista[0].artista : "")}</b></div>`;
     } else if (E.vista === "dudosos") {
-      cab = `<div class="rep-subcab"><b>Pistas sin identificar (${lista.length})</b> <small>Toca el lápiz para poner el cantante real</small></div>`;
+      cab = `<div class="rep-subcab"><b>Pistas sin identificar (${n})</b> <small>Toca el lápiz para poner el cantante real</small></div>`;
     } else {
-      cab = `<div class="rep-subcab"><b>Todas las pistas (${lista.length})</b></div>`;
+      cab = `<div class="rep-subcab"><span><b>Todas las pistas (${n})</b>${cuanto}</span></div>`;
     }
     const enPl = E.vista.startsWith("pl:") ? E.vista.slice(3) : null;
     wrap.innerHTML = cab + (lista.length ? `<div class="rep-tabla">${lista.map((p, i) => {
@@ -725,6 +855,7 @@ const Reproductor = (() => {
           <div class="rep-f-tit">${esc(p.titulo)}${p.muestra != null ? ' <span class="rep-tag-muestra">Muestra</span>' : ""}</div>
           <div class="rep-f-sub">${esc(p.artista)}${dud ? ' <span class="rep-tag-alerta">⚠ Corregir</span>' : ""} · ${esc(p.album || "Sin álbum")}</div>
         </div>
+        <span class="rep-f-dur">${p.dur ? Musica.formatearTiempo(p.dur) : ""}</span>
         <span class="rep-f-reps" title="Reproducciones">▶ ${Number(p.reproducciones) || 0}</span>
         <div class="rep-f-acc">
           <button type="button" class="cromo chico" data-ed="${esc(p.id)}" title="Editar título y artista">${glifo("g-lapiz", "")}</button>
@@ -733,7 +864,7 @@ const Reproductor = (() => {
           <button type="button" class="cromo chico" data-del="${esc(p.id)}" title="Eliminar de la biblioteca">${glifo("g-borrar", "")}</button>
         </div>
       </div>`;
-    }).join("")}</div>` : `<div class="vacio-lista">${enPl ? "Esta playlist no tiene canciones todavía. Agrégalas desde «Todas las pistas» con el botón de playlist." : "No hay canciones que coincidan."}</div>`);
+    }).join("")}</div>${n > lista.length ? `<button type="button" class="btn rep-mas" data-rep-mas>Ver ${Math.min(TOPE, n - lista.length)} más (quedan ${n - lista.length})</button>` : ""}` : `<div class="vacio-lista">${enPl ? "Esta playlist no tiene canciones todavía. Agrégalas desde «Todas las pistas» con el botón de playlist." : "No hay canciones que coincidan."}</div>`);
   }
 
   function clicNav(e) {
@@ -741,6 +872,7 @@ const Reproductor = (() => {
     if (!b) return;
     E.vista = b.dataset.rv;
     E.artistaFiltro = "";
+    E.tope = TOPE;
     pintarNav();
     pintarHero();
     pintarLista();
@@ -749,11 +881,14 @@ const Reproductor = (() => {
   function clicLista(e) {
     const bArt = e.target.closest("[data-art]");
     if (bArt) { E.artistaFiltro = bArt.dataset.art; return pintarLista(); }
+    if (e.target.closest("[data-rep-mas]")) { E.tope = (E.tope || TOPE) + TOPE; return pintarLista(); }
     if (e.target.closest("[data-art-volver]")) { E.artistaFiltro = ""; return pintarLista(); }
     const bRen = e.target.closest("[data-pl-ren]");
     if (bRen) { const pl = playlistPorId(bRen.dataset.plRen); if (pl) mostrarFormPlaylist(pl); return; }
     const bDelPl = e.target.closest("[data-pl-del]");
     if (bDelPl) {
+      const pl = playlistPorId(bDelPl.dataset.plDel);
+      if (pl && pl.ids.length && !confirm("¿Eliminar la playlist «" + pl.nombre + "»? Las canciones quedan en tu biblioteca.")) return;
       E.playlists = E.playlists.filter(p => p.id !== bDelPl.dataset.plDel);
       E.vista = "todas";
       guardarEstado();
@@ -762,14 +897,19 @@ const Reproductor = (() => {
     const bEd = e.target.closest("[data-ed]");
     if (bEd) { E.editandoId = bEd.dataset.ed; return pintarEditor(); }
     const bDel = e.target.closest("[data-del]");
-    if (bDel) return borrarPista(bDel.dataset.del);
+    if (bDel) {
+      const p = pistaPorId(bDel.dataset.del);
+      if (p && p.muestra == null && !confirm("¿Sacar «" + p.titulo + "» de tu biblioteca? (El archivo original de tu equipo no se toca.)")) return;
+      return borrarPista(bDel.dataset.del);
+    }
     const bQPl = e.target.closest("[data-quitar-pl]");
     if (bQPl && E.vista.startsWith("pl:")) return quitarDePlaylist(bQPl.dataset.quitarPl, E.vista.slice(3));
     const bMPl = e.target.closest("[data-mas-pl]");
     if (bMPl) return abrirMenuPlaylist(bMPl, bMPl.dataset.masPl);
     const bTocar = e.target.closest("[data-tocar]");
     if (bTocar) {
-      if (bTocar.dataset.tocar === E.actualId && medio && medio.src) alternarPlay();
+      ponerCola();
+      if (bTocar.dataset.tocar === E.actualId && medio) alternarPlay();
       else reproducir(bTocar.dataset.tocar, true);
     }
   }
@@ -805,25 +945,34 @@ const Reproductor = (() => {
   }
 
   function actualizarEstadoPlay() {
+    pintarMini();
     if (!contVentana) return;
-    const b = $("#repPlay", contVentana);
+    const b = $("#repPlay", contVentana), est = $(".rep-wm-estado", contVentana);
     if (b) b.innerHTML = glifo(E.sonando ? "g-pausa" : "g-play", "");
-    const est = $(".rep-wm-estado", contVentana);
-    if (est) est.innerHTML = `${E.sonando ? "▶ Reproduciendo" : "❚❚ En pausa"} <span id="repTiempoHero">(${Musica.formatearTiempo(medio ? medio.currentTime : 0)})</span>`;
-    pintarLista();
+    if (est) est.textContent = E.sonando ? "Reproduciendo" : "En pausa";
+    marcarFila();
+  }
+  /* cambia solo la fila que suena (antes se rehacía la lista entera con cada pausa) */
+  function marcarFila() {
+    if (!contVentana) return;
+    $$("#repLista .rep-fila", contVentana).forEach((f, i) => {
+      const act = f.dataset.pista === E.actualId, b = $(".rep-fila-play", f);
+      f.classList.toggle("activa", act);
+      const t = act && E.sonando ? "❚❚" : String(i + 1);
+      if (b && b.textContent !== t) b.textContent = t;
+    });
   }
 
   function actualizarProgreso() {
-    if (!contVentana) return;
-    const ta = $("#repTAhora", contVentana), tt = $("#repTTotal", contVentana), br = $("#repBarra", contVentana), th = $("#repTiempoHero", contVentana);
     const cur = medio && isFinite(medio.currentTime) ? medio.currentTime : 0;
     const p = pistaPorId(E.actualId);
     const tot = (medio && isFinite(medio.duration) && medio.duration > 0) ? medio.duration : (p && p.dur) || 0;
+    if (!contVentana) { const i = $("#miniRep .mr-prog"); if (i) i.style.transform = "scaleX(" + (tot > 0 ? cur / tot : 0) + ")"; return; }
+    const ta = $("#repTAhora", contVentana), tt = $("#repTTotal", contVentana), br = $("#repBarra", contVentana);
     if (ta) ta.textContent = Musica.formatearTiempo(cur);
     if (tt) tt.textContent = Musica.formatearTiempo(tot);
-    if (th) th.textContent = "(" + Musica.formatearTiempo(cur) + ")";
-    if (br) br.value = tot > 0 ? Math.round((cur / tot) * 1000) : 0;
+    if (br) { br.value = tot > 0 ? Math.round((cur / tot) * 1000) : 0; br.style.setProperty("--v", (tot > 0 ? cur * 100 / tot : 0) + "%"); }
   }
 
-  return { abrir, _E: E };
+  return { abrir, callar, pintarMini, _E: E, _probar: { agregarArchivos, reproducir, siguiente, medio: () => medio } };
 })();
