@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -58,7 +59,7 @@ func correrGuion(w webview2.WebView) {
 		case "foto": // id de la ventana, o "" para la principal
 			h := hwndPrincipal
 			if dato != "" {
-				v := afueraID[dato]
+				v := afueraID[strings.TrimSuffix(dato, "/a")]
 				if v == nil {
 					return "no está"
 				}

@@ -36,7 +36,8 @@ const (
 	wmExitSizeMove  = 0x0232
 	wmDpiChanged    = 0x02E0
 	sizeMinimized   = 1
-	wsOverlapped    = 0x00CF0000 // WS_OVERLAPPEDWINDOW
+	wsOverlapped    = 0x00C70000 // WS_OVERLAPPEDWINDOW sin WS_SYSMENU: con vidrio, Windows 11 dibujaba SUS botones detrás de los nuestros
+	wsSysMenu       = 0x00080000
 )
 
 var (
@@ -97,6 +98,7 @@ var (
 	hayAfuera  bool // esta ventana sabe sacar ventanas (alo-config.js se lo cuenta a la app)
 	entornoWeb uintptr
 	hayVidrio  bool
+	repuesto   *ventanaAfuera // una ya lista y escondida: así la próxima abre al tiro
 )
 
 const prefijoAfuera = "about:blank#alo:"
@@ -124,7 +126,13 @@ func prepararAfuera(w webview2.WebView) {
 	v := windows.RtlGetVersion()
 	hayVidrio = v.BuildNumber >= 22621 // Windows 11 22H2: DWM difumina lo que hay detrás
 	hayAfuera = true
-	_ = w.Bind("aloAfuera", func(accion, id, dato string) string { return accionAfuera(accion, id, dato) })
+	_ = w.Bind("aloAfuera", func(accion, id, dato string) string {
+		if accion == "calentar" { // la app ya partió y está tranquila: se deja una lista para la primera vez
+			pedirRepuesto()
+			return "si"
+		}
+		return accionAfuera(accion, id, dato)
+	})
 }
 
 /* args = ICoreWebView2NewWindowRequestedEventArgs. La dirección trae todo: about:blank#alo:<id>:<x>,<y>,<ancho>,<alto>:<título> */
@@ -154,24 +162,48 @@ func pidieronVentana(args uintptr) uintptr {
 	if id == "" || afueraID[id] != nil {
 		return 0
 	}
-	v := &ventanaAfuera{id: id}
-	if !crearAfuera(v, titulo, g) {
+	if v := repuesto; v != nil && v.web != 0 { // la de repuesto: ya nació, solo se pone en su lugar
+		repuesto = nil
+		v.id = id
+		afueraID[id] = v
+		v.ubicar(titulo, g)
+		com(args, 4, v.web) // put_NewWindow
+		pedirRepuesto()
 		return 0
 	}
+	v := &ventanaAfuera{id: id}
 	var espera uintptr
 	com(args, 9, uintptr(unsafe.Pointer(&espera))) // GetDeferral: la app espera aquí hasta que esté lista
 	com(args, 1)
+	ok := v.nacer(func(bien bool) {
+		if bien {
+			v.ubicar(titulo, g)
+			com(args, 4, v.web)
+		}
+		com(espera, 3) // Complete
+		com(espera, 2)
+		com(args, 2)
+	})
+	if ok {
+		afueraID[id] = v
+		pedirRepuesto()
+	}
+	return 0
+}
+
+/* crea la ventana y su motor. «listo» se llama una vez, cuando se puede usar (o no se pudo) */
+func (v *ventanaAfuera) nacer(listo func(bool)) bool {
+	if !crearAfuera(v) {
+		listo(false)
+		return false
+	}
 	var o *oyenteCom
-	o, listo := oyente(func(hr, ctl uintptr) uintptr {
-		defer func() {
-			com(espera, 3) // Complete
-			com(espera, 2)
-			com(args, 2)
-			delete(oyentes, o)
-		}()
+	o, ptr := oyente(func(hr, ctl uintptr) uintptr {
+		defer delete(oyentes, o)
 		if int32(hr) < 0 || ctl == 0 {
 			anotar("ventana afuera: WebView2 contestó %08x", hr)
 			pDestroyWindow.Call(v.hwnd)
+			listo(false)
 			return 0
 		}
 		com(ctl, 1)
@@ -185,16 +217,40 @@ func pidieronVentana(args uintptr) uintptr {
 		}
 		fondoTransparente(ctl)
 		v.acomodar()
-		com(args, 4, v.web) // put_NewWindow
+		listo(true)
 		return 0
 	})
-	if r := com(entornoWeb, 3, v.hwnd, listo); int32(r) < 0 { // CreateCoreWebView2Controller
+	if r := com(entornoWeb, 3, v.hwnd, ptr); int32(r) < 0 { // CreateCoreWebView2Controller
+		delete(oyentes, o)
 		pDestroyWindow.Call(v.hwnd)
-		com(espera, 3)
-		com(espera, 2)
-		com(args, 2)
+		listo(false)
+		return false
 	}
-	return 0
+	return true
+}
+
+/* en un ratito, cuando no se note, se deja otra lista */
+func pedirRepuesto() {
+	w := ventanaW()
+	if w == nil {
+		return
+	}
+	go func() {
+		time.Sleep(1200 * time.Millisecond)
+		w.Dispatch(func() {
+			if repuesto != nil || !hayAfuera {
+				return
+			}
+			v := &ventanaAfuera{}
+			if v.nacer(func(bien bool) {
+				if !bien {
+					repuesto = nil
+				}
+			}) {
+				repuesto = v
+			}
+		})
+	}()
 }
 
 /* lo que la página no pinta deja ver el vidrio (o el color de la ventana si este Windows no difumina) */
@@ -221,7 +277,7 @@ type claseVentana struct {
 	IconoChico           uintptr
 }
 
-func crearAfuera(v *ventanaAfuera, titulo string, g [4]int32) bool {
+func crearAfuera(v *ventanaAfuera) bool {
 	inst, _, _ := pGetModuleHandle.Call(0)
 	clase, _ := windows.UTF16PtrFromString("AloVentana")
 	if !claseLista {
@@ -236,21 +292,12 @@ func crearAfuera(v *ventanaAfuera, titulo string, g [4]int32) bool {
 		}
 		claseLista = true
 	}
-	/* la app habla en sus medidas, contadas desde la esquina de la ventana principal; Windows, en puntos de la pantalla */
-	esc := escalaDe(hwndPrincipal)
-	var o punto
-	pClientToScreen.Call(hwndPrincipal, uintptr(unsafe.Pointer(&o)))
-	an, al := int32(float64(g[2])*esc), int32(float64(g[3])*esc)
-	x, y := o.X+int32(float64(g[0])*esc), o.Y+int32(float64(g[1])*esc)
-	x, y, an, al = dentroDeLaPantalla(x, y, an, al)
-	t, _ := windows.UTF16PtrFromString(titulo)
-	h, _, _ := pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(clase)), uintptr(unsafe.Pointer(t)), wsOverlapped|wsClipChildren,
-		uintptr(x), uintptr(y), uintptr(an), uintptr(al), 0, 0, inst, 0)
+	h, _, _ := pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(clase)), 0, wsOverlapped|wsClipChildren, 200, 200, 574, 498, 0, 0, inst, 0)
 	if h == 0 {
 		return false
 	}
 	v.hwnd = h
-	afueraHwnd[h], afueraID[v.id] = v, v
+	afueraHwnd[h] = v
 	uno, tres := uint32(1), uint32(3)
 	pDwmSetAttribute.Call(h, 33, uintptr(unsafe.Pointer(&uno)), 4) // esquinas cuadradas, como en Vista
 	pDwmSetAttribute.Call(h, 20, uintptr(unsafe.Pointer(&uno)), 4) // oscura
@@ -262,6 +309,20 @@ func crearAfuera(v *ventanaAfuera, titulo string, g [4]int32) bool {
 	pDwmExtendFrame.Call(h, uintptr(unsafe.Pointer(&margen)))
 	pSetWindowPos.Call(h, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
 	return true
+}
+
+/* la app habla en sus medidas, contadas desde la esquina de la ventana principal; Windows, en puntos de la pantalla */
+func (v *ventanaAfuera) ubicar(titulo string, g [4]int32) {
+	esc := escalaDe(hwndPrincipal)
+	var o punto
+	pClientToScreen.Call(hwndPrincipal, uintptr(unsafe.Pointer(&o)))
+	an, al := int32(float64(g[2])*esc), int32(float64(g[3])*esc)
+	x, y, an, al := dentroDeLaPantalla(o.X+int32(float64(g[0])*esc), o.Y+int32(float64(g[1])*esc), an, al)
+	if t, err := windows.UTF16PtrFromString(titulo); err == nil {
+		pSetWindowText.Call(v.hwnd, uintptr(unsafe.Pointer(t)))
+	}
+	pSetWindowPos.Call(v.hwnd, 0, uintptr(x), uintptr(y), uintptr(an), uintptr(al), swpNoZOrder|swpNoActivate)
+	v.acomodar()
 }
 
 func escalaDe(h uintptr) float64 {
@@ -297,6 +358,9 @@ func (v *ventanaAfuera) acomodar() {
 }
 
 func (v *ventanaAfuera) avisar(m map[string]any) {
+	if v.id == "" { // la de repuesto
+		return
+	}
 	m["id"] = v.id
 	b, _ := json.Marshal(m)
 	if w := ventanaActual(); w != nil {
@@ -346,7 +410,7 @@ func procAfuera(h, msg, wp, lp uintptr) uintptr {
 					v.acomodar()
 				}
 			}
-			if m := wp == sizeMaximized; wp != sizeMinimized && m != v.max {
+			if m := wp == sizeMaximized; wp != sizeMinimized && m != v.max && v.id != "" {
 				v.max = m
 				v.avisar(map[string]any{"que": "max", "max": m})
 			}
@@ -374,7 +438,9 @@ func procAfuera(h, msg, wp, lp uintptr) uintptr {
 			return 0
 		case wmDestroy:
 			delete(afueraHwnd, h)
-			delete(afueraID, v.id)
+			if afueraID[v.id] == v {
+				delete(afueraID, v.id)
+			}
 			if v.ctl != 0 {
 				com(v.ctl, 24) // Close
 				com(v.web, 2)
@@ -428,8 +494,12 @@ func accionAfuera(accion, id, dato string) string {
 				pPostMessage.Call(h, wmNcLButtonDown, uintptr(n), 0)
 			}
 		}
-	case "menu":
+	case "menu": // el menú de Windows (Mover, Tamaño, Cerrar) necesita ese estilo solo mientras se muestra
+		e, _, _ := pGetWindowLongPtr.Call(h, idx(gwlStyle))
+		pSetWindowLongPtr.Call(h, idx(gwlStyle), e|wsSysMenu)
 		menuDelSistema(h)
+		e, _, _ = pGetWindowLongPtr.Call(h, idx(gwlStyle))
+		pSetWindowLongPtr.Call(h, idx(gwlStyle), e&^uintptr(wsSysMenu))
 	case "titulo":
 		if t, err := windows.UTF16PtrFromString(dato); err == nil {
 			pSetWindowText.Call(h, uintptr(unsafe.Pointer(t)))

@@ -17,6 +17,7 @@ const Afuera = (() => {
     if (!CFG.afuera) return;
     const hojas = $$('link[rel="stylesheet"]').filter(l => l.href.startsWith(location.origin));
     const l = await Promise.all(hojas.map(h => fetch(h.href).then(r => r.text()).then(t => t.replace(/url\((["']?)(?!data:|https?:|#)([^)"']+)\1\)/g, (x, q, u) => `url("${new URL(u, h.href).href}")`)).catch(() => "")));
+    setTimeout(() => { if (!document.documentElement.classList.contains("liviano") && quiere()) pedir("calentar", ""); }, 7000);
     css = l.join("\n").replace(/@media \(max-width: ?760px\)/g, "@media (max-width:1px)").replace(/@media \(min-width: ?(761|981)px\)/g, "@media (min-width:1px)");
   }
 
