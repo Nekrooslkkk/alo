@@ -17,32 +17,42 @@ const Afuera = (() => {
     if (!CFG.afuera) return;
     const hojas = $$('link[rel="stylesheet"]').filter(l => l.href.startsWith(location.origin));
     const l = await Promise.all(hojas.map(h => fetch(h.href).then(r => r.text()).then(t => t.replace(/url\((["']?)(?!data:|https?:|#)([^)"']+)\1\)/g, (x, q, u) => `url("${new URL(u, h.href).href}")`)).catch(() => "")));
-    setTimeout(() => { if (!document.documentElement.classList.contains("liviano") && quiere()) pedir("calentar", ""); }, 7000);
+    setTimeout(() => { if (!document.documentElement.classList.contains("liviano") && quiere()) { pedir("calentar", ""); setTimeout(calentar, 2500); } }, 5000);
     css = l.join("\n").replace(/@media \(max-width: ?760px\)/g, "@media (max-width:1px)").replace(/@media \(min-width: ?(761|981)px\)/g, "@media (min-width:1px)");
   }
 
   const lugares = () => Almacen.leer("lugaresVentanas", {}) || {};
   const familia = id => String(id).split(":")[0]; /* todos los chats aparte comparten tamaño */
 
+  /* una ventana nueva, escondida y ya vestida: diseño, íconos y bordes. Lo caro se hace aquí */
+  function armar(id, medidas, titulo) {
+    let w = null;
+    try { w = window.open(`about:blank#alo:${encodeURIComponent(id)}:${medidas}:${encodeURIComponent(titulo)}`, "alo-" + id, "popup=1,width=574,height=498"); if (!w || w.closed || !w.document) return null; } catch (e) { return null; }
+    const doc = w.document, raiz = document.documentElement, f = { id, w, doc, v: null };
+    doc.open(); doc.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title></title></head><body></body></html>'); doc.close(); doc.title = titulo;
+    const st = doc.createElement("style"); st.textContent = css; doc.head.appendChild(st);
+    $$("body > svg[aria-hidden]", document).slice(0, 3).forEach(s => doc.body.appendChild(doc.importNode(s, true))); /* los íconos */
+    const zona = doc.createElement("div"); zona.id = "afueraZona"; doc.body.appendChild(zona);
+    Object.entries(HT).forEach(([k, n]) => { const b = doc.createElement("i"); b.className = "af-borde af-" + k; b.addEventListener("pointerdown", e => { if (e.button === 0) { e.preventDefault(); pedir("redim", f.id, n); } }); doc.body.appendChild(b); });
+    f.copiar = () => { const d = doc.documentElement; [...raiz.attributes].forEach(a => { if (a.name !== "class") d.setAttribute(a.name, a.value); }); d.className = raiz.className.replace(/\b(marco-propio|maximizada|en-login)\b/g, "") + " afuera" + (CFG.afuera.vidrio && !raiz.classList.contains("liviano") ? " vidrio-real" : "") + (f.v && f.v.max ? " af-max" : ""); d.setAttribute("style", raiz.getAttribute("style") || ""); };
+    f.copiar(); f.ojo = new MutationObserver(f.copiar); f.ojo.observe(raiz, { attributes: true, attributeFilter: ["class", "style", "data-tema"] });
+    ["pointerdown", "focusin", "keydown"].forEach(t => doc.addEventListener(t, () => ponerDocActivo(doc), true));
+    alNacer.forEach(fn => fn(doc, w));
+    return f;
+  }
+  /* siempre hay una lista para la próxima: así abre al tiro. En modo liviano no, que ocupa memoria */
+  let libre = null, turno = 0;
+  function calentar() { if (libre || !puede() || document.documentElement.classList.contains("liviano")) return; libre = armar("_" + (++turno), "0,0,574,498", "Aló!"); }
+
   /* devuelve el documento donde va la ventana, o null (entonces va adentro, como siempre) */
   function abrir(v, o) {
     if (!puede()) return null;
     const g = lugares()[o.id] || Object.assign({}, lugares()[familia(o.id)], { x: null }), an = Math.round(g.w || (o.ancho || 560) + 14), al = Math.round(g.h || (o.alto || 460) + 38);
     const x = Math.round(g.x != null ? g.x : Math.max(24, (innerWidth - an) / 2 + (vivas.size % 6) * 30)), y = Math.round(g.y != null ? g.y : Math.max(24, (innerHeight - al) / 2 + (vivas.size % 6) * 26));
-    let w = null;
-    try { w = window.open(`about:blank#alo:${encodeURIComponent(o.id)}:${x},${y},${an},${al}:${encodeURIComponent(o.titulo || "Aló!")}`, "alo-" + o.id, `popup=1,left=${screenX + x},top=${screenY + y},width=${an},height=${al}`); if (!w || w.closed || !w.document) return null; } catch (e) { return null; }
-    const doc = w.document, raiz = document.documentElement;
-    doc.open(); doc.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title></title></head><body></body></html>'); doc.close();
-    doc.title = o.titulo || "Aló!";
-    const st = doc.createElement("style"); st.textContent = css; doc.head.appendChild(st);
-    $$("body > svg[aria-hidden]", document).slice(0, 3).forEach(s => doc.body.appendChild(doc.importNode(s, true))); /* los íconos */
-    const zona = doc.createElement("div"); zona.id = "afueraZona"; doc.body.appendChild(zona);
-    Object.entries(HT).forEach(([k, n]) => { const b = doc.createElement("i"); b.className = "af-borde af-" + k; b.addEventListener("pointerdown", e => { if (e.button === 0) { e.preventDefault(); pedir("redim", o.id, n); } }); doc.body.appendChild(b); });
-    const copiar = () => { const d = doc.documentElement; [...raiz.attributes].forEach(a => { if (a.name !== "class") d.setAttribute(a.name, a.value); }); d.className = raiz.className.replace(/\b(marco-propio|maximizada|en-login)\b/g, "") + " afuera" + (CFG.afuera.vidrio && !raiz.classList.contains("liviano") ? " vidrio-real" : "") + (v.max ? " af-max" : ""); d.setAttribute("style", raiz.getAttribute("style") || ""); };
-    copiar(); const ojo = new MutationObserver(copiar); ojo.observe(raiz, { attributes: true, attributeFilter: ["class", "style", "data-tema"] });
-    const f = { w, doc, v, ojo, copiar }; vivas.set(o.id, f); DOCS.add(doc);
-    ["pointerdown", "focusin", "keydown"].forEach(t => doc.addEventListener(t, () => ponerDocActivo(doc), true));
-    alNacer.forEach(fn => fn(doc, w));
+    const medidas = [x, y, an, al].join(","), titulo = o.titulo || "Aló!"; let f = libre; libre = null;
+    if (f && !f.w.closed) { pedir("usar", f.id, o.id + "|" + medidas + "|" + titulo); f.id = o.id; f.doc.title = titulo; } else f = armar(o.id, medidas, titulo);
+    if (!f) return null;
+    f.v = v; f.copiar(); vivas.set(o.id, f); DOCS.add(f.doc); setTimeout(calentar, 1800);
     return f;
   }
   /* ya está todo adentro: se muestra */
@@ -67,7 +77,7 @@ const Afuera = (() => {
     else if (m.que === "lugar") { const l = lugares(), k = m.id; l[k] = { x: m.x, y: m.y, w: m.w, h: m.h }; l[familia(k)] = { w: m.w, h: m.h }; const ks = Object.keys(l); if (ks.length > 40) delete l[ks[0]]; Almacen.escribir("lugaresVentanas", l); }
   };
   window.addEventListener("focus", () => ponerDocActivo(document));
-  window.addEventListener("pagehide", () => vivas.forEach((f, id) => pedir("cerrar", id))); /* se recargó la app: que no queden huérfanas */
+  window.addEventListener("pagehide", () => { vivas.forEach((f, id) => pedir("cerrar", id)); if (libre) pedir("cerrar", libre.id); }); /* se recargó la app: que no queden huérfanas */
 
-  return { preparar, puede, abrir, lista, barra, cerrar, pedir, tiene: id => vivas.has(id), alNacer: fn => alNacer.push(fn), hay: () => !!CFG.afuera };
+  return { preparar, calentar, puede, abrir, lista, barra, cerrar, pedir, tiene: id => vivas.has(id), alNacer: fn => alNacer.push(fn), hay: () => !!CFG.afuera };
 })();

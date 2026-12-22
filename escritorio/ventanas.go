@@ -154,11 +154,7 @@ func pidieronVentana(args uintptr) uintptr {
 	}
 	id, _ := url.QueryUnescape(partes[0])
 	titulo, _ := url.QueryUnescape(partes[2])
-	var g [4]int32
-	for i, n := range strings.SplitN(partes[1], ",", 4) {
-		x, _ := strconv.Atoi(strings.TrimSpace(n))
-		g[i] = int32(x)
-	}
+	g := medidas(partes[1])
 	if id == "" || afueraID[id] != nil {
 		return 0
 	}
@@ -191,6 +187,14 @@ func pidieronVentana(args uintptr) uintptr {
 	return 0
 }
 
+func medidas(t string) (g [4]int32) {
+	for i, n := range strings.SplitN(t, ",", 4) {
+		x, _ := strconv.Atoi(strings.TrimSpace(n))
+		g[i] = int32(x)
+	}
+	return g
+}
+
 /* crea la ventana y su motor. «listo» se llama una vez, cuando se puede usar (o no se pudo) */
 func (v *ventanaAfuera) nacer(listo func(bool)) bool {
 	if !crearAfuera(v) {
@@ -217,6 +221,7 @@ func (v *ventanaAfuera) nacer(listo func(bool)) bool {
 		}
 		fondoTransparente(ctl)
 		v.acomodar()
+		com(ctl, 4, 0) // put_IsVisible: nace escondida. Si no se le dice, el motor la cree tapada y no dibuja nada hasta que cambie de tamaño
 		listo(true)
 		return 0
 	})
@@ -402,7 +407,9 @@ func procAfuera(h, msg, wp, lp uintptr) uintptr {
 	if v != nil {
 		switch msg {
 		case wmSize:
-			if v.ctl != 0 {
+			if v.ctl != 0 && !v.lista {
+				v.acomodar()
+			} else if v.ctl != 0 {
 				if wp == sizeMinimized { // minimizada no gasta nada
 					com(v.ctl, 4, 0)
 				} else {
@@ -465,9 +472,21 @@ func accionAfuera(accion, id, dato string) string {
 	case "lista": // ya tiene todo adentro: recién ahora se muestra (así no parpadea en blanco)
 		v.lista = true
 		pMostrar.Call(h, swShow)
+		if v.ctl != 0 {
+			com(v.ctl, 4, 1)
+			v.acomodar()
+		}
 		pFrente.Call(h)
 		if v.ctl != 0 {
 			com(v.ctl, 12, 0)
+		}
+	case "usar": // la que la app tenía ya vestida pasa a ser otra: «id nuevo|x,y,ancho,alto|título»
+		p := strings.SplitN(dato, "|", 3)
+		if len(p) == 3 && afueraID[p[0]] == nil {
+			delete(afueraID, v.id)
+			v.id = p[0]
+			afueraID[v.id] = v
+			v.ubicar(p[2], medidas(p[1]))
 		}
 	case "min":
 		pMostrar.Call(h, swMinimize)
