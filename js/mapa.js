@@ -117,7 +117,7 @@ const Mapa = (() => {
     Ventanas.abrir({ id: "mapa", titulo: (l.nombre || "Ubicación") + (quien ? " · " + quien : ""), icono: glifo("g-lugar", ""), ancho: 760, alto: 560, clase: "v-mapa", contenido: cuerpo => {
       cuerpo.innerHTML = `<div class="mp-grande"></div><div class="mp-pie"><div><b>${esc(l.nombre || "Ubicación")}</b><small>${esc(l.dir || l.lat.toFixed(5) + ", " + l.lon.toFixed(5))}</small></div><button type="button" class="btn-aero" data-m="ir">Cómo llegar</button><button type="button" class="btn" data-m="copiar">Copiar</button></div>`;
       crear($(".mp-grande", cuerpo), { lat: l.lat, lon: l.lon, z: 16 });
-      $("[data-m=ir]", cuerpo).onclick = () => abrirFuera(enlaceIr(l));
+      $("[data-m=ir]", cuerpo).onclick = () => { if (Rutas.cubre(l)) { Ventanas.cerrar("mapa"); Rutas.ir(l); } else abrirFuera(enlaceIr(l)); }; /* en la Región Metropolitana, con el Mapa de Aló! */
       $("[data-m=copiar]", cuerpo).onclick = async e => { try { await navigator.clipboard.writeText(enlaceGoogle(l)); e.target.textContent = "Copiado ✓"; } catch (er) { e.target.textContent = "No se pudo"; } };
     } });
   }

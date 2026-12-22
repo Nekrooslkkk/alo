@@ -1,0 +1,10 @@
+{
+  "revisado": "2026-12-22",
+  "vale_hasta": "2026-12-31",
+  "fuente": "https://www.red.cl/tarifas-y-recargas/conoce-las-tarifas/",
+  "nota": "Congeladas hasta el 31 de diciembre de 2026. Un pasaje dura 2 horas y permite hasta dos transbordos.",
+  "micro": 795,
+  "metro": { "baja": 735, "valle": 815, "punta": 895 },
+  "horas": { "punta": [[420, 540], [1080, 1200]], "valle": [[540, 1080], [1200, 1245]] },
+  "personas": { "adulto": null, "estudiante": 260, "basica": 0, "mayor": 390 }
+}

@@ -1,0 +1,279 @@
+"use strict";
+/* ALÓ! · js/mapa/hilo.js — el cerebro del mapa, en un hilo aparte para que la app no se trabe nunca. Todo se calcula AQUÍ, en tu
+   equipo: ningún servidor sabe adónde vas. Habla con js/rutas.js por mensajes { n, que, d } → { n, r } o { n, error }. */
+if (typeof importScripts === "function") importScripts("guardado.js", "autos.js", "calles.js", "motor.js");
+(function (raiz) {
+  const { Guardado, Autos, Motor, Calles } = raiz, KX = Motor.KX, KY = Motor.KY;
+  let base = "", autos = null, red = null, crudo = null, pies = null, calles = null, lugares = null, precios = null, cole = [], cerradas = [], cerradasT = new Set(), avisar = () => {};
+  const listo = {};
+  const una = (k, f) => listo[k] || (listo[k] = f().catch(e => { delete listo[k]; throw e; }));
+  const metros = (a, b) => Math.hypot((a.lon - b.lon) * KX, (a.lat - b.lat) * KY);
+
+  /* ---------- traer los datos (con su avance de verdad) ---------- */
+  const PESOS = { "red.json.gz": 832498, "pies.json.gz": 515417, "autos.bin.gz": 7214641, "lugares.json.gz": 2313409 }, van = {};
+  const traer = (f, json) => Guardado[json ? "traerJson" : "traerGz"](base + f, n => { van[f] = n; avisar({ carga: { hecho: Object.values(van).reduce((a, b) => a + b, 0), total: Object.keys(van).reduce((a, k) => a + PESOS[k], 0) } }); });
+  const micros = () => una("micros", async () => {
+    [crudo, pies, precios] = await Promise.all([traer("red.json.gz", true), traer("pies.json.gz", true), fetch(base + "precios.json").then(r => r.json()).catch(() => null)]);
+    calles = new Calles.Calles(await Guardado.traerJson(base + "calles/indice.json"), n => Guardado.traerJson(base + "calles/" + n));
+    rehacer();
+  });
+  const ruedas = () => una("ruedas", async () => { autos = Autos.abrir(await traer("autos.bin.gz")); ponerCerradas(); });
+  const nombres = () => una("nombres", async () => { lugares = preparar(await traer("lugares.json.gz", true)); });
+
+  /* la red de micros, con tus colectivos adentro: así se combinan con todo lo demás */
+  function rehacer() {
+    const d = cole.length ? Object.assign({}, crudo, { rutas: crudo.rutas.slice(), patrones: crudo.patrones.slice() }) : crudo;
+    cole.forEach(c => { const p = patronDe(c); if (p) { d.rutas.push([c.nombre, c.nombre, "111111", "FFD21F", 0, "COL"]); p.r = d.rutas.length - 1; d.patrones.push(p); } });
+    red = new Motor.Red(d, pies); red.usarCalles(calles);
+    red.precioCole = new Map(cole.map(c => [c.nombre, c.precio]));
+  }
+  /* un colectivo se sube en cualquier parte: se le ponen como «paraderos» los que hay al lado de su recorrido */
+  function patronDe(c) {
+    const l = c.linea, P = crudo.paraderos, p = [], i = [], m = [];
+    let ac = 0, ult = -1e9;
+    for (let k = 0; k < l.length; k++) {
+      if (k) ac += Math.hypot((l[k][0] - l[k - 1][0]) * KX, (l[k][1] - l[k - 1][1]) * KY);
+      if (ac - ult < 220 && k < l.length - 1) continue;
+      let mejor = -1, md = 160;
+      for (let s = 0; s < P.id.length; s++) { if (P.tipo[s]) continue; const dy = Math.abs(P.lat[s] / 1e5 - l[k][1]) * KY; if (dy > md) continue; const d = Math.hypot((P.lon[s] / 1e5 - l[k][0]) * KX, dy); if (d < md && !p.includes(s)) { md = d; mejor = s; } }
+      if (mejor >= 0) { p.push(mejor); i.push(k); m.push(Math.round(ac)); ult = ac; }
+    }
+    if (p.length < 2) return null;
+    return { r: 0, d: 0, h: c.hacia || "", x: 0, p, i, m, t: m.map(x => Math.round((x - m[0]) / 6.4)), f: new Array(24).fill(0).map((_, h) => (h >= 6 && h <= 22 ? 420 : 0)), v: new Array(24).fill(100), s: codificar(l) };
+  }
+  function codificar(l) {
+    let o = "", a = 0, b = 0;
+    const n = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 32) { o += String.fromCharCode((32 | v & 31) + 63); v >>= 5; } o += String.fromCharCode(v + 63); };
+    l.forEach(([x, y]) => { const la = Math.round(y * 1e5), lo = Math.round(x * 1e5); n(la - a); n(lo - b); a = la; b = lo; });
+    return o;
+  }
+  function ponerCerradas() { cerradasT = new Set(autos ? cerradas.map(c => autos.enganchar(c.lon, c.lat, "auto", 40, true)).filter(Boolean).map(e => e.s) : []); }
+
+  /* ---------- buscar ---------- */
+  const TILDES = { á: "a", é: "e", í: "i", ó: "o", ú: "u", ü: "u", ñ: "n" };
+  const norm = t => String(t).toLowerCase().replace(/[áéíóúüñ]/g, c => TILDES[c]).replace(/[^a-z0-9]+/g, " ").trim();
+  const ALIAS = [[/^alameda\b/, "libertador bernardo o higgins"], [/^plaza (italia|dignidad)\b/, "plaza baquedano"], [/^(aeropuerto|scl)$/, "aeropuerto arturo merino"], [/^(estadio )?monumental$/, "estadio monumental"], [/^usach$/, "universidad de santiago de chile"], [/^la u$/, "universidad de chile"]];
+  const sinTipo = t => t.replace(/^(avda?|av|avenida|calle|pasaje|psje|pje|camino|estacion|metro|paradero|parada)\s+/, "");
+  function preparar(d) {
+    d.cn = d.comunas.map(norm);
+    d.calles.forEach(c => { c.q = sinTipo(norm(c[0])); });
+    d.lugares.forEach(l => { l.q = norm(l[0]); });
+    return d;
+  }
+  function numeros(c) { /* [[número, lon, lat]…] de una calle */
+    if (!c.nums) { const s = c[5]; let i = 0, a = 0, x = c[2], y = c[3]; c.nums = []; const lee = () => { let r = 0, k = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << k; k += 5; } while (b >= 32); return r & 1 ? ~(r >> 1) : r >> 1; }; while (i < s.length) { a += lee(); x += lee(); y += lee(); c.nums.push([a, x / 1e5, y / 1e5]); } }
+    return c.nums;
+  }
+  const TIPO = { restaurant: "Restorán", cafe: "Café", fast_food: "Comida rápida", bar: "Bar", pub: "Pub", pharmacy: "Farmacia", hospital: "Hospital", clinic: "Consultorio", school: "Colegio", university: "Universidad", college: "Instituto", bank: "Banco", atm: "Cajero", fuel: "Bencinera", supermarket: "Supermercado", mall: "Mall", park: "Parque", museum: "Museo", library: "Biblioteca", police: "Comisaría", fire_station: "Bomberos", place_of_worship: "Iglesia", stadium: "Estadio", square: "Plaza", neighbourhood: "Barrio", suburb: "Barrio", city: "Ciudad", town: "Pueblo", hamlet: "Localidad", village: "Pueblo", station: "Estación", cinema: "Cine", theatre: "Teatro", marketplace: "Feria", convenience: "Almacén", bakery: "Panadería", hotel: "Hotel", viewpoint: "Mirador", kindergarten: "Jardín infantil", townhall: "Municipalidad", sports_centre: "Centro deportivo", playground: "Plaza de juegos" };
+  const IMPORTA = { city: 9, town: 6, station: 5, mall: 4, hospital: 4, university: 4, stadium: 4, suburb: 3, townhall: 3, museum: 3, park: 2.5, theatre: 2.5, supermarket: 2, square: 2, clinic: 2, library: 2, cinema: 2, neighbourhood: 1.5, school: 1 };
+  async function buscar({ q, cerca }) {
+    await nombres();
+    let t = norm(q);
+    const o = [], c0 = cerca || { lat: -33.4417, lon: -70.6541 };
+    if (t.length < 2) return o;
+    const g = /^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/.exec(q);
+    if (g) return [{ tipo: "punto", nom: "Ese punto del mapa", sub: g[1] + ", " + g[2], lat: +g[1], lon: +g[2] }];
+    const lejos = (lat, lon) => metros({ lat, lon }, c0) / 1000;
+    const meter = (x, p) => { x.p = p - Math.min(4, lejos(x.lat, x.lon) * .12); o.push(x); };
+    /* una micro o una línea: «210», «L5», «línea 4a» */
+    if (red) {
+      const r = t.replace(/^(micro|bus|recorrido|linea|l)\s*/, ""), l1 = /^(l|linea)\s*\d/.test(t);
+      crudo.rutas.forEach((x, i) => { const n = x[0].toLowerCase(); if (n === t || (l1 && n === "l" + r) || (!l1 && n === r)) o.push({ tipo: "recorrido", nom: (x[4] === 1 ? "Metro " : x[4] === 2 ? "" : "Micro ") + x[0], sub: x[1], ruta: x[0], i, color: "#" + x[2], p: 30 }); });
+      const pa = /^(pa|pb|pc|pd|pe|pf|pg|ph|pi|pj)\s?\d+/.test(t) ? t.replace(/\s/g, "").toUpperCase() : "";
+      if (pa) red.cod.forEach((c, s) => { if (c === pa) o.push({ tipo: "paradero", nom: red.nom[s], sub: "Paradero " + c, stop: s, lat: red.lat[s], lon: red.lon[s], p: 28 }); });
+    }
+    /* la comuna al final: «los leones 500 providencia» */
+    let com = -1;
+    lugares.cn.forEach((c, i) => { if (t.endsWith(" " + c) && !/^(metro|estacion|plaza( de)?|municipalidad( de)?|mall|parque|hospital( de)?|avenida|av|calle|camino( a)?)$/.test(t.slice(0, -c.length - 1)) && t.length > c.length + 3 && (com < 0 || c.length > lugares.cn[com].length)) com = i; });
+    const entero = t;
+    if (com >= 0) t = t.slice(0, -lugares.cn[com].length - 1);
+    /* un cruce: «alameda con ahumada», «x esquina y» */
+    const cr = / (?:con|esquina|esq|y) /.exec(t);
+    if (cr && autos) {
+      const A = sinTipo(ALIAS.reduce((a, [r, v]) => a.replace(r, v), t.slice(0, cr.index))), B = sinTipo(ALIAS.reduce((a, [r, v]) => a.replace(r, v), t.slice(cr.index + cr[0].length)));
+      if (A.length > 2 && B.length > 2) autos.cruce(A, B, norm).slice(0, 4).forEach(x => meter({ tipo: "cruce", nom: x.a + " con " + x.b, sub: comunaEn(x.p[1], x.p[0]), lat: x.p[1], lon: x.p[0] }, 22));
+    }
+    const num = /^(.*?[a-z].*?)\s(\d{1,5})$/.exec(t), a0 = sinTipo(num ? num[1] : t), a = ALIAS.reduce((x, [r, v]) => x.replace(r, v), a0), b = ALIAS.reduce((x, [r, v]) => x.replace(r, v), entero);
+    const nota = (q2, x) => (q2 === x ? 12 : q2.startsWith(x + " ") ? 9 : q2.startsWith(x) ? 7 : q2.includes(" " + x) ? 5 : -1);
+    for (const c of lugares.calles) {
+      if (com >= 0 && c[1] !== com) continue;
+      let n = nota(c.q, a); if (n < 0) continue;
+      n += Math.min(4, Math.log10(c[4] + 1));
+      let lat = c[3] / 1e5, lon = c[2] / 1e5, nom = c[0], ap = "";
+      if (num) { const l = numeros(c), v = +num[2]; if (!l.length) { n -= 3; ap = "sin números en el mapa: queda en la calle"; } else { const m = l.reduce((x, y) => (Math.abs(y[0] - v) + (y[0] % 2 !== v % 2 ? 3 : 0) < Math.abs(x[0] - v) + (x[0] % 2 !== v % 2 ? 3 : 0) ? y : x)); lon = m[1]; lat = m[2]; nom += " " + v; const d = Math.abs(m[0] - v); n += d < 30 ? 6 : d < 300 ? 3 : -4; if (d) ap = d < 30 ? "" : "lo más cerca que sale es el " + m[0]; } }
+      meter({ tipo: "calle", nom, sub: (lugares.comunas[c[1]] || "") + (ap ? " · " + ap : ""), lat, lon }, n);
+    }
+    for (const l of lugares.lugares) {
+      const n = Math.max(nota(l.q, b), com >= 0 && l[2] === com ? nota(l.q, t) : -1); if (n < 0) continue;
+      const k = lugares.tipos[l[1]].split("/")[1];
+      meter({ tipo: "lugar", nom: l[0], sub: [TIPO[k], lugares.comunas[l[2]]].filter(Boolean).join(" · "), lat: l[4] / 1e5, lon: l[3] / 1e5, k }, n + (IMPORTA[k] || 0) - .5);
+    }
+    if (red) { const ya = new Set(); for (let s = 0; s < red.n; s++) if (red.tipo[s] === 1 && red.est[s] && !ya.has(red.est[s])) { const q2 = norm(red.nom[s]), n = nota(q2, sinTipo(t)); if (n > 0) { ya.add(red.est[s]); meter({ tipo: "metro", nom: "Metro " + red.nom[s], sub: [...new Set([...red.linea].filter((x, i) => x && red.est[i] === red.est[s]))].join(" · "), lat: red.lat[s], lon: red.lon[s], stop: s }, n + 6); } } }
+    o.sort((x, y) => y.p - x.p);
+    const vistos = new Set();
+    return o.filter(x => { const k = norm(x.nom) + "|" + (x.lat ? x.lat.toFixed(2) + x.lon.toFixed(2) : ""); if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, 9);
+  }
+  function comunaEn(lat, lon) { if (!lugares) return ""; let m = null, d = 1e9; for (const c of lugares.calles) { const x = Math.abs(c[3] / 1e5 - lat) + Math.abs(c[2] / 1e5 - lon); if (x < d) { d = x; m = c; } } return m ? lugares.comunas[m[1]] || "" : ""; }
+  /* ¿qué hay en este punto? la calle con su número más cercano, y los paraderos al lado con lo que pasa ahí */
+  async function queHay({ lat, lon, t }) {
+    await Promise.all([nombres(), micros()]);
+    let c = null, d = 90;
+    for (const x of lugares.calles) { if (Math.abs(x[3] / 1e5 - lat) > .06 || Math.abs(x[2] / 1e5 - lon) > .07) continue; for (const n of numeros(x)) { const m = Math.hypot((n[1] - lon) * KX, (n[2] - lat) * KY); if (m < d) { d = m; c = x[0] + " " + n[0]; } } }
+    if (!c) { await ruedas(); const e = autos.enganchar(lon, lat, "bici", 200); c = e && autos.nombres[autos.sn[e.s]] || "Este punto"; }
+    return { nom: c, sub: comunaEn(lat, lon), lat, lon, paraderos: red.cercaLL(lat, lon, 260).sort((a, b) => a[1] - b[1]).slice(0, 4).map(([s, m]) => paradero(s, t, m)) };
+  }
+  function paradero(s, t, m) {
+    const h = Motor.hora(t == null ? 43200 : t), v = new Map();
+    for (let e = red.spIni[s]; e < red.spIni[s + 1]; e++) { const p = red.pat[red.spPat[e]], r = red.ruta(p); if (red.spPos[e] === p.p.length - 1) continue; const f = p.f[h], k = r[0] + "|" + p.h, y = v.get(k); if (!y || (f && f < y.cada)) v.set(k, { n: r[0], color: "#" + r[2], texto: "#" + r[3], hacia: p.h, cada: f, tipo: r[4] }); }
+    return { stop: s, nom: red.nom[s], cod: red.cod[s], tipo: red.tipo[s], lat: red.lat[s], lon: red.lon[s], m: m == null ? null : Math.round(m), pasan: [...v.values()].sort((a, b) => (a.cada || 9e9) - (b.cada || 9e9)) };
+  }
+
+  /* ---------- rutas ---------- */
+  /* cuánto taco hay a cada hora: se saca de cuánto se demoran de verdad las micros a esa hora (GTFS) */
+  let tacos = null;
+  function taco(min, dia) {
+    if (!red) return 1.15;
+    if (!tacos) { const s = new Float64Array(24), n = new Float64Array(24); red.pat.forEach(p => { if (red.modo(p) === 0) for (let h = 0; h < 24; h++) if (p.f[h]) { s[h] += p.v[h]; n[h]++; } }); tacos = [...s].map((x, h) => (n[h] ? x / n[h] : 1)); const m = Math.min(...tacos), M = Math.max(...tacos); tacos = tacos.map(x => 1 + (x - m) / (M - m || 1) * .75); /* la hora más brava demora un 75 % más que la noche */ }
+    const h = Math.floor(min / 60) % 24, f = tacos[h] + (tacos[(h + 1) % 24] - tacos[h]) * (min % 60) / 60;
+    return 1 + (f - 1) * (dia >= 5 ? .4 : 1);
+  }
+  const andar = (tr) => { /* el dibujo de una caminata, por la calle de verdad */
+    const l = [];
+    tr.piezas.forEach(p => { const c = calles && calles.cubre(p.desde.lat, p.desde.lon) && calles.cubre(p.hasta.lat, p.hasta.lon) ? calles.camino(p.desde, p.hasta, { max: 5000, aPub: p.desde.stop != null, bPub: p.hasta.stop != null }) : null; (c ? c.pts : [[p.desde.lon, p.desde.lat], [p.hasta.lon, p.hasta.lat]]).forEach(q => l.push(q)); });
+    return l;
+  };
+  function vestir(op) { /* un viaje en micro/Metro listo para dibujar */
+    return {
+      modo: "micro", seg: Math.round(op.dur), t0: op.t0, t1: op.t1, m: Math.round((op.km + op.kmPie) * 1000), pie: Math.round(op.kmPie * 1000), veh: op.veh, comunas: op.comunas,
+      tramos: op.tramos.map(t => (t.tipo === "pie" ? { tipo: "pie", dentro: t.desde.stop != null && t.hasta.stop != null && !!red.est[t.desde.stop] && red.est[t.desde.stop] === red.est[t.hasta.stop], seg: t.dur, m: Math.round(t.dist), t0: t.t0, hasta: t.hasta.nom, linea: andar(t) }
+        : t.tipo === "espera" ? { tipo: "espera", seg: t.dur, t0: t.t0, linea: [] }
+          : { tipo: red.precioCole.has(t.ruta) && red.ruta(red.pat[t.pat])[5] === "COL" ? "colectivo" : t.tipo, ruta: t.ruta, color: t.color, texto: t.texto, hacia: t.hacia, desde: t.desde.nom, hasta: t.hasta.nom, espera: t.espera, cada: t.intervalo, t0: t.t0, sube: t.tSub, baja: t.t1, seg: t.dur, paradas: t.paradas, m: Math.round(t.dist), linea: t.partes.reduce((a, q) => a.concat(red.tramo(red.pat[q.pat], q.i, q.j)), []), en: t.partes.reduce((a, q) => { for (let k = q.i; k <= q.j; k++) { const s = red.pat[q.pat].p[k]; a.push([red.lon[s], red.lat[s], red.nom[s]]); } return a; }, []) })),
+    };
+  }
+  function cobrar(op, quien, dia) { /* tarifa integrada: 2 horas y hasta dos transbordos, sin repetir micro */
+    if (!precios) return null;
+    const plano = precios.personas[quien], H = precios.horas, en = (l, m) => l.some(([a, b]) => m >= a && m < b), metro = t => { const m = Math.floor(t / 60) % 1440; return dia >= 5 ? precios.metro.valle : en(H.punta, m) ? precios.metro.punta : en(H.valle, m) ? precios.metro.valle : precios.metro.baja; };
+    let total = 0, ini = -1e9, et = 0, usados = new Set(), pagado = 0, previo = null, aparte = false;
+    const de = [];
+    op.tramos.forEach(t => {
+      if (t.tipo === "espera") return;
+      if (t.tipo === "pie") { if (t.m > 5 && !t.dentro) previo = null; return; } /* caminar por dentro de la estación no cobra de nuevo */
+      if (t.tipo === "colectivo") { const p = red.precioCole.get(t.ruta) || 0; total += p; if (p) de.push([t.ruta, p]); previo = null; return; }
+      if (t.ruta === "MTR") { aparte = true; previo = null; return; }
+      if (t.tipo === "metro" && previo === "metro") return;
+      const clave = t.tipo === "bus" ? t.ruta : t.tipo;
+      if (t.sube - ini > 7200 || et >= 3 || usados.has(clave)) { ini = t.sube; et = 0; usados = new Set(); pagado = 0; if (plano != null) { total += plano; de.push(["pasaje", plano]); } }
+      et++; usados.add(clave);
+      if (plano == null) { const v = t.tipo === "bus" ? precios.micro : metro(t.sube); if (v > pagado) { total += v - pagado; de.push([t.tipo === "bus" ? "micro" : t.tipo === "tren" ? "tren" : "Metro", v - pagado]); pagado = v; } }
+      previo = t.tipo;
+    });
+    return { total, de, aparte };
+  }
+  async function ruta({ A, B, modo, min, dia, sinTag, quien, evitar }) {
+    const o = { min, dia };
+    if (modo === "micro") {
+      await micros();
+      await Promise.all([calles.asegurarCerca(A.lat, A.lon, 1900), calles.asegurarCerca(B.lat, B.lon, 1900)]).catch(() => {});
+      const ops = Motor.opciones(red, A, B, min * 60).filter(x => x.veh > 0);
+      /* otra manera de llegar: la misma búsqueda sin la primera micro de la mejor */
+      if (ops[0]) { const r1 = ops[0].tramos.find(t => t.pat != null), pr = new Set((evitar || []).concat(r1 ? [red.pat[r1.pat].r] : [])); Motor.opciones(red, A, B, min * 60, { prohibidas: pr }).filter(x => x.veh > 0).slice(0, 1).forEach(x => { if (x.dur < ops[0].dur * 1.6) ops.push(x); }); }
+      const vistos = new Set(), l = ops.filter(x => { const k = x.tramos.map(t => t.ruta || "").join(); if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, 4);
+      for (const x of l) for (const t of x.tramos) if (t.tipo === "pie") await calles.asegurarEntre(t.desde, t.hasta).catch(() => {});
+      const r = l.map(x => { const v = vestir(x); v.precio = cobrar(v, quien, dia); return v; });
+      return r.length ? { ops: r } : { error: "no-hay" };
+    }
+    if (modo === "pie") {
+      await micros();
+      if (metros(A, B) < 9000 && calles.cubre(A.lat, A.lon) && calles.cubre(B.lat, B.lon)) {
+        await calles.asegurarEntre(A, B, 900).catch(() => {});
+        const c = calles.camino(A, B, { max: 14000 });
+        if (c) return { ops: [{ modo, seg: Math.round(c.m / 1.25), m: Math.round(c.m), linea: c.pts, pasos: [] }] };
+      }
+      await ruedas();
+      const r = autos.ruta([A.lon, A.lat], [B.lon, B.lat], { modo: "bici", min, dia });
+      return r.error ? r : { ops: [Object.assign(r, { modo, seg: Math.round(r.m / 1.25) })] };
+    }
+    await Promise.all([ruedas(), micros().catch(() => {})]);
+    const f = Object.assign(o, { modo, cerradas: cerradasT, trafico: taco(min, dia) }), r = autos.ruta([A.lon, A.lat], [B.lon, B.lat], f);
+    if (r.error) return r;
+    const ops = [r];
+    if (modo === "auto" && r.tag > 300) { const s = autos.ruta([A.lon, A.lat], [B.lon, B.lat], Object.assign({}, f, { sinTag: true })); if (!s.error && s.tag < r.tag * .3) { s.sinTag = true; ops.push(s); if (sinTag) ops.reverse(); } }
+    ops.forEach(x => { x.litros = modo === "auto" ? +(x.m / 1000 / 11 * (1 + (f.trafico - 1) * .5)).toFixed(1) : 0; x.cerradas = cerradasT.size; });
+    return { ops, taco: f.trafico };
+  }
+
+  /* ---------- lo que otros mapas no tienen ---------- */
+  /* juntarse a la mitad: el lugar donde nadie se demora mucho más que los demás */
+  async function mitad({ puntos, min }) {
+    await Promise.all([micros(), nombres()]);
+    await Promise.all(puntos.map(p => calles.asegurarCerca(p.lat, p.lon, 1900).catch(() => {})));
+    const T = puntos.map(p => { const r = Motor.raptor(red, p, min * 60, { rondas: 4 }), m = new Float64Array(red.n).fill(1e9); r.R.forEach(x => { for (let s = 0; s < red.n; s++) if (x.any[s] < m[s]) m[s] = x.any[s]; }); return m; });
+    const l = [];
+    for (let s = 0; s < red.n; s++) { let mx = 0, su = 0; for (const t of T) { const x = t[s] - min * 60; mx = Math.max(mx, x); su += x; } if (mx < 3 * 3600) l.push([mx + su / T.length * .5 - (red.tipo[s] === 1 ? 420 : 0), s, mx]); }
+    l.sort((a, b) => a[0] - b[0]);
+    const BUENOS = { park: 1, square: 1, mall: 1, cafe: 1, museum: 1, library: 1, marketplace: 1, theatre: 1, cinema: 1 }, o = [];
+    for (const [, s] of l) {
+      if (o.length >= 4) break;
+      if (o.some(x => metros(x, { lat: red.lat[s], lon: red.lon[s] }) < 1300)) continue;
+      const cerca = lugares.lugares.filter(x => BUENOS[lugares.tipos[x[1]].split("/")[1]] && Math.hypot((x[3] / 1e5 - red.lon[s]) * KX, (x[4] / 1e5 - red.lat[s]) * KY) < 420).map(x => ({ nom: x[0], k: TIPO[lugares.tipos[x[1]].split("/")[1]] }));
+      const v = new Set();
+      o.push({ nom: (red.tipo[s] === 1 ? "Metro " : "") + red.nom[s], sub: red.comunas[red.com[s]], lat: red.lat[s], lon: red.lon[s], tiempos: T.map(t => Math.round(t[s] - min * 60)), cerca: cerca.filter(x => !v.has(x.nom) && v.add(x.nom)).slice(0, 4) });
+    }
+    return o;
+  }
+  /* hasta dónde llego en tantos minutos, en micro + Metro + a pie: una mancha de colores */
+  async function alcance({ A, min, tope }) {
+    await micros(); await calles.asegurarCerca(A.lat, A.lon, 1900).catch(() => {});
+    const r = Motor.raptor(red, A, min * 60, { rondas: 5 }), m = new Float64Array(red.n).fill(1e9);
+    r.R.forEach(x => { for (let s = 0; s < red.n; s++) if (x.any[s] < m[s]) m[s] = x.any[s]; });
+    const L = 160, seg = tope * 60, fu = [[A.lon * KX, A.lat * KY, 0]];
+    for (let s = 0; s < red.n; s++) { const t = m[s] - min * 60; if (t < seg) fu.push([red.x[s], red.y[s], t]); }
+    let x0 = 1e12, x1 = -1e12, y0 = 1e12, y1 = -1e12;
+    fu.forEach(([x, y, t]) => { const R = Math.min(1500, (seg - t) * .95); x0 = Math.min(x0, x - R); x1 = Math.max(x1, x + R); y0 = Math.min(y0, y - R); y1 = Math.max(y1, y + R); });
+    const w = Math.ceil((x1 - x0) / L) + 2, h = Math.ceil((y1 - y0) / L) + 2, g = new Float32Array(w * h).fill(1e9);
+    fu.forEach(([x, y, t]) => { const R = Math.min(1500, (seg - t) * .95), a = Math.floor((x - R - x0) / L), b = Math.ceil((x + R - x0) / L), c = Math.floor((y - R - y0) / L), d = Math.ceil((y + R - y0) / L); for (let i = Math.max(0, a); i <= Math.min(w - 1, b); i++) for (let j = Math.max(0, c); j <= Math.min(h - 1, d); j++) { const q = Math.hypot(x0 + i * L - x, y0 + j * L - y); if (q <= R) { const v = t + q / .95; if (v < g[j * w + i]) g[j * w + i] = v; } } });
+    const px = new Uint8ClampedArray(w * h * 4);
+    let n = 0;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = g[j * w + i] / seg, k = ((h - 1 - j) * w + i) * 4; if (v > 1) continue; n++; const c = v < .34 ? [70, 214, 60] : v < .67 ? [250, 206, 40] : [240, 110, 30]; px[k] = c[0]; px[k + 1] = c[1]; px[k + 2] = c[2]; px[k + 3] = v > .94 ? 70 : 128; }
+    return { px, w, h, esquinas: [[x0 / KX, (y0 + h * L) / KY], [(x0 + w * L) / KX, (y0 + h * L) / KY], [(x0 + w * L) / KX, y0 / KY], [x0 / KX, y0 / KY]], km2: Math.round(n * L * L / 1e6), paraderos: fu.length - 1 };
+  }
+  /* un paseo al azar (el modo troll de MicroTroll) */
+  async function paseo({ A, B, min, dia, horas, estilo, semilla, quien }) {
+    await micros(); await calles.asegurarCerca(A.lat, A.lon, 1900).catch(() => {});
+    const s = Motor.trollear(red, A, B || A, min * 60, horas * 3600, estilo, semilla);
+    if (!s) return { error: "no-hay" };
+    for (const t of s.tramos) if (t.tipo === "pie") await calles.asegurarEntre(t.desde, t.hasta).catch(() => {});
+    const v = vestir(s); v.precio = cobrar(v, quien, dia); v.paseo = true;
+    return { ops: [v] };
+  }
+  /* el dibujo de una línea entera, con sus paraderos */
+  async function recorrido({ i, t }) {
+    await micros();
+    const h = Motor.hora(t), l = red.pat.filter(p => p.r === i).sort((a, b) => b.p.length - a.p.length), o = [];
+    for (const d of [0, 1]) { const p = l.find(x => x.d === d); if (p) o.push({ hacia: p.h, linea: red.geo(p), cada: p.f[h], min: Math.round(p.t[p.t.length - 1] * p.v[h] / 60), en: [...p.p].map(s => [red.lon[s], red.lat[s], red.nom[s]]) }); }
+    const r = red.rutas[i];
+    return { nom: r[0], largo: r[1], color: "#" + r[2], texto: "#" + r[3], tipo: r[4], sentidos: o };
+  }
+  const HACE = {
+    empezar: async d => { base = d.base; cole = d.cole || []; cerradas = d.cerradas || []; Guardado.limpiar(); await Promise.all([micros(), nombres()]); return { dia: red.dia, feed: red.feed, precios }; },
+    ruedas: async () => { await ruedas(); return true; },
+    dibujo: async () => { /* las líneas de Metro y tren, y todos los paraderos, para la capa del mapa */
+      await micros();
+      const f = [], v = new Set();
+      red.pat.forEach(p => { const r = red.ruta(p); if (r[4] && p.d === 0 && !v.has(r[0])) { v.add(r[0]); f.push({ type: "Feature", properties: { c: "#" + r[2], n: r[0] }, geometry: { type: "LineString", coordinates: red.geo(p) } }); } });
+      const e = new Set(), p = [];
+      for (let s = 0; s < red.n; s++) { const t = red.tipo[s]; if (t && red.est[s]) { if (e.has(red.est[s])) continue; e.add(red.est[s]); } p.push({ type: "Feature", properties: { s, n: red.nom[s], t }, geometry: { type: "Point", coordinates: [red.lon[s], red.lat[s]] } }); }
+      return { metro: { type: "FeatureCollection", features: f }, paraderos: { type: "FeatureCollection", features: p } };
+    },
+    buscar, queHay, ruta, mitad, alcance, paseo, recorrido,
+    paradero: async d => { await micros(); return paradero(d.s, d.t); },
+    colectivos: async d => { cole = d.cole; await micros(); rehacer(); return cole.map(c => !!patronDe(c)); },
+    cerradas: async d => { cerradas = d.cerradas; if (autos) ponerCerradas(); return cerradasT.size; },
+    trazar: async d => { /* une los puntos de un colectivo por la calle */ await ruedas(); let l = []; for (let i = 1; i < d.puntos.length; i++) { const r = autos.ruta(d.puntos[i - 1], d.puntos[i], {}); if (r.error) return { error: r.error }; l = l.concat(i > 1 ? r.linea.slice(1) : r.linea); } return { linea: l }; },
+  };
+  raiz.HiloMapa = { HACE, poner: d => { if (d.traer) Guardado.traer = d.traer; } };
+  if (typeof importScripts === "function") {
+    avisar = x => raiz.postMessage(x);
+    raiz.onmessage = async e => { const { n, que, d } = e.data; try { raiz.postMessage({ n, r: await HACE[que](d || {}) }); } catch (er) { raiz.postMessage({ n, error: String(er && er.message || er) }); } };
+  }
+})(self);

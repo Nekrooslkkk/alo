@@ -702,7 +702,10 @@ const App = (() => {
       <button class="a-item" data-ir="chats" data-f="todo" aria-current="${cur("chats", "todo")}">${LOGO}<span>Todos los chats</span>${n ? `<b>${conteo(n)}</b>` : ""}</button>
       ${redesVisibles().map(r => { const k = noLeidosDe(lista, r); return `<button class="a-item" data-ir="chats" data-f="${r}" aria-current="${cur("chats", r)}">${icoRed(r, false)}<span>${esc(red(r).nombre)}</span>${k ? `<b>${conteo(k)}</b>` : ""}</button>${r === "mail" && esVistaCorreo() ? arbolCorreo() : ""}`; }).join("")}
       <div class="a-tit">Estados</div>
-      <button class="a-item" data-ir="estados" data-f="todo" aria-current="${S.pestana === "estados"}">${glifo("g-estados", "")}<span>Estados de hoy</span>${est ? `<b>${est}</b>` : ""}</button>`;
+      <button class="a-item" data-ir="estados" data-f="todo" aria-current="${S.pestana === "estados"}">${glifo("g-estados", "")}<span>Estados de hoy</span>${est ? `<b>${est}</b>` : ""}</button>
+      <div class="a-tit">Para ti</div>
+      <button class="a-item" data-abre="mapa">${glifo("g-lugar", "")}<span>Mapa y cómo llegar</span></button>
+      <button class="a-item" data-abre="musica">${glifo("g-musica", "")}<span>Tu música</span></button>`;
   }
   const CARPETAS_CORREO = [["entrada", "Entrada", "g-correo-nuevo"], ["destacados", "Destacados", "g-estrella"], ["enviados", "Enviados", "g-reenviar"], ["borradores", "Borradores", "g-lapiz"], ["spam", "Correo no deseado", "g-spam"], ["papelera", "Papelera", "g-borrar"]];
   function arbolCorreo() {
@@ -729,7 +732,8 @@ const App = (() => {
     if (!p) return;
     const n = totalNoLeidos(), e = estadosNuevos();
     p.innerHTML = `<button class="pestana" data-ir="chats" aria-selected="${S.pestana === "chats"}">${glifo("g-chats", "")}Chats${n ? `<span class="perla">${conteo(n)}</span>` : ""}</button>
-      <button class="pestana" data-ir="estados" aria-selected="${S.pestana === "estados"}">${glifo("g-estados", "")}Estados${e ? `<span class="perla">${e}</span>` : ""}</button>`;
+      <button class="pestana" data-ir="estados" aria-selected="${S.pestana === "estados"}">${glifo("g-estados", "")}Estados${e ? `<span class="perla">${e}</span>` : ""}</button>
+      <button class="pestana" data-abre="mapa">${glifo("g-lugar", "")}Mapa</button><button class="pestana" data-abre="musica">${glifo("g-musica", "")}Música</button>`;
   }
 
   /* ---------- lista ---------- */
@@ -3671,6 +3675,24 @@ const App = (() => {
   /* lo llama el globito de afuera (Windows) cuando le haces clic: abre ese chat */
   /* 0.9 · desde la ventanita de aviso de Windows: contestar o marcar leído sin abrir Aló! */
   window.aloDesdeAviso = d => { const ch = d && S.chats[d.chat]; if (!ch) return; if (d.que === "responder" && String(d.texto || "").trim()) enviarMensaje(ch.id, { texto: S.prefs.atajos ? aplicarAtajos(String(d.texto)) : String(d.texto) }); marcarLeido(ch); pintarLista(); };
+  /* elegir a quién mandarle algo (un lugar del mapa, una canción…): los chats de siempre, con los de más arriba primero */
+  function elegirChat(titulo, alElegir) {
+    Ventanas.cerrar("elegir-chat");
+    Ventanas.abrir({ id: "elegir-chat", titulo, icono: glifo("g-enviar", ""), ancho: 420, alto: 520, clase: "v-elegir", contenido: c => {
+      c.innerHTML = '<input type="search" class="el-buscar" placeholder="¿A quién?" aria-label="Buscar un chat" autocomplete="off"><div class="el-lista"></div>';
+      const l = chatsVis().filter(ch => ch.red !== "mail" && !ch.solicitud && !ch.archivado && !ch.soloLectura).sort((a, b) => (!!b.fijado - !!a.fijado) || horaChat(b) - horaChat(a)), nom = ch => (S.contactos[ch.contacto] || {}).nombre || ch.nombre || "Chat", inp = $("input", c), caja = $(".el-lista", c);
+      const pintar = () => { const q = norm(inp.value.trim()), v = l.filter(ch => !q || norm(nom(ch)).includes(q)).slice(0, 60); caja.innerHTML = v.map(ch => `<button type="button" class="rt-fila el-fila" data-c="${esc(ch.id)}">${avatarHtml(S.contactos[ch.contacto] || {}, 36, { punto: false })}<span><b>${esc(nom(ch))}</b><small>${esc(red(ch.red).nombre)}</small></span></button>`).join("") || '<p class="nota" style="padding:14px">No hay un chat con ese nombre.</p>'; };
+      inp.oninput = pintar; pintar(); if (!esMovil()) inp.focus();
+      caja.onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; Ventanas.cerrar("elegir-chat"); alElegir(S.chats[b.dataset.c]); };
+    } });
+  }
+  window.aloMandarLugar = (l, texto) => elegirChat("Mandar «" + l.nombre + "»", async ch => {
+    if (texto) await enviarMensaje(ch.id, { texto: "📍 " + texto });
+    if (ch.con === "demo") { const m = { id: uid(), de: "yo", t: Date.now(), texto: "", lugar: l }; ch.mensajes.push(m); actualizar(ch.id); }
+    else await enviarLugar({ chatId: ch.id }, l, null);
+    toast({ mini: true, titulo: "Mandado a " + ((S.contactos[ch.contacto] || {}).nombre || "tu chat"), texto: l.nombre, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) });
+  });
+  document.addEventListener("click", e => { const b = e.target.closest("[data-abre]"); if (!b) return; if (b.dataset.abre === "mapa") Rutas.abrir(); else if (b.dataset.abre === "musica") Reproductor.abrir(); });
   window.aloAbrirChat = chatId => { if (S.chats[chatId]) { if (S.pestana !== "chats") irA("chats"); S.carpeta = S.chats[chatId].archivado ? "archivados" : S.chats[chatId].solicitud ? "solicitudes" : null; abrirChat(chatId); } };
 
   /* ================= EL MENÚ DE ALÓ! (sale del orbe) ================= */
@@ -3681,7 +3703,7 @@ const App = (() => {
     const prog = (m, g, t, s, color) => `<button class="prog" data-m="${m}" role="menuitem"><span class="baldosa" style="--bc:${color}">${glifo(g, "")}</span><b>${t}</b> <small>${s}</small></button>`;
     const estados = Object.keys(ESTADOS).map(k => `<button type="button" role="menuitemradio" data-est="${k}" aria-checked="${y.estado === k}"><i class="punto" style="background:${COLOR_ESTADO[k]};color:${COLOR_ESTADO[k]}"></i>${esc(nombreEstado(k))}</button>`).join("");
     const m = nodo(`<div class="inicio" role="menu" aria-label="Menú de Aló!">
-      <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}
+      <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("mapa", "g-lugar", "Mapa de Aló!", "Micro, Metro, auto, bici: cómo llegar", "#12829c")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}
         ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${enServidor() ? prog("vincular", "g-cuentas", "Conectar mi celu", "Te encuentra solo, sin contraseña", "#1f7a3a") : ""}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
       <div class="inicio-der"><div class="yo">${avatarHtml(y, 40, { punto: false })}<b>${esc(y.nombre)}</b></div>
         <div class="tit">Mi estado</div>${estados}<hr>
@@ -3695,7 +3717,7 @@ const App = (() => {
       const x = e.target.closest("[data-m]");
       if (!x) return;
       cerrarInicio();
-      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, reporte: reportarError, vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
+      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), mapa: () => Rutas.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, reporte: reportarError, vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
     });
   }
   function cerrarInicio() { $$(".inicio").forEach(m => m.remove()); const o = $("#orbe"); if (o) o.setAttribute("aria-expanded", "false"); }

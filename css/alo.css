@@ -2020,3 +2020,12 @@ button.ig-hablar:hover>svg,button.ig-hablar:focus-visible>svg{opacity:1}
 .mt-switch i::after{content:"";position:absolute;left:3px;top:3px;width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.5);animation:mtSwP 2.6s ease-in-out infinite}
 @keyframes mtSw{0%,35%{background:#59616b}55%,100%{background:#4fb322}}
 @keyframes mtSwP{0%,35%{transform:none}55%,100%{transform:translateX(21px)}}
+
+/* ---------- 0.9 · elegir a quién mandarle algo ---------- */
+.v-elegir .v-cuerpo{display:flex;flex-direction:column;overflow:hidden}
+.el-buscar{flex:none;height:36px;margin:10px;padding:0 11px;background:var(--campo);border:1px solid var(--campo-borde);border-radius:var(--r)}
+.el-lista{flex:1;overflow:auto}
+.el-fila{display:flex;align-items:center;gap:11px;width:100%;min-height:50px;padding:6px 12px;text-align:left;background:none;border:0;border-bottom:1px solid var(--linea)}
+.el-fila:hover{background:var(--hover)}
+.el-fila b{display:block;font:600 13.5px var(--f-t)}
+.el-fila small{color:var(--ink2)}

@@ -1,0 +1,56 @@
+/* ALÓ! · test/prueba_rutas.js — el cerebro del mapa con los datos de verdad (mapa/), sin navegador:   node test/prueba_rutas.js */
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const R = path.join(__dirname, ".."), leer = u => { const b = fs.readFileSync(path.join(R, "mapa", u.replace("x:/", ""))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+globalThis.self = globalThis;
+globalThis.fetch = async u => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => JSON.parse(new TextDecoder().decode(leer(u))), body: new Blob([leer(u)]).stream() });
+["guardado", "autos", "calles", "motor", "hilo"].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(R, "js/mapa", f + ".js"), "utf8"), f));
+let mal = 0;
+const ok = (c, t) => { console.log((c ? "  ✓ " : "  ✗ ") + t); if (!c) mal++; }, H = HiloMapa.HACE, min = s => Math.round(s / 60);
+(async () => {
+  let t = Date.now();
+  await H.empezar({ base: "x:/" }); await H.ruedas(); console.log("abrir todo: " + (Date.now() - t) + " ms");
+  const b = async (q, f) => { const t1 = Date.now(), l = await H.buscar({ q }); const ms = Date.now() - t1; ok(l[0] && f(l), `buscar «${q}» → ${l.slice(0, 3).map(x => x.nom + " (" + x.sub + ")").join(" | ")} · ${ms} ms`); return l[0]; };
+  const moneda = await b("palacio de la moneda", l => /moneda/i.test(l[0].nom) && Math.abs(l[0].lat + 33.443) < .01);
+  const costa = await b("costanera center", l => Math.abs(l[0].lon + 70.606) < .01);
+  await b("apoquindo 4500", l => /Apoquindo 4500/.test(l[0].nom) && l[0].sub.startsWith("Las Condes"));
+  await b("alameda con ahumada", l => l[0].tipo === "cruce");
+  await b("los leones 500 providencia", l => l[0].sub.startsWith("Providencia"));
+  await b("metro ñuñoa", l => l.some(x => x.tipo === "metro"));
+  await b("210", l => l[0].tipo === "recorrido");
+  const maipu = await b("plaza de maipú", l => Math.abs(l[0].lat + 33.51) < .02), melipilla = await b("melipilla", l => Math.abs(l[0].lon + 71.21) < .06);
+  const val = { lat: -33.4540, lon: -70.5936 };
+  const r = async (A, B, o, f, n) => { t = Date.now(); const x = await H.ruta(Object.assign({ A, B, min: 495, dia: 1, quien: "adulto" }, o)); const p = x.ops && x.ops[0]; ok(p && f(p, x), `${n}: ${p ? min(p.seg) + " min, " + (p.m / 1000).toFixed(1) + " km" + (p.precio ? ", $" + p.precio.total : "") + (p.tag ? ", TAG " + (p.tag / 1000).toFixed(1) + " km" : "") + (p.tramos ? " · " + p.tramos.map(q => q.ruta || q.tipo).join(" → ") : "") : JSON.stringify(x)} · ${Date.now() - t} ms`); return x; };
+  await r(moneda, costa, { modo: "micro" }, p => p.seg < 3600 && p.precio.total === 895, "La Moneda → Costanera 8:15 en micro/Metro");
+  await r(moneda, costa, { modo: "micro", quien: "estudiante" }, p => p.precio.total === 260, "lo mismo con TNE");
+  await r(moneda, costa, { modo: "micro", min: 660 }, p => p.precio.total <= 815, "lo mismo a las 11:00");
+  await r(val, maipu, { modo: "micro" }, p => p.seg < 7200 && p.precio.total === 895, "Ñuñoa → Maipú en micro/Metro (combinar por dentro no cobra dos veces)");
+  const a1 = await r(val, maipu, { modo: "auto" }, p => p.seg > 1500 && p.pasos.length > 5, "Ñuñoa → Maipú en auto a las 8:15");
+  const a2 = await r(val, maipu, { modo: "auto", min: 180 }, p => p.seg < a1.ops[0].seg, "lo mismo a las 3 de la mañana (menos taco)");
+  ok(a1.ops.length > 1 && a1.ops[1].tag < 500, "también ofrece la ruta sin TAG");
+  await r(moneda, melipilla, { modo: "auto", min: 660 }, p => p.m > 55000 && p.m < 85000, "La Moneda → Melipilla (toda la región)");
+  await r(val, costa, { modo: "bici" }, p => p.seg < 2400, "en bici"); await r(val, costa, { modo: "pie" }, p => p.seg > 2400, "a pie");
+  /* las calles que uno cierra se respetan */
+  const p0 = a2.ops[0].linea[Math.floor(a2.ops[0].linea.length / 2)];
+  await H.cerradas({ cerradas: [{ lon: p0[0], lat: p0[1] }] });
+  const a3 = await H.ruta({ A: val, B: maipu, modo: "auto", min: 180, dia: 1 });
+  ok(a3.ops && !a3.ops[0].linea.some(q => Math.hypot((q[0] - p0[0]) * 92900, (q[1] - p0[1]) * 110540) < 3), "una calle cerrada por ti: la ruta da la vuelta"); await H.cerradas({ cerradas: [] });
+  /* ninguna ruta va contra el tránsito ni hace un giro prohibido: se revisa tramo por tramo */
+  const g = Autos.abrir(await Guardado.traerGz("x:/autos.bin.gz")); let malos = 0, vistos = 0;
+  const az = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+  for (let i = 0; i < 40; i++) {
+    const A = [-70.75 + az() * .22, -33.56 + az() * .18], B = [-70.75 + az() * .22, -33.56 + az() * .18], x = g.ruta(A, B, { min: 540, dia: 2 }); if (x.error) continue;
+    vistos++; let n = -1;
+    x.arcos.forEach((y, k) => { const s = y >> 1, de = y & 1 ? g.sb[s] : g.sa[s]; if (!g.puede(y, "auto", 2, 540) || (k && de !== n) || (k && g.prohibido.has((x.arcos[k - 1] >> 1) * 67108864 + s))) malos++; n = y & 1 ? g.sa[s] : g.sb[s]; });
+  }
+  ok(vistos > 34 && !malos, `40 viajes al azar: ${vistos} con ruta, ${malos} faltas al tránsito`);
+  t = Date.now(); const m = await H.mitad({ puntos: [maipu, val, { lat: -33.6107, lon: -70.5757 }], min: 1080 });
+  ok(m.length >= 3 && Math.max(...m[0].tiempos) < 5400, `juntarse a la mitad: ${m.map(x => x.nom + " [" + x.tiempos.map(min) + "]").join(" · ")} · ${Date.now() - t} ms`);
+  t = Date.now(); const al = await H.alcance({ A: val, min: 1080, tope: 30 }); ok(al.km2 > 5 && al.px.length === al.w * al.h * 4, `en 30 minutos llego a ${al.km2} km² y ${al.paraderos} paraderos · ${Date.now() - t} ms`);
+  t = Date.now(); const pa = await H.paseo({ A: val, min: 660, dia: 1, horas: 2, estilo: "caos", semilla: 5, quien: "adulto" }); ok(pa.ops && pa.ops[0].seg < 9000, `paseo al azar de 2 horas: ${pa.ops && pa.ops[0].tramos.filter(x => x.ruta).map(x => x.ruta).join(" → ")} · ${Date.now() - t} ms`);
+  const tz = await H.trazar({ puntos: [[-70.5936, -33.4540], [-70.6066, -33.4175]] }); const c = await H.colectivos({ cole: [{ nombre: "Colectivo 3001", precio: 900, linea: tz.linea }] }); ok(c[0], "un colectivo agregado por ti entra a la red"); 
+  const cc = await H.ruta({ A: val, B: costa, modo: "micro", min: 660, dia: 1, quien: "adulto" }); ok(cc.ops.some(o => o.tramos.some(x => x.tipo === "colectivo") && o.precio.total === 900), "y sale como opción con su precio"); await H.colectivos({ cole: [] });
+  const q = await H.queHay({ lat: moneda.lat, lon: moneda.lon, t: 43200 }); ok(q.nom && q.paraderos.length, `qué hay aquí: ${q.nom}, ${q.sub} · ${q.paraderos.map(x => x.nom + " (" + x.pasan.slice(0, 3).map(y => y.n) + ")").join(" · ")}`);
+  const rr = await H.recorrido({ i: (await H.buscar({ q: "L1" }))[0].i, t: 43200 }); ok(rr.sentidos.length === 2, `la ${rr.largo}: ${rr.sentidos[0].en.length} estaciones, cada ${min(rr.sentidos[0].cada)} min`);
+  console.log(mal ? `\n${mal} MAL` : "\nTODO BIEN"); process.exit(mal ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
