@@ -66,8 +66,11 @@ const Musica = (() => {
 
   /* Tu año en Aló!: reproducciones = [{ id, t (ms), seg }], canciones = { id: { artista, titulo } }.
      Cuenta como escuchada una canción oída 30 segundos o más, o completa si dura menos. */
-  function resumenAnual(reproducciones, canciones, anio = new Date().getFullYear()) {
-    const del = (reproducciones || []).filter(r => new Date(r.t).getFullYear() === anio && (r.seg >= 30 || r.completa) && canciones[r.id]).sort((a, b) => a.t - b.t);
+  function resumenAnual(reproducciones, canciones, anio = new Date().getFullYear()) { return resumen(reproducciones, canciones, new Date(anio, 0, 1).getTime(), new Date(anio + 1, 0, 1).getTime()); }
+  /* lo mismo para cualquier pedazo de tiempo (0.9): esta semana, este mes, siempre… */
+  function resumen(reproducciones, canciones, desde, hasta) {
+    const anio = new Date(desde).getFullYear(), cuenta = r => (r.seg >= 30 || r.completa) && canciones[r.id];
+    const del = (reproducciones || []).filter(r => r.t >= desde && r.t < hasta && cuenta(r)).sort((a, b) => a.t - b.t), antes = new Set((reproducciones || []).filter(r => r.t < desde && cuenta(r)).map(r => llave(canciones[r.id].artista)));
     const contar = (f) => { const m = new Map(); del.forEach(r => { const k = f(r); m.set(k, (m.get(k) || 0) + 1); }); return m; };
     const top = (m, n) => Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, n);
     /* el nombre que se muestra es la forma en que más aparece escrito */
@@ -81,11 +84,31 @@ const Musica = (() => {
     const mes = top(contar(r => new Date(r.t).getMonth()), 1)[0], hora = top(contar(r => new Date(r.t).getHours()), 1)[0];
     return {
       anio, escuchadas: del.length, minutos: Math.round(del.reduce((s, r) => s + r.seg, 0) / 60), dias: dias.length, racha,
-      artistas: top(contar(r => llave(canciones[r.id].artista)), 5).map(([k, n]) => ({ artista: nombre(k), veces: n })),
-      canciones: top(contar(r => r.id), 5).map(([id, n]) => ({ titulo: canciones[id].titulo, artista: canciones[id].artista, veces: n })),
+      artistas: top(contar(r => llave(canciones[r.id].artista)), 5).map(([k, n]) => ({ artista: nombre(k), veces: n, min: Math.round(del.filter(r => llave(canciones[r.id].artista) === k).reduce((s, r) => s + r.seg, 0) / 60), id: top(del.filter(r => llave(canciones[r.id].artista) === k).reduce((m, r) => m.set(r.id, (m.get(r.id) || 0) + 1), new Map()), 1)[0][0] })),
+      canciones: top(contar(r => r.id), 5).map(([id, n]) => ({ id, titulo: canciones[id].titulo, artista: canciones[id].artista, veces: n })),
       mes: mes ? MESES[mes[0]] : null, hora: hora ? hora[0] : null,
-      primera: del[0] ? canciones[del[0].id] : null
+      primera: del[0] ? canciones[del[0].id] : null, primeraT: del[0] ? del[0].t : 0,
+      porHora: Array.from({ length: 24 }, (_, h) => del.filter(r => new Date(r.t).getHours() === h).length),
+      porDia: del.reduce((m, r) => { const d = new Date(r.t), k = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); m[k] = (m[k] || 0) + r.seg / 60; return m; }, {}),
+      porMes: Array.from({ length: 12 }, (_, m) => Math.round(del.filter(r => new Date(r.t).getMonth() === m).reduce((s, r) => s + r.seg, 0) / 60)),
+      distintas: new Set(del.map(r => r.id)).size, distintosArtistas: formas.size, nuevos: antes.size ? Array.from(formas.keys()).filter(k => !antes.has(k)).length : 0, /* sin historia anterior no se puede decir que son nuevos */
+      finde: del.length ? del.filter(r => [0, 6].includes(new Date(r.t).getDay())).length / del.length : 0
     };
+  }
+  /* cómo escuchas, dicho con cariño: sale de tus números, no de un cuestionario */
+  function personalidad(r) {
+    const n = r.escuchadas || 1, parte = (a, b) => r.porHora.slice(a, b).reduce((s, x) => s + x, 0) / n, a1 = (r.artistas[0] || { veces: 0 }).veces / n, c1 = (r.canciones[0] || { veces: 0 }).veces / n;
+    const pc = x => Math.round(x * 100) + " %";
+    const l = [
+      [(parte(0, 5) + parte(22, 24)) / .42, "Búho con audífonos", "🦉", pc(parte(0, 5) + parte(22, 24)) + " de tu música suena cuando el resto duerme."],
+      [parte(5, 9) / .38, "Gallo con parlante", "🐓", pc(parte(5, 9)) + " de tu música suena antes de las 9. Respeto."],
+      [c1 / .3, "Disco rayado (con orgullo)", "💿", "Una sola canción es el " + pc(c1) + " de todo lo que pusiste. Cuando una pega, pega."],
+      [a1 / .55, "Hincha de un solo club", "🎽", "El " + pc(a1) + " es " + ((r.artistas[0] || {}).artista || "") + ". Eso no es gusto: es camiseta."],
+      [r.distintosArtistas / Math.max(8, n * .45), "Explorador de cassettes", "🧭", r.distintosArtistas + " artistas distintos en " + n + " canciones. Tú no escuchas: excavas."],
+      [r.finde / .62, "Alma de fin de semana", "🎉", pc(r.finde) + " de tu música suena sábado y domingo."],
+      [r.racha / 21, "Constancia de acero", "🔥", r.racha + " días seguidos con música. Ni la micro es tan puntual."]
+    ].sort((x, y) => y[0] - x[0])[0];
+    return l[0] >= .8 ? { nombre: l[1], icono: l[2], texto: l[3] } : { nombre: "Oído parejo", icono: "🎧", texto: "Ni muy tarde ni muy temprano, ni una sola canción ni mil: escuchas con criterio." };
   }
 
   /* Decodificador ligero de etiquetas ID3v2 / ID3v1 para archivos MP3 (sin librerías externas) */
@@ -262,6 +285,6 @@ const Musica = (() => {
     return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0");
   }
 
-  return { leerNombre, leerEtiquetasID3, leerEtiquetas, aplicarCorrecciones, formatearTiempo, resumenAnual, llave, limpiar, esDesconocido };
+  return { leerNombre, leerEtiquetasID3, leerEtiquetas, aplicarCorrecciones, formatearTiempo, resumenAnual, resumen, personalidad, llave, limpiar, esDesconocido };
 })();
 if (typeof module !== "undefined") module.exports = Musica;

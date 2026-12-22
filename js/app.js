@@ -3692,6 +3692,19 @@ const App = (() => {
     else await enviarLugar({ chatId: ch.id }, l, null);
     toast({ mini: true, titulo: "Mandado a " + ((S.contactos[ch.contacto] || {}).nombre || "tu chat"), texto: l.nombre, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) });
   });
+  /* mandar un archivo que sale de otra parte de Aló! (tu voz del Estudio, el afiche de tu año) */
+  window.aloMandarArchivo = f => elegirChat("Mandar «" + f.name + "»", async ch => { await enviarArchivo({ chatId: ch.id }, f); toast({ mini: true, titulo: "Mandado", texto: f.name, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) }); });
+  /* con quién hablaste y cuánto, para «Tu año en Aló!»: solo con lo que hay en este equipo */
+  window.aloResumenChats = (desde, hasta) => {
+    const per = [], emo = new Map(); let total = 0, mios = 0;
+    Object.values(S.chats).forEach(ch => {
+      if (ch.red === "mail" || ch.solicitud) return; const l = ch.mensajes.filter(m => m.t >= desde && m.t < hasta && !m.sistema && !m.avisoRed); if (!l.length) return;
+      const m = l.filter(x => x.de === "yo"); total += l.length; mios += m.length; const c = S.contactos[ch.contacto] || {};
+      if (m.length) per.push({ nombre: c.nombre || "Chat", red: red(ch.red).nombre, n: l.length, av: avatarHtml(c, 40, { punto: false, titulo: false }) });
+      m.forEach(x => (String(x.texto || "").match(/\p{Extended_Pictographic}(?:\u200d\p{Extended_Pictographic}|\ufe0f|[\u{1f3fb}-\u{1f3ff}])*/gu) || []).forEach(e => emo.set(e, (emo.get(e) || 0) + 1)));
+    });
+    return { total, mios, personas: per.sort((a, b) => b.n - a.n).slice(0, 6), emojis: [...emo].sort((a, b) => b[1] - a[1]).slice(0, 6) };
+  };
   document.addEventListener("click", e => { const b = e.target.closest("[data-abre]"); if (!b) return; if (b.dataset.abre === "mapa") Rutas.abrir(); else if (b.dataset.abre === "musica") Reproductor.abrir(); });
   window.aloAbrirChat = chatId => { if (S.chats[chatId]) { if (S.pestana !== "chats") irA("chats"); S.carpeta = S.chats[chatId].archivado ? "archivados" : S.chats[chatId].solicitud ? "solicitudes" : null; abrirChat(chatId); } };
 

@@ -303,6 +303,7 @@ const Reproductor = (() => {
     el.volume = E.volumen;
     el.addEventListener("loadedmetadata", () => {
       const p = pistaPorId(E.actualId);
+      if (el === medio) Estudio.aplicar(); /* al cargar otra, el navegador vuelve la velocidad a 100 % */
       if (p && isFinite(el.duration) && el.duration > 0 && !p.dur) { p.dur = Math.round(el.duration); guardarEstado(); actualizarProgreso(); }
     });
     el.addEventListener("timeupdate", () => {
@@ -342,8 +343,8 @@ const Reproductor = (() => {
     pintarHero();
   }
 
-  function prepararAnalizador(el) {
-    if (el !== audioEl || document.documentElement.classList.contains("liviano")) return;
+  function prepararAnalizador(el, siempre = false) {
+    if (el !== audioEl || (!siempre && document.documentElement.classList.contains("liviano"))) return;
     try {
       if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === "suspended") actx.resume();
@@ -382,6 +383,7 @@ const Reproductor = (() => {
     medio.src = urlActiva;
     medio.volume = E.volumen;
     if (!esVideo) prepararAnalizador(audioEl);
+    Estudio.cambio();
     if (esVideo && !contVentana) abrir(); /* un video sin ventana no se ve */
     actualizarMediaSession(p);
     pintarHero();
@@ -753,6 +755,10 @@ const Reproductor = (() => {
       <button type="button" class="a-item" data-rv="todas" aria-current="${cur("todas")}">${glifo("g-musica", "")}<span>Todas las pistas</span><b>${E.canciones.length}</b></button>
       <button type="button" class="a-item" data-rv="artistas" aria-current="${cur("artistas")}">${glifo("g-perfil", "")}<span>Por artista</span><b>${resumenArtistas().length}</b></button>
       <button type="button" class="a-item" data-rv="dudosos" aria-current="${cur("dudosos")}">${glifo("g-lapiz", "")}<span>Sin identificar</span>${dudosos ? `<b>${dudosos}</b>` : ""}</button>
+      <div class="a-tit">Con esta canción</div>
+      <button type="button" class="a-item" data-rv="estudio" aria-current="${cur("estudio")}">${glifo("g-engranaje", "")}<span>Estudio</span></button>
+      <button type="button" class="a-item" data-rv="letra" aria-current="${cur("letra")}">${glifo("g-mic", "")}<span>Letra</span></button>
+      <button type="button" class="a-item rep-anual" data-anual>${glifo("g-estrella", "")}<span>Tu año en Aló!</span></button>
       <div class="a-tit">Mis playlists</div>
       ${E.playlists.length ? E.playlists.map(pl => `<button type="button" class="a-item" data-rv="pl:${esc(pl.id)}" aria-current="${cur("pl:" + pl.id)}">${glifo("g-playlist", "")}<span>${esc(pl.nombre)}</span><b>${pl.ids.length}</b></button>`).join("") :
         '<div class="rep-nav-vacio">Crea tu primera playlist arriba.</div>'}`;
@@ -818,6 +824,8 @@ const Reproductor = (() => {
   function pintarLista() {
     const wrap = contVentana && $("#repLista", contVentana);
     if (!wrap) return;
+    if (E.vista === "estudio" || E.vista === "letra") return Estudio.montar(wrap, E.vista);
+    Estudio.soltar();
     if (E.vista === "artistas" && !E.artistaFiltro) {
       const arts = resumenArtistas();
       wrap.innerHTML = `<div class="rep-subcab"><b>Artistas en tu biblioteca (${arts.length})</b></div>
@@ -868,6 +876,7 @@ const Reproductor = (() => {
   }
 
   function clicNav(e) {
+    if (e.target.closest("[data-anual]")) return Anual.abrir();
     const b = e.target.closest("[data-rv]");
     if (!b) return;
     E.vista = b.dataset.rv;
@@ -974,5 +983,11 @@ const Reproductor = (() => {
     if (br) { br.value = tot > 0 ? Math.round((cur / tot) * 1000) : 0; br.style.setProperty("--v", (tot > 0 ? cur * 100 / tot : 0) + "%"); }
   }
 
-  return { abrir, callar, pintarMini, _E: E, _probar: { agregarArchivos, reproducir, siguiente, medio: () => medio } };
+  /* lo que el Estudio (js/estudio.js) y «Tu año en Aló!» (js/anual.js) necesitan de aquí */
+  const archivoDe = async id => { const p = pistaPorId(id); return p ? (p.muestra != null ? generarWavDemo(p.muestra) : idbLeer("archivos", id)) : null; };
+  Estudio.usar({ sonido: () => { prepararAnalizador(audioEl, true); return { ctx: actx, fuente: fuenteAudio, anal }; }, medio: () => (medio === audioEl ? medio : null), pista: () => pistaPorId(E.actualId) || E.canciones[0], avisar, guardar: guardarEstado, archivo: archivoDe, agregar: l => agregarArchivos(l), vista: () => (contVentana ? E.vista : "") });
+  const datos = () => cargarEstado().then(() => ({ reproducciones: E.reproducciones, canciones: Object.fromEntries(E.canciones.map(c => [c.id, c])) }));
+  const hacerPlaylist = (nombre, ids) => { const ya = E.playlists.find(p => p.nombre === nombre); if (ya) { ya.ids = ids; guardarEstado(); } else { const pl = crearPlaylist(nombre); if (pl) { pl.ids = ids; guardarEstado(); } } pintar(); };
+
+  return { abrir, callar, pintarMini, archivoDe, caratulaDe: id => { const p = pistaPorId(id); return p ? caratulaDe(p) : Promise.resolve(""); }, datos, hacerPlaylist, _E: E, _probar: { agregarArchivos, reproducir, siguiente, medio: () => medio } };
 })();
