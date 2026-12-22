@@ -65,6 +65,8 @@ Lo pidió Vicente después de probar la 0.8.1. Causas en `ERRORES.md ▸ 0.9.0`;
 - **Comprobado en un Android 14 de verdad (emulador):** el servidor y los puentes corren adentro, la copia desde el PC, los avisos con su dibujo, contestar
   desde el aviso y la actualización sin preguntar. **Falta confirmarlo con el celu y las cuentas de Vicente:** WhatsApp e Instagram conectados desde
   el celu, la llamada de Instagram sin volver a entrar, y cuánta batería gasta.
+- **La APK final** se instaló en ese Android, pero no se alcanzó a ver abierta: el emulador (sin aceleración) empezó a reiniciarse solo, también sin Aló!
+  instalado. Desde la prueba completa solo cambiaron dos funciones de `MainActivity` y la ventana de llamadas de Instagram.
 - Los puentes suben a 26.12.4, ahora también para Android (`*-android-arm64.zip`).
 - **Quedó afuera a propósito:** el cifrado tipo Signal. Toca cada mensaje que se manda: va solo, en su propia versión, y con todas sus pruebas.
 ### 22 dic 2026 · Claude · v0.8.1: llamar por WhatsApp, stickers iguales, avisos con la app cerrada
