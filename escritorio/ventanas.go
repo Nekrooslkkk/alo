@@ -375,8 +375,14 @@ func (v *ventanaAfuera) avisar(m map[string]any) {
 
 type medidasMinMax struct{ Reservado, MaxTam, MaxPos, MinTam, MaxPista punto }
 
+var espia func(string, ...any) // solo en la versión de prueba: qué va pasando
+
 func procAfuera(h, msg, wp, lp uintptr) uintptr {
 	v := afueraHwnd[h]
+	if espia != nil && v != nil {
+		espia("%s msg %04x %x %x", v.id, msg, wp, lp)
+		defer espia("%s fin %04x", v.id, msg)
+	}
 	switch msg {
 	case wmNcCalcSize:
 		if wp != 0 { // sin la barra de Windows: la barra la dibuja la app
@@ -468,6 +474,10 @@ func accionAfuera(accion, id, dato string) string {
 		return "no"
 	}
 	h := v.hwnd
+	if espia != nil {
+		espia("pide %s %s %s", accion, id, dato)
+		defer espia("hecho %s", accion)
+	}
 	switch accion {
 	case "lista": // ya tiene todo adentro: recién ahora se muestra (así no parpadea en blanco)
 		v.lista = true

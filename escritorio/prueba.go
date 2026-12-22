@@ -8,10 +8,12 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unsafe"
@@ -46,9 +48,15 @@ func init() {
 	os.Setenv("APPDATA", filepath.Join(carpetaPruebas, "datos"))
 	enPrueba, puertoFijo = true, "0"
 	alListo = correrGuion
+	if f, err := os.Create(filepath.Join(carpetaPruebas, "paso.txt")); err == nil {
+		cero := time.Now()
+		espia = func(t string, a ...any) { fmt.Fprintf(f, "%6d "+t+"\n", append([]any{time.Since(cero).Milliseconds()}, a...)...) }
+	}
 	go func() { // pase lo que pase, no queda abierto
-		time.Sleep(150 * time.Second)
-		_ = os.WriteFile(filepath.Join(carpetaPruebas, "resultado.json"), []byte(`{"error":"se demoró más de 150 segundos"}`), 0o644)
+		time.Sleep(70 * time.Second)
+		b := make([]byte, 1<<20) // si se pegó, dónde estaba cada hilo
+		_ = os.WriteFile(filepath.Join(carpetaPruebas, "hilos.txt"), b[:runtime.Stack(b, true)], 0o644)
+		_ = os.WriteFile(filepath.Join(carpetaPruebas, "resultado.json"), []byte(`{"error":"se demoró más de 70 segundos"}`), 0o644)
 		os.Exit(3)
 	}()
 }
@@ -75,6 +83,11 @@ func correrGuion(w webview2.WebView) {
 				}
 			}
 			return fotoDe(h, filepath.Join(carpetaPruebas, n+".png"))
+		case "encima": // la prueba corre mientras alguien usa el PC: que sus ventanas no queden tapadas (tapadas no se dibujan, y está bien)
+			for h := range afueraHwnd {
+				pSetWindowPos.Call(h, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+			}
+			pSetWindowPos.Call(hwndPrincipal, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 		case "medidas":
 			v := afueraID[dato]
 			if v == nil {
