@@ -319,7 +319,7 @@ func configJS() string {
 	if marcoPropio {
 		cfg["marco"] = "propio" // la app dibuja la barra con los botones de Aló! (sin la barra de Windows)
 	}
-	if esPCServidor() {
+	if !enPrueba && esPCServidor() {
 		cfg["servidor"] = fmt.Sprintf("http://localhost:%d", puertoServidor())
 		cfg["servidorLocal"] = true
 	}
