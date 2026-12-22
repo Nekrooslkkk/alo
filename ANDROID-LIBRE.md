@@ -41,6 +41,12 @@ mismo botón sirve para **cualquier app libre de una lista abierta** (las de F-D
 una empresa y pasa a ser alguien que conoces. Con reglas: solo apps con su código a la vista, la huella comprobada en el PC, y siempre se
 muestra qué se instala y quién lo hizo.
 
+### 5. El celu es su propio servidor — ✅ hecho en la 0.9
+Con Aló! corriendo adentro del celular, nadie necesita un PC, una cuenta ni pagar algo: la APK se baja gratis de la página del proyecto, el código está a
+la vista, y no hay un servidor central que cobrar ni que apagar. Las actualizaciones entran solas con un permiso que se da **una vez** (Android 12 o
+más nuevo). Si la medida de Google llega a Chile en 2027, el camino de arriba sigue: el «flujo avanzado» (una espera de 24 horas, una sola vez) o
+instalarla desde un computador. Revisado de nuevo el 22 dic 2026: las reglas son las mismas que se cuentan arriba.
+
 ## Y afuera de la pantalla: Chile tiene un caso abierto
 La **Fiscalía Nacional Económica demandó a Google** ante el Tribunal de Defensa de la Libre Competencia el 8 de mayo de 2025, justo por poner
 trabas a **la distribución de aplicaciones en Android**: dice que tiene el **95 %** de ese mercado en Chile y pidió una multa de casi US$ 89

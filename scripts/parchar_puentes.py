@@ -125,7 +125,7 @@ def whatsapp(d, meowcaller):
 """)
     # 0.9: los videos llegan con su foto de portada (WhatsApp la manda adentro del mensaje, pero el puente la botaba)
     cambiar(f"{d}/pkg/msgconv/wa-media.go", """	if thumbnailData != nil && thumbnailInfo != nil {
-		var err error""", """	if thumbnailData == nil && part.Content != nil && part.MsgType == event.MsgVideo {
+		var err error""", """	if thumbnailData == nil && part.MessageEventContent != nil && part.MsgType == event.MsgVideo {
 		thumbnailData, thumbnailInfo = aloPortada(message) // Aló!
 	}
 	if thumbnailData != nil && thumbnailInfo != nil {

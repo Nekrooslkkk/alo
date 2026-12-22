@@ -31,7 +31,17 @@ los avisos no dicen quién escribió ni qué. **Equipos con tu cuenta:** se ven 
 - **(0.8.1) Los avisos con la app cerrada** van directo de tu servidor a tu celu. Antes de mandarle tu sesión a otra dirección (cambiaste de red),
   el servidor tiene que demostrar que es el tuyo. Con candado, el aviso no dice quién ni qué. Si cierras ese equipo a distancia, se corta al tiro.
 
+- **(0.9) Aló! adentro del celu:** ese servidor contesta **solo al mismo celu** (`-solo-aqui`), y sus órdenes piden una llave que únicamente la APK puede
+  leer. La copia PC→celu va cifrada (AES-GCM) y **solo lo tuyo**: ni chats ni sesiones ni contraseñas de otras cuentas; de los puentes viajan los
+  chats, nunca la sesión (por eso hay que conectar cada app de nuevo). Lo prueba `test/prueba_dos_casas.py`.
+- **(0.9) El enlace celu–PC** no deja escribir a nombre de otro ni en chats ajenos. **La sesión de Instagram** para llamar la entrega solo el
+  servidor de ese equipo, con la llave de administración: ni la app web ni otro equipo la pueden pedir.
+- **(0.9) El mapa** calcula las rutas en tu equipo: no se le pregunta a nadie por dónde vas.
+
 ## Lo que falta (en orden)
+0. **Cifrado de punta a punta en los chats de Aló!** (tipo Signal, resistente a computadores cuánticos). Hoy quien maneja el servidor puede leerlos.
+   El plan: la librería oficial de Signal (`libsignal`, AGPL) armada en WebAssembly — ya se comprobó que compila. Nada de criptografía inventada.
+   WhatsApp e Instagram siguen con la suya hasta el puente, que corre en tu equipo.
 1. **Llave propia para la APK y ficha firmada.** Hoy la APK se firma con `android/alo-pruebas.jks`, que es pública a propósito, y lo que se
    baja se comprueba con su huella, pero la huella viene del mismo lugar que el archivo: quien entre a la cuenta de GitHub de Vicente podría
    publicar un Aló! falso y todos lo instalarían solos. **Mientras tanto: verificación en dos pasos en GitHub.** El arreglo de fondo es una

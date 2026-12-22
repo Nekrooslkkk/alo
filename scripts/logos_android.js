@@ -11,4 +11,5 @@ const RAIZ = path.join(__dirname, "..");
     await p.screenshot({ path: path.join(RAIZ, "android/res/drawable-nodpi/logo_" + r + ".png"), omitBackground: true });
   }
   await b.close();
+  fs.copyFileSync(path.join(RAIZ, "img/iconos/alo-192.png"), path.join(RAIZ, "android/res/drawable-nodpi/logo_alo.png")); /* el nuestro sale del dibujo en 3D (scripts/logo3d) */
 })();

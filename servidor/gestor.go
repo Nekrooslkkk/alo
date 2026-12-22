@@ -109,8 +109,10 @@ type Gestor struct {
 var defPrueba = &DefPuente{ID: "prueba", Red: "prueba", Nombre: "Red de prueba", Programa: "puente-prueba", Puerto: 29399,
 	Prefijo: "prueba_", Bot: "pruebabot", Comando: "!prueba", Red_: map[string]any{}}
 
-func init() {
-	if os.Getenv("ALO_PUENTE_PRUEBA") == "1" {
+func init() { conPuenteDePrueba() }
+
+func conPuenteDePrueba() {
+	if os.Getenv("ALO_PUENTE_PRUEBA") == "1" && defPuente("prueba") == nil {
 		defPuentes = append(defPuentes, defPrueba)
 	}
 }

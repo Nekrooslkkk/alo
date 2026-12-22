@@ -35,7 +35,7 @@ python3 -m http.server 8731
 Sin servidor, pon cualquier nombre y una contraseña: la cuenta es **local** (vive en este navegador). Entras con
 **chats de muestra** inventados para probar todo. Los apagas en *Cuentas* ▸ *Muestra*.
 
-## Descargas (0.8)
+## Descargas (0.9)
 
 | | Qué es | Dónde |
 |---|---|---|
@@ -46,6 +46,23 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 **Desde la 0.6 todo se actualiza solo** (ver abajo): esta es la última vez que hay que instalar a mano.
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
+
+## Lo nuevo de la 0.9: Aló! cabe en tu bolsillo
+- **El celu ya no necesita el PC.** *Opciones ▸ Aló! sin el PC*: copia tus chats, archivos y correo, y desde ahí todo corre en el mismo celular
+  (hace falta uno de 64 bits). Después conectas WhatsApp, Instagram y las demás ahí, una vez. El PC sigue igual, y los chats de Aló! se ven en los
+  dos. Quien no tiene PC parte directo en el celu: escribe su nombre y listo.
+- **Avisos que se contestan:** en Android, con el dibujo de cada app y «Responder» ahí mismo; en Windows, una ventanita de Aló! (no la de
+  Windows) donde escribes sin abrir nada. En el celu, con Aló! abierto, el aviso es una barrita.
+- **Se actualiza casi solo en el celu:** das una vez el permiso «instalar apps» y las próximas entran sin preguntar (Android 12 o más nuevo).
+- **Mapa de Aló!** (Región Metropolitana completa): micro, Metro, trenes, auto, bici y a pie. Respeta sentidos, giros prohibidos, calles privadas y
+  las que cambian según la hora; dice cuánto cuesta y te va guiando con voz. Y lo que otros no traen: **juntarse a la mitad**, **hasta dónde
+  llego**, **paseo al azar** (MicroTroll, de Vicente), **tus colectivos** y **calles cerradas por ti**. Se calcula en tu equipo: nadie sabe adónde vas.
+  *No sabe* el taco de este minuto ni dónde viene la micro: usa los horarios oficiales.
+- **Estudio del reproductor:** quita la voz de una canción, cambia el tono sin cambiar la velocidad (y al revés), repite un pedazo, ecualizador,
+  mide el pulso y la tonalidad, letra que avanza sola, y te grabas cantando encima.
+- **Tu año en Aló!**: lo que escuchaste y con quién hablaste, con luces y tu música de fondo. También por semana y por mes. Se manda como afiche.
+- **Instagram:** tus historias van en «Mi estado», y las llamadas entran con la sesión que ya tienes. **Videos** con su portada. **Grupos** donde se
+  nota quién habla. **Cargas** con barra de verdad y cuánto falta. **Logo nuevo** en 3D.
 
 ## Lo nuevo de la 0.8.1: llamar por WhatsApp, y que todo se vea igual
 - **Llamadas y videollamadas de WhatsApp** con el WhatsApp que ya tienes conectado: 📞 y 🎥 arriba del chat. Nada que activar ni otro QR.
@@ -352,6 +369,10 @@ node test/prueba_matrix.js                       # entra, recibe, envía, zumbid
   íconos ni fondos de Microsoft.
 - **Fuente Alo Sans:** DejaVu Sans Condensed (Bitstream Vera / DejaVu, licencia libre; `fonts/DEJAVU-LICENCIA.txt`),
   recortada a los caracteres del español. En Windows se usa la Tahoma del sistema (no se distribuye).
+- **Mapa:** datos © colaboradores de **OpenStreetMap** (ODbL); dibujo con **MapLibre GL** (BSD-3), **PMTiles** y estilos de **Protomaps** (BSD-3);
+  recorridos y horarios de la **Red Metropolitana de Movilidad** (GTFS del DTPM); tarifas de red.cl (`mapa/precios.json` dice la fecha).
+  El motor de micros es de **MicroTroll Santiago**, de Vicente.
+- **Letras del logo:** Caudex (SIL OFL). El teléfono es un dibujo propio en 3D hecho con Blender (`scripts/logo3d/`).
 - **Noto Color Emoji** © Google, licencia SIL OFL 1.1, cargada desde Google Fonts.
 - **Íconos de redes y logo:** dibujos propios en SVG que **imitan la idea** (cámara, globo, avión de papel)
   sin usar los logos oficiales de ninguna marca.

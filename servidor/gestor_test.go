@@ -28,6 +28,7 @@ func gestorDePrueba(t *testing.T) (*Gestor, string) {
 		t.Skip("falta el puente de prueba (bash scripts/puente-prueba.sh)")
 	}
 	t.Setenv("ALO_PUENTE_PRUEBA", "1")
+	conPuenteDePrueba()
 	dir := t.TempDir()
 	s, err := nuevoServidor(Config{Nombre: "alo", Puerto: 8171, Dueno: "@vicente:alo"}, dir)
 	if err != nil {

@@ -67,8 +67,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **0.7:** `js/medios.js` (Ogg/Opus, WAV, notas de voz), `js/visor.js` (fotos estilo Vista, video estilo WMP11),
   `aviso.html` (el globito de Windows; `scripts/empaquetar.sh` lo copia), `escritorio/marco.go` (ventana sin barra de
   Windows, globito y bandeja; se prueba en Wine con `GOOS=windows go test -c` y `marco.test.exe -test.v`),
-  `scripts/logo.py` (logo e íconos: `img/logo.svg`, `img/logo-chico.svg`, `img/alo-letras.svg`; los PNG de
-  `img/iconos/` se sacan del SVG con Chromium). En el servidor, los datos por sala (`dato_sala`) van al registro.
+  `scripts/logo3d/` (0.9: logo, íconos y letras; después corre `scripts/logos_android.js` e `imagenes-instalador.js`). En el servidor, los datos por sala (`dato_sala`) van al registro.
 - **Lo nativo (0.5):** `servidor/` (Go, el Servidor de Aló!), `escritorio/` (Go + WebView2, `Alo.exe`), `android/`
   (WebView, APK sin Gradle), `instalador/` (NSIS). Todo se arma con `bash scripts/empaquetar.sh todo`; los binarios van a
   `dist/` (no se suben) y lo descargable a `descargas/` (sí se sube: lo sirve Pages). Sin cgo: así se compila para
@@ -133,6 +132,17 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   Instagram: `scripts/puentes-alo/` (puerta `alo/{que}` en mautrix-go; el puente de prueba también la tiene) y
   `servidor/historias.go` (solo CDN de IG). Si cambias algo de `scripts/puentes-alo/`, sube `VERSION_PUENTES`.
   Antes de `prueba_puentes.js`: `cp llamadas/bin/alo-llamadas test/puente-prueba/bin/` y `bash scripts/empaquetar.sh servidor`.
+- **0.9 (Aló! en el celu, mapa y Estudio):** carga: `cargas` después de `redes`; `rutas` después de `mapa`; `avisos-red` antes de `matrix`; `estudio →
+  reproductor → anual`; `motor` después de `entrada`.
+  *Celu sin PC:* `Motor.java` corre `AloServidor-android-arm64` con `/system/bin/linker64` (Android ≥ 10) y lo cuida: salir con 7 es «párteme de nuevo».
+  `servidor/copia.go` (lista blanca de tablas: lo que no está, no viaja) y `servidor/enlace.go` (mismos `event_id` en los dos lados). Pruebas:
+  `test/prueba_dos_casas.py`, `test/prueba_motor.js`, y en un Android de verdad `test/droide/`. NDK: `ALO_ANDROID_NDK=…` (`scripts/ndk.sh`).
+  *Mapa:* `js/rutas.js` (ventana), `js/mapa/hilo.js` (cerebro, en un Worker), `autos.js` (calles), `motor.js` y `calles.js` (de MicroTroll). Los datos de
+  `mapa/` se arman con `scripts/mapa/`, viven en Pages y **no** van en la app; si cambian, sube `CAJA` en `js/mapa/guardado.js`. Precios:
+  `mapa/precios.json` (**vencen el 31 dic 2026: revisarlos en enero**). Pruebas: `test/prueba_rutas.js` (sin navegador) y `test/prueba_mapa.js`.
+  *Estudio y Tu año:* `js/estudio.js`, `js/anual.js`; `test/prueba_estudio.js` mide el sonido de verdad. *Logo:* `scripts/logo3d/` (Blender).
+  Para servir el repo en pruebas usa `python3 test/estatico.py 8731`: entrega pedazos (Range), que el mapa necesita.
+- **¿Rust?** Donde paga: el cifrado (libsignal ya es Rust). Reescribir lo demás no arregla nada que hoy falle y congela meses de avance.
 - GitHub Releases no se pueden crear desde la sesión en la nube: lo grande va en `descargas/` (Pages, < 100 MB por archivo).
 - El servidor, el .exe y la APK entregan su propio `alo-config.js` (`servidor`, `servidorFijo`, `servidorLocal`, `nativo`).
   En la APK la app se sirve por **http** a propósito (para hablar con el servidor http de la casa sin contenido mixto).
@@ -148,7 +158,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 1. `node --check js/*.js sw.js`
 2. `python3 -m http.server 8731 &` y `node test/prueba_ui.js` → tiene que decir **Todo verde** (sale con código 1 si no).
    Si agregas algo a la interfaz, **agrega su chequeo** a `test/prueba_ui.js`.
-2b. `node test/prueba_ocho.js` (candado, mapas, actualizarse sola, conexión) y `node test/prueba_igual.js` (stickers, GIF y ubicaciones en cada app).
+2b. `node test/prueba_nueve.js` (portadas, grupos, avisos chicos, tus historias), `node test/prueba_ocho.js` (candado, mapas, actualizarse sola, conexión) y `node test/prueba_igual.js` (stickers, GIF y ubicaciones en cada app).
 3. `node test/prueba_musica.js` (el cerebro del reproductor: nombres de canciones y Tu año en Aló!).
 4. Si tocas `js/matrix.js` o `servidor/`: `bash scripts/empaquetar.sh servidor` y `node test/prueba_servidor.js`
    (3 personas: PC, celu y APK simulada). La prueba Matrix de siempre también corre contra el servidor de Aló!:

@@ -72,8 +72,8 @@ const admin = async (ruta, c) => { const r = await fetch(SRV + ruta, { method: '
   let red = () => [];
   const c = await celu('celu', async () => { await espera(500); return Promise.all(await red()); });
   await c.goto(APP + '?v=' + Date.now());
-  revisar(await hasta(c, () => /Buscando tu Aló!/.test(document.querySelector('#lgFacil').textContent)) && !(await c.$('#lgSrvInput')), 'celu: parte buscando solo, sin pedir ninguna dirección');
-  revisar(await hasta(c, () => /No encontré tu Aló!/.test(document.querySelector('#lgFacil').textContent)), 'celu: si no lo encuentra, dice qué revisar');
+  revisar(await hasta(c, () => /Buscando el de tu PC/.test(document.querySelector('#lgFacil').textContent)) && !(await c.$('#lgSrvInput')), 'celu: parte buscando solo, sin pedir ninguna dirección');
+  revisar(await hasta(c, () => /No encontré el de tu PC/.test(document.querySelector('#lgFacil').textContent)), 'celu: si no lo encuentra, dice qué revisar');
   await c.screenshot({ path: OUT + 'e4-celu-nada.png' });
   red = () => [enWifi(SRV)];
   await c.click('[data-e="buscar"]');

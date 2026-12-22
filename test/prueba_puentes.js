@@ -20,6 +20,8 @@ const PUERTO = 8098, SRV = 'http://localhost:' + PUERTO + '/';
 const fallas = [];
 const revisar = (ok, que) => { console.log((ok ? 'OK   ' : 'FALLA') + ' ' + que); if (!ok) fallas.push(que); };
 const espera = ms => new Promise(r => setTimeout(r, ms));
+/* los «…» de un mensaje: aparecen al pasar el mouse. Si justo llega otro mensaje, la lista se acomoda: se pasa el mouse de nuevo */
+const opciones = async (p, id) => { for (let i = 0; i < 6; i++) { try { await p.hover(`#pChat .burbuja[data-id="${id}"]`, { timeout: 3000 }); await p.click(`#pChat .burbuja[data-id="${id}"] .b-acc`, { timeout: 1500 }); return; } catch (e) { await p.waitForTimeout(300); } } throw new Error('no se pudieron abrir las opciones de ' + id); };
 const datos = fs.mkdtempSync(path.join(os.tmpdir(), 'alo-puentes-'));
 fs.writeFileSync(path.join(datos, 'config.json'), JSON.stringify({ nombre_servidor: 'alo', puerto: PUERTO, invitacion: 'ALO-PUEN-TE22' }));
 let proceso = null;
@@ -157,15 +159,13 @@ async function pruebas07(a, chatAna) {
   await a.fill('#pChat textarea', 'te respondo mal'); await a.keyboard.press('Enter');
   await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'te respondo mal' && /^\$/.test(m.id)), chatAna, 10000);
   const mal = await a.evaluate(id => App._S.chats[id].mensajes.find(m => m.texto === 'te respondo mal').id, chatAna);
-  await a.hover(`#pChat .burbuja[data-id="${mal}"]`);
-  await a.click(`#pChat .burbuja[data-id="${mal}"] .b-acc`);
+  await opciones(a, mal);
   await a.click('.menu-msj [data-m="editar"]');
   revisar(await a.evaluate(() => /Editando/.test(document.querySelector('#pChat .c-responde').textContent) && document.querySelector('#pChat textarea').value === 'te respondo mal'), 'editar: el texto vuelve a la cajita con «Editando tu mensaje»');
   await a.fill('#pChat textarea', 'te respondo bien'); await a.keyboard.press('Enter');
   revisar(await hasta(a, x => App._S.chats[x[0]].mensajes.some(m => m.id === x[1] && m.texto === 'te respondo bien' && m.editado), [chatAna, mal], 8000), 'el mensaje queda editado');
   /* eliminar para mí */
-  await a.hover(`#pChat .burbuja[data-id="${mal}"]`);
-  await a.click(`#pChat .burbuja[data-id="${mal}"] .b-acc`);
+  await opciones(a, mal);
   await a.click('.menu-msj [data-m="ocultar"]');
   revisar(await hasta(a, x => !document.querySelector(`#pChat .burbuja[data-id="${x}"]`), mal), '«Eliminar para mí» lo saca de tu vista');
   /* visor de fotos: zoom con la rueda y Esc */
@@ -431,13 +431,11 @@ async function pruebas07(a, chatAna) {
     await a.fill('#pChat textarea', 'hola Ana desde Aló!'); await a.keyboard.press('Enter');
     revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'eco: hola Ana desde Aló!'), chatAna, 15000), 'lo que mandas llega a la red (Ana contesta el eco)');
     const idAna = await a.evaluate(id => App._S.chats[id].mensajes.find(m => /Soy Ana/.test(m.texto)).id, chatAna);
-    await a.hover(`#pChat .burbuja[data-id="${idAna}"]`);
-    await a.click(`#pChat .burbuja[data-id="${idAna}"] .b-acc`);
+    await opciones(a, idAna);
     revisar(await a.isVisible('.menu-msj'), 'el menú del mensaje se abre (reacciones y responder)');
     await a.click('.menu-msj [data-r="👍"]');
     revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'vi tu reacción 👍'), chatAna, 15000), 'tu reacción 👍 llega a la red');
-    await a.hover(`#pChat .burbuja[data-id="${idAna}"]`);
-    await a.click(`#pChat .burbuja[data-id="${idAna}"] .b-acc`);
+    await opciones(a, idAna);
     await a.click('.menu-msj [data-m="responder"]');
     revisar(await a.isVisible('#pChat .c-responde'), 'aparece «Respondiendo a…» arriba del cuadro de texto');
     await a.fill('#pChat textarea', 'te respondo'); await a.keyboard.press('Enter');
@@ -449,8 +447,8 @@ async function pruebas07(a, chatAna) {
     revisar(await a.evaluate(id => App._S.chats[id].mensajes.some(m => m.de === 'yo' && m.media && m.media.tipo === 'imagen' && /^\$/.test(m.id)), chatAna), 'tu foto queda en el chat como enviada');
     const mio = await a.evaluate(id => App._S.chats[id].mensajes.find(m => m.texto === 'hola Ana desde Aló!').id, chatAna);
     a.once('dialog', d => d.accept());
-    await a.hover(`#pChat .burbuja[data-id="${mio}"]`);
-    await a.click(`#pChat .burbuja[data-id="${mio}"] .b-acc`);
+    await a.waitForTimeout(600); /* el mensaje que acaba de llegar termina de acomodarse */
+    await opciones(a, mio);
     await a.click('.menu-msj [data-m="borrar"]');
     revisar(await hasta(a, (x) => App._S.chats[x[0]].mensajes.some(m => m.id === x[1] && m.borrado), [chatAna, mio], 10000), 'borras tu mensaje para todos');
     await a.waitForTimeout(400);

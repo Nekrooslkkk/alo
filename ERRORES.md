@@ -32,6 +32,20 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.0 · 22 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| «El celu depende de que el PC esté prendido» | El servidor vivía solo en el PC | El mismo servidor (y los puentes) corre adentro del celu: `Motor.java`, `servidor/copia.go`, `servidor/enlace.go` |
+| «Mi propio estado de Instagram sale como si fuera otra persona» | Instagram manda tus historias mezcladas con las de los demás | El puente las marca (`mia`) y van en «Mi estado», con cuántos la vieron |
+| «El botón de llamar por Instagram me manda a iniciar sesión» | La ventana de llamada partía sin sesión | Entra con la que ya tiene el puente. Falta confirmarlo con una llamada de verdad |
+| «Este mensaje no se puede ver, abre la app» | El puente avisa en inglés lo que no entiende | `js/avisos-red.js`: lo dice en chileno y rescata el enlace cuando viene |
+| «Los videos se veían en negro» | WhatsApp manda la portada adentro del mensaje y el puente la botaba | Se guarda la portada; si no viene, Aló! saca un cuadro del mismo video |
+| «En los grupos no se nota quién habla» | Solo un nombre chico y una barra | Tarjeta con el color, la letra y el nombre de cada persona |
+| «Los avisos del celu son gigantes» | La misma ventana del PC | Barrita de una línea |
+
+**Los encontró la revisión:** la clave de administración se leía cortada en Android; dos puentes bajándose juntos se pisaban en un celu lento; el mapa
+salía vacío aunque la prueba decía «todo bien» (ahora la prueba mira que se dibuje).
+
 ### 0.8.1 · 22 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|
