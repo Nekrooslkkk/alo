@@ -1,6 +1,9 @@
 // ALÓ! · pkg/igconnector/alo.go (lo copia scripts/parchar_puentes.py dentro de mautrix-meta al armar los puentes)
 // Lo que Aló! le pide a Instagram por GET/POST /_matrix/provision/v3/alo/{que}:
 //   historias → las historias de la gente que sigues (con el usuario de Matrix de cada uno, para calzarla con su chat).
+//               Las tuyas vienen marcadas con «mia» (0.9): van en «Mi estado», no como si fueras otra persona.
+//   sesion    → las cookies de tu sesión, para que la ventana de llamadas no te pida entrar de nuevo (0.9). El Servidor de
+//               Aló! NO la deja pasar a la app: solo se la entrega a Aló!.exe o a la APK con la clave de administración.
 // Guarda la respuesta 10 minutos: pedirle a Instagram cada rato es la forma más rápida de que te miren raro.
 
 package igconnector
@@ -15,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
 	"go.mau.fi/mautrix-meta/pkg/instameow"
+	"go.mau.fi/mautrix-meta/pkg/messagix/cookies"
 	"go.mau.fi/mautrix-meta/pkg/metaid"
 )
 
@@ -32,6 +36,18 @@ func (ic *IGClient) AloPedir(ctx context.Context, que string, r *http.Request) (
 	switch que {
 	case "historias":
 		return ic.aloHistorias(ctx, r.URL.Query().Get("fresco") == "1")
+	case "sesion":
+		c := ic.LoginMeta.Cookies
+		if c == nil {
+			return nil, mautrix.MNotFound.WithMessage("Instagram no está conectado")
+		}
+		s := map[string]string{}
+		for _, n := range append(append([]cookies.MetaCookieName{}, cookies.IGRequiredCookies...), cookies.IGOptionalCookies...) {
+			if v := c.Get(n); v != "" {
+				s[string(n)] = v
+			}
+		}
+		return map[string]any{"cookies": s}, nil
 	}
 	return nil, mautrix.MUnrecognized.WithMessage("Instagram no tiene " + que)
 }
@@ -55,8 +71,15 @@ func (ic *IGClient) aloHistorias(ctx context.Context, fresco bool) (any, error) 
 		return nil, err
 	}
 	/* el FBID de cada persona es el que usa su chat en Aló! (@instagram_FBID); si no lo sabemos, se pregunta (máx. 25) */
-	preguntas := 0
+	preguntas, yo := 0, ""
+	if ic.LoginMeta.Cookies != nil {
+		yo = ic.LoginMeta.Cookies.Get(cookies.IGCookieDSUserID)
+	}
 	for i := range personas {
+		if yo != "" && personas[i].PK == yo {
+			personas[i].Mia = true
+			continue
+		}
 		fbid, _ := ic.Main.DB.GetFBIDForIGUser(ctx, personas[i].PK)
 		if fbid == 0 && ic.Client.HasNativeSession() && preguntas < 25 {
 			preguntas++

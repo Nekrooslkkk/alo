@@ -2013,3 +2013,10 @@ button.ig-hablar:hover>svg,button.ig-hablar:focus-visible>svg{opacity:1}
 .m-video .m-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .m-video .mv-txt{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 5px;text-align:left;font-size:11.5px;color:#fff;text-shadow:0 1px 3px #000;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.72))}
 @media (max-width:760px){.grupo.de-grupo{padding-left:48px!important}.grupo.de-grupo .g-quien b,.grupo.de-grupo .g-hablar{font-size:15.5px}:root:not(.globos-chat) .grupo.el{margin-right:14px}:root:not(.globos-chat) .grupo.yo{margin-left:26px}}
+.mt-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border:1px solid var(--linea);border-radius:var(--r);background:var(--cliente2)}
+.mt-switch span{display:flex;align-items:center;gap:10px;font-size:14px}
+.mt-switch img{width:30px;height:30px}
+.mt-switch i{position:relative;width:46px;height:25px;border-radius:13px;background:#59616b;animation:mtSw 2.6s ease-in-out infinite}
+.mt-switch i::after{content:"";position:absolute;left:3px;top:3px;width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.5);animation:mtSwP 2.6s ease-in-out infinite}
+@keyframes mtSw{0%,35%{background:#59616b}55%,100%{background:#4fb322}}
+@keyframes mtSwP{0%,35%{transform:none}55%,100%{transform:translateX(21px)}}

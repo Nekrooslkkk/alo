@@ -526,6 +526,15 @@ func crearAviso(datos, base string) {
 		}
 	})
 	_ = a.Bind("aloAvisoOcultar", func() { ocultarAviso() })
+	_ = a.Bind("aloAvisoTeclado", func(si bool) { tecladoAviso(si) })
+	/* contestaste o marcaste leído ahí mismo: lo hace la app, que está escondida pero andando */
+	_ = a.Bind("aloAvisoAccion", func(datos string) {
+		var m map[string]any
+		if w := ventanaActual(); w != nil && json.Unmarshal([]byte(datos), &m) == nil {
+			b, _ := json.Marshal(m)
+			w.Eval("window.aloDesdeAviso&&aloDesdeAviso(" + string(b) + ")")
+		}
+	})
 	_ = a.Bind("aloAvisoAbrir", func(chat string) {
 		ocultarAviso()
 		traerAlFrente()

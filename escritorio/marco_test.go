@@ -178,7 +178,7 @@ func TestMarco(t *testing.T) {
 	if r, _, _ := pSendMessage.Call(g, wmMouseActivate, h, 0); r != maNoActivate {
 		t.Fatalf("hacerle clic al globito no debería quitarle el foco a nadie (WM_MOUSEACTIVATE = %d)", r)
 	}
-	x, y, w, hh := lugarAviso()
+	x, y, w, hh := lugarAviso(126)
 	if a := areaUtil(); x+w > a.Right || y+hh > a.Bottom || x < a.Left || y < a.Top {
 		t.Fatalf("el globito debería quedar adentro del área útil %v, abajo a la derecha: %d,%d %dx%d", a, x, y, w, hh)
 	}

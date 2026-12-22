@@ -31,6 +31,7 @@ if [ -n "${ALO_APK_PRUEBA:-}" ]; then
   sed -i "s#e.put(\"ALO_SUPERVISADO\", \"1\");#e.put(\"ALO_SUPERVISADO\", \"1\"); e.put(\"ALO_PUENTE_PRUEBA\", \"1\"); e.put(\"ALO_DESCARGAS\", \"$ALO_APK_PRUEBA\");#" "$OUT/src/cl/nekrodeinas/alo/Motor.java"
   sed -i "s#web = new WebView(this);#WebView.setWebContentsDebuggingEnabled(true); web = new WebView(this);#" "$OUT/src/cl/nekrodeinas/alo/MainActivity.java"
   cp test/droide/Prueba.java "$OUT/src/cl/nekrodeinas/alo/"
+  sed -i 's#url.startsWith("https://")#url.startsWith("http")#' "$OUT/src/cl/nekrodeinas/alo/InstaladorApk.java"
   sed 's#</application>#<activity android:name=".Prueba" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:launchMode="singleInstance" android:excludeFromRecents="true" /></application>#' android/AndroidManifest.xml > "$OUT/manifiesto.xml"
 fi
 VC=$(echo "$VERSION" | awk -F. '{print $1*10000+$2*100+$3}')

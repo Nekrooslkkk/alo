@@ -51,7 +51,12 @@ final class InstaladorApk {
     }
 
     boolean sola() {
-        return Build.VERSION.SDK_INT >= 31 && !pregunta;
+        return Build.VERSION.SDK_INT >= 31 && !pregunta && permitida(act);
+    }
+
+    /** Android solo deja que Aló! se actualice sola si la persona le dio una vez el permiso «instalar apps desconocidas» */
+    static boolean permitida(Context c) {
+        return Build.VERSION.SDK_INT < 26 || c.getPackageManager().canRequestPackageInstalls();
     }
 
     boolean hayLista() {
@@ -108,6 +113,14 @@ final class InstaladorApk {
             public void run() {
                 try {
                     PackageInstaller pi = act.getPackageManager().getPackageInstaller();
+                    /* las que quedaron a medias (dijiste que no, o se cortó): si se juntan muchas, Android no deja crear más */
+                    for (PackageInstaller.SessionInfo v : pi.getMySessions()) {
+                        try {
+                            pi.abandonSession(v.getSessionId());
+                        } catch (Exception x) {
+                            /* ya no estaba */
+                        }
+                    }
                     PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                     p.setAppPackageName(act.getPackageName());
                     p.setSize(f.length());

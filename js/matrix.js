@@ -374,11 +374,11 @@ const Matrix = (() => {
     } catch (e) { App.anotarError("estados de WhatsApp: " + e.message); }
   }
   function estadoDeWhatsApp(s, e) {
-    if (e.type !== "m.room.message" || e.sender === ses.usuario || !e.content || !e.content.msgtype) return;
+    if (e.type !== "m.room.message" || !e.content || !e.content.msgtype) return;
     diag.estados++;
     if (Date.now() - (e.origin_server_ts || 0) > 24 * 3600 * 1000) diag.estadosViejos++;
     if (e.unsigned && e.unsigned.redacted_because) return App.quitarHistoria(e.event_id);
-    const c = e.content, t = e.origin_server_ts || Date.now();
+    const c = e.content, t = e.origin_server_ts || Date.now(), mia = e.sender === ses.usuario;
     if (Date.now() - t > 24 * 3600 * 1000) return;
     const dm = Object.values(salas).find(x => x.otro === e.sender && !x.estados && !x.oculta);
     const h = { id: e.event_id, t, red: "wa", sala: s.id, evento: e.event_id, redes: ["wa"] };
@@ -386,6 +386,7 @@ const Matrix = (() => {
       h.mxc = c.url; h.tipoMedio = c.msgtype === "m.video" ? "video" : "imagen";
       h.texto = c.filename && c.body && c.body !== c.filename ? c.body : "";
     } else h.texto = textoDe(c);
+    if (mia) return App.miHistoriaRecibida(h, e.unsigned && e.unsigned.transaction_id);
     const nombre = nombreDe(s)(e.sender).replace(/^~\s*/, "");
     App.historiaRecibida({ contacto: dm ? "mx:" + dm.id : "mxp:" + e.sender, persona: "mx:" + e.sender, nombre, red: "wa", foto: null }, h);
   }
@@ -405,7 +406,7 @@ const Matrix = (() => {
         const h = { id: red + ":" + it.id, t: it.t, red, redes: [red], deRed: true, tipoMedio: it.tipo === "video" ? "video" : "imagen" };
         if (h.tipoMedio === "video") { h.video = medio(it.url); h.miniatura = medio(it.miniatura); } else h.foto = medio(it.url);
         ids.add(h.id);
-        App.historiaRecibida(info, h);
+        if (p.mia) { h.vistas = it.vistas || 0; App.miHistoriaRecibida(h); } else App.historiaRecibida(info, h);
       });
     });
     App.limpiarHistorias(red, ids);
@@ -560,7 +561,7 @@ const Matrix = (() => {
     } else m.texto = textoDe(c) || (MEDIOS[c.msgtype] ? "📎 " + (c.body || "Archivo") : "");
     if (c["cl.alo.lugar"]) { const l = c["cl.alo.lugar"]; if (isFinite(l.lat) && isFinite(l.lon)) { m.lugar = { lat: +l.lat, lon: +l.lon, nombre: String(l.nombre || "").slice(0, 120), dir: "" }; m.media = null; m.texto = ""; } }
     if (!m.media && !m.lugar && m.texto) { const l = Mapa.deTexto(m.texto); if (l) { m.lugar = l; if (l.solo) m.texto = ""; } }
-    if (c.msgtype === "m.notice") m.aviso = true;
+    if (c.msgtype === "m.notice") { m.aviso = true; const a = AvisosRed.leer(m.texto, c, s.red); if (a) { m.avisoRed = a; m.texto = a.texto; } }
     const resp = rel["m.in_reply_to"] && rel["m.in_reply_to"].event_id;
     if (resp) m.responde = resp;
     const ci = c["cl.alo.cita"];

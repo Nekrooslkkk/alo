@@ -498,6 +498,21 @@ public class MainActivity extends Activity {
             return s;
         }
 
+        /* 0.9 · ¿Aló! se puede actualizar sola? "si", "permiso" (falta darlo, una vez) o "no" (Android 11 o más viejo: un toque) */
+        @JavascriptInterface
+        public String actualizaSola() {
+            return Build.VERSION.SDK_INT < 31 ? "no" : InstaladorApk.permitida(MainActivity.this) ? "si" : "permiso";
+        }
+
+        @JavascriptInterface
+        public void dejarActualizar() {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                /* ese celu no tiene esa pantalla */
+            }
+        }
+
         /* 0.9 · Aló! sin el PC: el servidor adentro de este celu (Motor.java) */
         @JavascriptInterface
         public String motor() {

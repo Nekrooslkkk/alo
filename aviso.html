@@ -43,45 +43,91 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0c0f;font:12px Taho
 .claro .cap b{color:#000;text-shadow:0 0 8px #fff,0 0 4px #fff}
 .claro .cuerpo{background:linear-gradient(180deg,#fff,#f0f4f9);border-color:#8ea6bf}
 .claro .txt b{color:#111}.claro .txt span{color:#3c4a58}
+/* 0.9 · la ventanita se puede usar: contestar, reaccionar, marcar leído o hablar, sin abrir Aló! */
+.av i{position:absolute;right:-1px;bottom:-1px;width:21px;height:21px}
+.av i svg{width:21px;height:21px;display:block;filter:drop-shadow(0 1px 2px #000)}
+.lista{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:0;max-height:52px;overflow:hidden}
+.lista span{-webkit-line-clamp:1}.lista span:only-child{-webkit-line-clamp:3}
+.lista em{font-style:normal;color:#fff}
+.claro .lista em{color:#111}
+.acc{display:flex;gap:5px;padding-top:5px;height:33px;flex:none}
+.acc[hidden]{display:none}
+.acc input{flex:1;min-width:0;height:28px;padding:0 9px;border:1px solid #000;border-radius:2px;background:#08090b;color:#fff;font:13px Tahoma,"Alo Sans",sans-serif;box-shadow:inset 0 2px 6px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.14);outline:0}
+.acc input:focus{box-shadow:inset 0 2px 6px rgba(0,0,0,.9),0 0 0 1px rgba(104,186,255,.9),0 0 10px rgba(104,186,255,.5)}
+.claro .acc input{background:#fff;color:#111;border-color:#8ea6bf;box-shadow:inset 0 1px 4px rgba(20,50,90,.3)}
+.acc button{flex:none;min-width:30px;height:28px;padding:0 7px;border:1px solid #050607;border-radius:2px;color:#fff;font:12px Tahoma,"Alo Sans",sans-serif;cursor:pointer;
+  background:linear-gradient(180deg,#5a6069 0%,#373b42 48%,#1f2226 50%,#30343a 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.17)}
+.acc button:hover{background:linear-gradient(180deg,#8fc7f5 0%,#3b83d6 48%,#1455ad 50%,#3f9be8 100%)}
+.claro .acc button{color:#111;border-color:#7c93ab;background:linear-gradient(180deg,#fff,#e6eff8 48%,#cfe0f0 50%,#e4eef8)}
+.acc .manda{background:linear-gradient(180deg,#8fc7f5 0%,#3b83d6 48%,#1455ad 50%,#3f9be8 100%);color:#fff}
+.ok .acc{display:none}
+.ok .cuerpo{cursor:default}
+.vida{position:absolute;left:6px;right:6px;bottom:1px;height:3px;overflow:hidden;border-radius:2px}
+.vida i{display:block;height:100%;background:linear-gradient(90deg,#4fbf3a,#b9f58c);transform-origin:0 50%;animation:vida var(--dura,9s) linear forwards}
+.t:hover .vida i,.t:focus-within .vida i{animation-play-state:paused}
+@keyframes vida{to{transform:scaleX(0)}}
 </style>
 </head>
 <body>
 <div class="t" id="t" hidden>
   <div class="cap"><img src="img/logo.svg" alt=""><b id="titulo">Aló!</b><button class="x" id="x" type="button" aria-label="Cerrar aviso"><svg viewBox="0 0 15 13"><path d="M3.3 1.6 7.5 5l4.2-3.4 1.6 1.6L9.4 6.5l3.9 3.3-1.6 1.6-4.2-3.4-4.2 3.4-1.6-1.6 3.9-3.3L1.7 3.2Z"/></svg></button></div>
-  <div class="cuerpo" id="cuerpo"><span class="av" id="av"></span><span class="txt"><b id="quien"></b><span id="texto"></span></span><span class="red" id="red"></span></div>
+  <div class="cuerpo" id="cuerpo"><span class="av" id="av"></span><span class="txt"><b id="quien"></b><span class="lista" id="texto"></span></span></div>
+  <form class="acc" id="acc" hidden><input id="resp" type="text" autocomplete="off" maxlength="2000"><button class="manda" type="submit" title="Enviar (Enter)">Enviar</button><button type="button" id="gusta" title="Me gusta">👍</button><button type="button" id="leido" title="Marcar como leído">✓</button></form>
+  <div class="vida"><i></i></div>
 </div>
 <script>
 "use strict";
 (() => {
   const $ = id => document.getElementById(id), t = $("t");
-  const LETRA = { wa: "W", ig: "I", fb: "M", tg: "T", alo: "A", mail: "@", otro: "•" };
-  let datos = {}, fin = 0;
-  const llamar = (f, ...a) => { try { if (typeof window[f] === "function") window[f](...a); } catch (e) { /* sin Windows */ } };
+  let datos = {}, fin = 0, lista = [];
+  const DURA = 9000;
+  const llamar = (f, ...a) => { try { if (typeof window[f] === "function") return window[f](...a); } catch (e) { /* sin Windows */ } };
+  /* los dibujos de cada app son los mismos de Aló! (index.html ▸ #r-wa, #r-ig…) */
+  let dibujos = null;
+  const traerDibujos = () => dibujos || (dibujos = fetch("index.html").then(r => r.text()).then(h => { const d = new DOMParser().parseFromString(h, "text/html"), s = document.createElement("div"); s.style.cssText = "position:absolute;width:0;height:0;overflow:hidden"; const v = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.querySelectorAll('svg defs, symbol[id^="r-"]').forEach(x => v.appendChild(document.importNode(x, true))); s.appendChild(v); document.body.appendChild(s); }).catch(() => {}));
   function ocultar() {
-    clearTimeout(fin);
+    clearTimeout(fin); lista = [];
     t.classList.remove("sube"); t.classList.add("baja");
-    setTimeout(() => { t.hidden = true; llamar("aloAvisoOcultar"); }, 240);
+    setTimeout(() => { if (t.classList.contains("baja")) { t.hidden = true; llamar("aloAvisoOcultar"); } }, 240);
   }
+  const ocupada = () => document.activeElement === $("resp") && $("resp").value.trim();
+  function reloj(ms) { clearTimeout(fin); t.style.setProperty("--dura", ms + "ms"); const v = t.querySelector(".vida i"); v.style.animation = "none"; void v.offsetWidth; v.style.animation = ""; fin = setTimeout(() => (ocupada() || (t.matches(":hover") && !t.classList.contains("ok")) ? reloj(ms) : ocultar()), ms); }
   window.mostrar = d => {
-    datos = d || {};
-    document.documentElement.className = datos.tema === "claro" ? "claro" : "";
-    $("titulo").textContent = datos.titulo || "Aló!";
-    $("quien").textContent = datos.quien ? datos.quien + " dice:" : "";
-    $("texto").textContent = datos.texto || "";
+    d = d || {};
+    /* si te están escribiendo del mismo chat, se juntan; y si estás contestando, no te lo cambia por otro */
+    if (!t.hidden && ocupada() && d.chat !== datos.chat) return;
+    const mismo = !t.hidden && d.chat && d.chat === datos.chat && !t.classList.contains("baja");
+    datos = d;
+    lista = (mismo ? lista : []).concat([d.texto || ""]).slice(-3);
+    document.documentElement.className = d.tema === "claro" ? "claro" : "";
+    t.classList.remove("ok");
+    $("titulo").textContent = d.titulo || "Aló!";
+    $("quien").textContent = d.quien ? d.quien + " dice:" : "";
+    $("texto").textContent = "";
+    lista.forEach(x => { const s = document.createElement("span"); s.textContent = x; $("texto").appendChild(s); });
     const av = $("av");
     av.textContent = "";
-    if (datos.foto && /^data:image\//.test(datos.foto)) { const i = new Image(); i.alt = ""; i.src = datos.foto; av.appendChild(i); } else av.textContent = datos.inicial || "A";
-    const r = LETRA[datos.red] ? datos.red : "alo";
-    $("red").className = "red r-" + r; $("red").textContent = LETRA[r];
+    if (d.foto && /^data:image\//.test(d.foto)) { const i = new Image(); i.alt = ""; i.src = d.foto; av.appendChild(i); } else av.textContent = d.inicial || "A";
+    if (/^(wa|ig|fb|tg|mail)$/.test(d.red || "")) { const l = document.createElement("i"); l.innerHTML = '<svg viewBox="0 0 32 32"><use href="#r-' + d.red + '"/></svg>'; av.appendChild(l); traerDibujos(); }
+    $("acc").hidden = !d.responde;
+    if (!mismo) { $("resp").value = ""; $("resp").placeholder = d.responde ? "Responder…" : ""; }
     t.hidden = false;
-    t.classList.remove("baja", "sube"); void t.offsetWidth; t.classList.add("sube");
-    clearTimeout(fin); fin = setTimeout(ocultar, 7000);
+    if (!mismo) { t.classList.remove("baja", "sube"); void t.offsetWidth; t.classList.add("sube"); }
+    reloj(DURA);
   };
-  t.addEventListener("mouseenter", () => clearTimeout(fin));
-  t.addEventListener("mouseleave", () => { clearTimeout(fin); fin = setTimeout(ocultar, 2500); });
+  const mandar = (que, texto) => { llamar("aloAvisoAccion", JSON.stringify({ chat: datos.chat, que, texto: texto || "" })); };
+  function listo(texto) { lista = []; t.classList.add("ok"); $("quien").textContent = "Tú:"; $("texto").textContent = ""; const s = document.createElement("span"); s.textContent = texto; $("texto").appendChild(s); $("resp").blur(); $("resp").value = ""; reloj(1400); }
+  $("acc").addEventListener("submit", e => { e.preventDefault(); const x = $("resp").value.trim(); if (!x) return; mandar("responder", x); listo(x); });
+  $("gusta").addEventListener("click", () => { mandar("responder", "👍"); listo("👍"); });
+  $("leido").addEventListener("click", () => { mandar("leido"); ocultar(); });
+  /* la ventanita no le quita el teclado a lo que estabas haciendo, salvo que quieras escribir aquí */
+  $("resp").addEventListener("pointerdown", () => llamar("aloAvisoTeclado", true));
+  $("resp").addEventListener("blur", () => llamar("aloAvisoTeclado", false));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") ocultar(); });
+  t.addEventListener("mouseleave", () => { if (!ocupada()) reloj(3500); });
   $("x").addEventListener("click", e => { e.stopPropagation(); ocultar(); });
-  $("cuerpo").addEventListener("click", () => { clearTimeout(fin); t.hidden = true; llamar("aloAvisoAbrir", datos.chat || ""); });
-  window.addEventListener("load", () => llamar("aloAvisoListo"));
+  $("cuerpo").addEventListener("click", () => { if (t.classList.contains("ok")) return; clearTimeout(fin); t.hidden = true; llamar("aloAvisoAbrir", datos.chat || ""); });
+  window.addEventListener("load", () => { llamar("aloAvisoListo"); traerDibujos(); });
 })();
 </script>
 </body>

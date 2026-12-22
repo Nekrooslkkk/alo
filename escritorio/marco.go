@@ -754,7 +754,26 @@ var (
 	avisoListo        bool
 	avisoPendiente    string
 	avisoMostrable    = true
+	avisoEscribe      bool // tocaste «Responder…»: la ventanita necesita el teclado
 )
+
+/* deja (o no) que la ventanita reciba el teclado */
+func tecladoAviso(si bool) {
+	if hwndAviso == 0 || avisoEscribe == si {
+		return
+	}
+	avisoEscribe = si
+	ex, _, _ := pGetWindowLongPtr.Call(hwndAviso, idx(gwlExStyle))
+	if si {
+		ex &^= wsExNoActivate
+	} else {
+		ex |= wsExNoActivate
+	}
+	pSetWindowLongPtr.Call(hwndAviso, idx(gwlExStyle), ex)
+	if si {
+		pFrente.Call(hwndAviso)
+	}
+}
 
 func procAviso(hwnd, msg, wp, lp uintptr) uintptr {
 	switch msg {
@@ -763,7 +782,9 @@ func procAviso(hwnd, msg, wp, lp uintptr) uintptr {
 			noMostrar(lp)
 		}
 	case wmMouseActivate:
-		return maNoActivate // hacerle clic no le quita el foco a lo que estabas haciendo
+		if !avisoEscribe {
+			return maNoActivate // hacerle clic no le quita el foco a lo que estabas haciendo (salvo que vayas a contestar ahí)
+		}
 	case wmClose:
 		pMostrar.Call(hwnd, swHide)
 		return 0
@@ -790,14 +811,14 @@ func prepararAviso(hwnd uintptr) {
 }
 
 /* dónde va el globito: abajo a la derecha de la pantalla donde está Aló!, sobre la barra de tareas */
-func lugarAviso() (x, y, w, h int32) {
+func lugarAviso(alto int32) (x, y, w, h int32) {
 	dpi := uint32(96)
 	if pGetDpiForWindow.Find() == nil {
 		if d, _, _ := pGetDpiForWindow.Call(hwndAviso); d != 0 {
 			dpi = uint32(d)
 		}
 	}
-	w, h = int32(330*dpi/96), int32(126*dpi/96)
+	w, h = int32(360*dpi/96), alto*int32(dpi)/96
 	area := rect{0, 0, 1280, 720}
 	if mon, _, _ := pMonitorFromWindow.Call(hwndPrincipal, monitorNearest); mon != 0 {
 		mi := monitorInfo{CbSize: uint32(unsafe.Sizeof(monitorInfo{}))}
@@ -830,11 +851,16 @@ func mostrarAviso(datos string) {
 	}
 	avisoW.Eval("window.mostrar&&mostrar(" + datos + ")")
 	avisoMostrable = true
-	x, y, w, h := lugarAviso()
+	alto := int32(126)
+	if m["responde"] == true {
+		alto = 160 // con la fila para contestar
+	}
+	x, y, w, h := lugarAviso(alto)
 	pSetWindowPos.Call(hwndAviso, hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpNoActivate|swpShowWindow)
 }
 
 func ocultarAviso() {
+	tecladoAviso(false)
 	if hwndAviso != 0 {
 		pMostrar.Call(hwndAviso, swHide)
 	}

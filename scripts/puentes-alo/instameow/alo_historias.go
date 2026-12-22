@@ -28,6 +28,7 @@ type AloHistoria struct {
 	Vence     int64  `json:"vence,omitempty"`
 	Ancho     int    `json:"ancho,omitempty"`
 	Alto      int    `json:"alto,omitempty"`
+	Vistas    int    `json:"vistas,omitempty"` // cuánta gente la vio (solo en las tuyas)
 }
 
 type AloPersonaHistorias struct {
@@ -40,6 +41,7 @@ type AloPersonaHistorias struct {
 	Visto   int64         `json:"visto,omitempty"`
 	Ultima  int64         `json:"ultima,omitempty"`
 	Items   []AloHistoria `json:"items"`
+	Mia     bool          `json:"mia,omitempty"` // es la tuya
 }
 
 /* los IDs de Instagram llegan a veces como número y a veces como texto: siempre texto (sin perder dígitos) */
@@ -70,7 +72,9 @@ type aloMedio struct {
 	ImageVersions2 struct {
 		Candidates []aloVersion `json:"candidates"`
 	} `json:"image_versions2"`
-	VideoVersions []aloVersion `json:"video_versions"`
+	VideoVersions    []aloVersion `json:"video_versions"`
+	ViewerCount      int          `json:"viewer_count"`
+	TotalViewerCount int          `json:"total_viewer_count"`
 }
 
 type aloReel struct {
@@ -190,7 +194,7 @@ func aloPersona(r aloReel) AloPersonaHistorias {
 	for _, m := range r.Items {
 		img := aloMejor(m.ImageVersions2.Candidates)
 		h := AloHistoria{ID: string(m.ID), Tipo: "imagen", URL: img.URL, T: m.TakenAt * 1000, Vence: m.ExpiringAt * 1000,
-			Ancho: m.OriginalWidth, Alto: m.OriginalHeight}
+			Ancho: m.OriginalWidth, Alto: m.OriginalHeight, Vistas: max(m.ViewerCount, m.TotalViewerCount)}
 		if h.ID == "" {
 			h.ID = string(m.PK)
 		}

@@ -37,6 +37,26 @@ const PAGINA = `<!doctype html><html><body><header>
       await p.close();
     }
   }
+  /* 0.9 · entrar con la sesión del puente, la cortina de Aló! y la ventanita de la llamada */
+  const revisar = (ok, que) => { if (!ok) fallas++; console.log((ok ? 'OK    ' : 'FALLA ') + que); };
+  const c = await b.newContext(), p = await c.newPage(); let conSesion = false;
+  await c.addInitScript(scriptGo);
+  await c.exposeBinding('aloIgEntrar', async (o, destino) => { await c.addCookies([{ name: 'sessionid', value: 'x', domain: '.instagram.com', path: '/' }]); conSesion = true; setTimeout(() => p.goto(destino || 'https://www.instagram.com/direct/t/9/?alo_llamar=video&alo_nombre=Cami%20Rojas').catch(() => {}), 50); /* Aló!.exe recuerda adónde iba */ });
+  await c.route('https://www.instagram.com/**', r => { const u = new URL(r.request().url());
+    if (/^\/call/.test(u.pathname)) return r.fulfill({ contentType: 'text/html', body: '<button onclick="window.entro=1"><span>Iniciar llamada</span></button>' });
+    if (!conSesion && !/login/.test(u.pathname)) return r.fulfill({ status: 302, headers: { location: 'https://www.instagram.com/accounts/login/?next=x' } });
+    return r.fulfill({ contentType: 'text/html', body: /login/.test(u.pathname) ? '<body>Entra a Instagram</body>' : PAGINA }); });
+  await p.goto('https://www.instagram.com/direct/t/9/?alo_llamar=video&alo_nombre=Cami%20Rojas');
+  await p.waitForFunction(() => /direct/.test(location.pathname) && document.body.innerText.includes('Cami Rojas'), null, { timeout: 6000 }).catch(() => {});
+  revisar(/direct\/t\/9/.test(p.url()) && await p.evaluate(() => document.body.innerText.includes('Videollamada por Instagram')), 'si Instagram pide entrar, Aló! entra con tu sesión y vuelve al chat; mientras tanto se ve «Videollamada por Instagram…» con el nombre');
+  await p.waitForTimeout(1300);
+  revisar(await p.evaluate(() => window.clics && window.clics.length === 1 && window.clics[0] === 'video'), 'y llama solo');
+  await p.waitForTimeout(3700);
+  revisar(!(await p.evaluate(() => document.body.innerText.includes('Ver la página'))), 'la cortina se va cuando ya está llamando');
+  const q = await c.newPage(); await q.goto('https://www.instagram.com/call/?x=1'); await q.waitForTimeout(1200);
+  revisar(await q.evaluate(() => window.entro === 1), 'en la ventanita de la llamada, entra sola');
+  const v = await c.newPage(); await v.goto('https://www.instagram.com/direct/t/9/?alo_llamar=ver'); await v.waitForTimeout(1200);
+  revisar(await v.evaluate(() => !(window.clics || []).length && !document.body.innerText.includes('Llamando')), '«Verlo aquí» muestra el chat sin llamar a nadie');
   await b.close();
   console.log(fallas ? fallas + ' FALLAS' : 'TODO BIEN');
   process.exit(fallas ? 1 : 0);

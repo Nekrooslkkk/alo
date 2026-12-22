@@ -55,6 +55,27 @@ public class Prueba extends Activity {
                 ServicioAvisos.datos(this).edit().putBoolean("si", true).putString("hs", j.getString("hs")).putString("token", j.getString("token")).putString("dispositivo", j.getString("dispositivo")).putString("direcciones", "[]").putBoolean("oculto", j.optBoolean("oculto")).apply();
                 ServicioAvisos.partir(getApplicationContext());
                 return "avisando";
+            case "actualizar": // dato = url sha version
+                String[] d = dato.split(" ");
+                final InstaladorApk[] ins = new InstaladorApk[1];
+                final String[] que2 = {""};
+                ins[0] = new InstaladorApk(this, new InstaladorApk.Aviso() {
+                    public boolean aLaVista() {
+                        return false;
+                    }
+
+                    public void lista(String version, boolean sola) {
+                        que2[0] += "lista " + version + " sola=" + sola + "; ";
+                        ins[0].instalar();
+                    }
+
+                    public void falla(String porque) {
+                        que2[0] += "falla " + porque + "; ";
+                    }
+                });
+                ins[0].bajar(d[0], d[1], d[2]);
+                for (int i = 0; i < 100 && !que2[0].contains("falla"); i++) Thread.sleep(500);
+                return que2[0]; // si se instaló, a esta altura Android ya cerró esta versión
             case "parar":
                 Motor.parar(getApplicationContext());
                 return "parado";

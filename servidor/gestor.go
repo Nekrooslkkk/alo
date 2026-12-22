@@ -720,6 +720,28 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 		}
 		responder(w, 200, g.estado("telegram", ses.Usuario, true, false))
 	}))
+	/* 0.9 · la ventana de llamadas de Instagram entra con la sesión que ya tiene el puente. Solo para Aló!.exe y la APK, en este
+	   mismo equipo y con la clave de administración: ni la app web ni otro equipo la pueden pedir */
+	m.HandleFunc("POST /_alo/admin/instagram", g.s.admin(func(w http.ResponseWriter, r *http.Request) {
+		var c struct{ Usuario string }
+		_ = leerJSON(r, &c)
+		g.mu.Lock()
+		p := g.vivos["instagram"]
+		listo := p != nil && p.estado == "listo"
+		g.mu.Unlock()
+		if !listo {
+			fallo(w, 503, "ALO_PUENTE_APAGADO", "Instagram no está encendido")
+			return
+		}
+		b, cod, err := g.pedir(p, "GET", "v3/alo/sesion", c.Usuario, nil)
+		if err != nil || cod != 200 {
+			fallo(w, 404, "M_NOT_FOUND", "Instagram no está conectado")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(b)
+	}))
 	/* el inicio de sesión: la app le habla al puente a través del servidor, siempre a nombre de quien pide */
 	m.HandleFunc("/_alo/puentes/{id}/v3/{resto...}", g.s.auth(g.pasar))
 }
@@ -735,7 +757,7 @@ func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 			break
 		}
 	}
-	if !ok || strings.Contains(resto, "..") || g.s.esFantasma(ses.Usuario) {
+	if !ok || strings.Contains(resto, "..") || g.s.esFantasma(ses.Usuario) || resto == "alo/sesion" || resto == "alo/copia" { // esas dos no salen del servidor
 		fallo(w, 404, "M_UNRECOGNIZED", "Eso no se le puede pedir al puente")
 		return
 	}

@@ -51,7 +51,7 @@ const Actualizar = (() => {
   async function aplicar(aMano) {
     if (!pend || pend.yendo) return;
     const p = pend;
-    if (p.que === "apk") { if (aMano || !p.sola) { if (window.AloAndroid.instalarLista) window.AloAndroid.instalarLista(); else window.AloAndroid.instalarApk(p.url, p.v); } return; } /* si es sola, la APK la pone al salir */
+    if (p.que === "apk") { if (sola() === "permiso") return pedirPermiso(); if (aMano || !p.sola) { if (window.AloAndroid.instalarLista) window.AloAndroid.instalarLista(); else window.AloAndroid.instalarApk(p.url, p.v); } return; } /* si es sola, la APK la pone al salir */
     p.yendo = true;
     contar(p); recordar();
     if (p.que === "ventana") { boton("Reabriendo…"); return window.aloReiniciar(); }
@@ -84,6 +84,16 @@ const Actualizar = (() => {
     if (document.visibilityState === "hidden") dedo = 0;
     if (!no && !agotada(pend)) return aplicar(false);
     if (Date.now() - pend.desde > PACIENCIA) boton();
+  }
+  /* 0.9 · Android deja que Aló! se actualice sola (12 o más nuevo) si le das ese permiso UNA vez. Sin él, pregunta siempre */
+  const sola = () => { try { return window.AloAndroid && window.AloAndroid.actualizaSola ? window.AloAndroid.actualizaSola() : ""; } catch (e) { return ""; } };
+  function pedirPermiso() {
+    Ventanas.abrir({ id: "permiso-act", titulo: "Que se actualice sola", icono: glifo("g-celu", ""), ancho: 400, alto: 330, sinMax: true, redimensionable: false, contenido: cuerpo => {
+      cuerpo.innerHTML = `<div class="mt"><p class="mt-intro">Dale este permiso una vez y Aló! se pone al día sola, sin preguntarte nunca más.</p>
+        <div class="mt-switch" aria-hidden="true"><span><img src="img/logo-chico.svg" alt=""><b>Permitir desde esta fuente</b></span><i></i></div>
+        <div class="le-botones"><button type="button" class="btn-aero" data-p="si">Dar permiso</button><button type="button" class="btn" data-p="no">Ahora no</button></div><p class="nota">Android se asegura de que cada versión venga firmada por Aló!: con esto no puede entrar otra app.</p></div>`;
+      cuerpo.onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; Ventanas.cerrar("permiso-act"); if (b.dataset.p === "si") window.AloAndroid.dejarActualizar(); else { Almacen.escribir("sinPermisoAct", Date.now()); if (pend && window.AloAndroid.instalarLista) window.AloAndroid.instalarLista(); } };
+    } });
   }
   /* hay algo nuevo listo para usar */
   function hay(que, v, extra = {}) {
@@ -123,7 +133,7 @@ const Actualizar = (() => {
   function iniciar() {
     window.AloActualizada = v => { if (mayor(v, VERSION)) hay("app", v); };
     window.AloExeNuevo = v => { if (!Entrada.llegoExe()) hay("ventana", v); };
-    window.AloApkLista = (v, sola) => { if (pend && pend.que === "apk" && pend.sola && !sola) pend = null; hay("apk", v, { sola }); };
+    window.AloApkLista = (v, sola) => { if (sola) { const b = $("#btnActualizar"); if (b) b.remove(); } if (pend && pend.que === "apk" && pend.sola && !sola) pend = null; hay("apk", v, { sola }); };
     window.AloApkFalla = t => App.anotarError("actualizar la APK: " + t);
     window.AloHayInstalador = () => {}; /* lo reemplaza lo de arriba */
     document.addEventListener("keydown", () => { tecla = Date.now(); }, true);
@@ -133,5 +143,5 @@ const Actualizar = (() => {
     setTimeout(revisar, 3000);
     setInterval(revisar, REVISA);
   }
-  return { iniciar, revisar, hay, volver, ocupado, boton: () => boton(), aplicar, pendiente: () => pend, mayor };
+  return { iniciar, revisar, sola, pedirPermiso, hay, volver, ocupado, boton: () => boton(), aplicar, pendiente: () => pend, mayor };
 })();
