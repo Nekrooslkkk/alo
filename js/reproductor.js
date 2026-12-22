@@ -934,10 +934,10 @@ const Reproductor = (() => {
       const ya = pl.ids.includes(pistaId);
       return `<button type="button" role="menuitem" data-pl="${esc(pl.id)}"><span class="marca-m">${ya ? "✓" : "+"}</span><span>${esc(pl.nombre)}</span></button>`;
     }).join("")}</div>`);
-    document.body.appendChild(pop);
+    docActivo().body.appendChild(pop);
     const r = ancla.getBoundingClientRect();
-    pop.style.left = Math.max(6, Math.min(r.left - 120, innerWidth - pop.offsetWidth - 8)) + "px";
-    pop.style.top = Math.min(r.bottom + 4, innerHeight - pop.offsetHeight - 8) + "px";
+    pop.style.left = Math.max(6, Math.min(r.left - 120, docActivo().defaultView.innerWidth - pop.offsetWidth - 8)) + "px";
+    pop.style.top = Math.min(r.bottom + 4, docActivo().defaultView.innerHeight - pop.offsetHeight - 8) + "px";
     const cerrar = ev => { if (!ev.target.closest(".rep-pop")) { pop.remove(); document.removeEventListener("click", cerrar, true); } };
     setTimeout(() => document.addEventListener("click", cerrar, true), 0);
     pop.addEventListener("click", ev => {

@@ -1,0 +1,72 @@
+/* ALÓ! · afuera.js — las ventanas de Aló! salen de la app y son ventanas de verdad de Windows (0.9.2): se mueven por todo el PC, se achican y se
+   minimizan. Contraparte de escritorio/ventanas.go. Cómo funciona: window.open() da una página en blanco del MISMO proceso; se le pone el diseño y se
+   muda ahí la ventana que antes flotaba adentro. El código sigue siendo uno solo (el de la principal), así que casi no pesa.
+   Lo que hay que saber al programar: un elemento puede vivir en otro documento. Para eso están docDe(), docActivo() y DOCS (js/util.js):
+   nada de document.body.appendChild() para un menú, y nada de innerWidth a secas. */
+"use strict";
+const Afuera = (() => {
+  const CFG = window.ALO_CONFIG || {}, HT = { o: 10, e: 11, n: 12, no: 13, ne: 14, s: 15, so: 16, se: 17 };
+  const vivas = new Map(), alNacer = []; /* id → { w, doc, v } */
+  let css = "";
+  const pedir = (accion, id, dato = "") => { try { return Promise.resolve(window.aloAfuera(accion, id, String(dato))).catch(() => "no"); } catch (e) { return Promise.resolve("no"); } };
+  const quiere = () => { try { return JSON.parse(localStorage.getItem("alo1_prefs") || "{}").ventanasAdentro !== true; } catch (e) { return true; } };
+  const puede = () => !!CFG.afuera && typeof window.aloAfuera === "function" && !!css && quiere() && !document.documentElement.classList.contains("en-login");
+
+  /* el diseño se copia una vez. Una ventana angosta no es un celular: las reglas de celular no corren aquí */
+  async function preparar() {
+    if (!CFG.afuera) return;
+    const hojas = $$('link[rel="stylesheet"]').filter(l => l.href.startsWith(location.origin));
+    const l = await Promise.all(hojas.map(h => fetch(h.href).then(r => r.text()).then(t => t.replace(/url\((["']?)(?!data:|https?:|#)([^)"']+)\1\)/g, (x, q, u) => `url("${new URL(u, h.href).href}")`)).catch(() => "")));
+    css = l.join("\n").replace(/@media \(max-width: ?760px\)/g, "@media (max-width:1px)").replace(/@media \(min-width: ?(761|981)px\)/g, "@media (min-width:1px)");
+  }
+
+  const lugares = () => Almacen.leer("lugaresVentanas", {}) || {};
+  const familia = id => String(id).split(":")[0]; /* todos los chats aparte comparten tamaño */
+
+  /* devuelve el documento donde va la ventana, o null (entonces va adentro, como siempre) */
+  function abrir(v, o) {
+    if (!puede()) return null;
+    const g = lugares()[o.id] || Object.assign({}, lugares()[familia(o.id)], { x: null }), an = Math.round(g.w || (o.ancho || 560) + 14), al = Math.round(g.h || (o.alto || 460) + 38);
+    const x = Math.round(g.x != null ? g.x : Math.max(24, (innerWidth - an) / 2 + (vivas.size % 6) * 30)), y = Math.round(g.y != null ? g.y : Math.max(24, (innerHeight - al) / 2 + (vivas.size % 6) * 26));
+    let w = null;
+    try { w = window.open(`about:blank#alo:${encodeURIComponent(o.id)}:${x},${y},${an},${al}:${encodeURIComponent(o.titulo || "Aló!")}`, "alo-" + o.id, `popup=1,left=${screenX + x},top=${screenY + y},width=${an},height=${al}`); if (!w || w.closed || !w.document) return null; } catch (e) { return null; }
+    const doc = w.document, raiz = document.documentElement;
+    doc.open(); doc.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title></title></head><body></body></html>'); doc.close();
+    doc.title = o.titulo || "Aló!";
+    const st = doc.createElement("style"); st.textContent = css; doc.head.appendChild(st);
+    $$("body > svg[aria-hidden]", document).slice(0, 3).forEach(s => doc.body.appendChild(doc.importNode(s, true))); /* los íconos */
+    const zona = doc.createElement("div"); zona.id = "afueraZona"; doc.body.appendChild(zona);
+    Object.entries(HT).forEach(([k, n]) => { const b = doc.createElement("i"); b.className = "af-borde af-" + k; b.addEventListener("pointerdown", e => { if (e.button === 0) { e.preventDefault(); pedir("redim", o.id, n); } }); doc.body.appendChild(b); });
+    const copiar = () => { const d = doc.documentElement; [...raiz.attributes].forEach(a => { if (a.name !== "class") d.setAttribute(a.name, a.value); }); d.className = raiz.className.replace(/\b(marco-propio|maximizada|en-login)\b/g, "") + " afuera" + (CFG.afuera.vidrio && !raiz.classList.contains("liviano") ? " vidrio-real" : "") + (v.max ? " af-max" : ""); d.setAttribute("style", raiz.getAttribute("style") || ""); };
+    copiar(); const ojo = new MutationObserver(copiar); ojo.observe(raiz, { attributes: true, attributeFilter: ["class", "style", "data-tema"] });
+    const f = { w, doc, v, ojo, copiar }; vivas.set(o.id, f); DOCS.add(doc);
+    ["pointerdown", "focusin", "keydown"].forEach(t => doc.addEventListener(t, () => ponerDocActivo(doc), true));
+    alNacer.forEach(fn => fn(doc, w));
+    return f;
+  }
+  /* ya está todo adentro: se muestra */
+  function lista(id) { pedir("lista", id); }
+  function barra(v, cap) {
+    const id = v.id;
+    cap.addEventListener("pointerdown", e => { if (e.button === 0 && e.detail < 2 && !e.target.closest("button,select,input,a")) pedir("arrastrar", id); });
+    cap.addEventListener("dblclick", e => { if (!e.target.closest("button")) pedir("max", id); });
+    cap.addEventListener("contextmenu", e => { e.preventDefault(); pedir("menu", id); });
+  }
+  function cerrar(id) {
+    const f = vivas.get(id); if (!f) return;
+    vivas.delete(id); DOCS.delete(f.doc); f.ojo.disconnect(); ponerDocActivo(document);
+    f.v.el.remove(); pedir("cerrar", id).then(r => { if (r !== "si") try { f.w.close(); } catch (e) { /* ya no estaba */ } });
+  }
+  /* lo que cuenta Windows de cada ventana */
+  window.AloAfuera = m => {
+    const f = vivas.get(m.id); if (!f) return;
+    if (m.que === "cerrar") Ventanas.cerrar(m.id);
+    else if (m.que === "foco") { if (m.foco) { ponerDocActivo(f.doc); Ventanas.enfocar(m.id, true); } else f.v.el.classList.remove("foco"); }
+    else if (m.que === "max") { f.v.max = m.max; f.v.el.classList.toggle("max", m.max); f.copiar(); }
+    else if (m.que === "lugar") { const l = lugares(), k = m.id; l[k] = { x: m.x, y: m.y, w: m.w, h: m.h }; l[familia(k)] = { w: m.w, h: m.h }; const ks = Object.keys(l); if (ks.length > 40) delete l[ks[0]]; Almacen.escribir("lugaresVentanas", l); }
+  };
+  window.addEventListener("focus", () => ponerDocActivo(document));
+  window.addEventListener("pagehide", () => vivas.forEach((f, id) => pedir("cerrar", id))); /* se recargó la app: que no queden huérfanas */
+
+  return { preparar, puede, abrir, lista, barra, cerrar, pedir, tiene: id => vivas.has(id), alNacer: fn => alNacer.push(fn), hay: () => !!CFG.afuera };
+})();

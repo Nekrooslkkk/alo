@@ -57,7 +57,7 @@ const Visor = (() => {
         <span class="vf-grupo"><button type="button" class="vf-b" data-f="girarI" title="Girar a la izquierda" aria-label="Girar a la izquierda">${G.girarI}</button>
           <button type="button" class="vf-b" data-f="girarD" title="Girar a la derecha" aria-label="Girar a la derecha">${G.girarD}</button></span>
       </div></div>`);
-    document.body.appendChild(el);
+    docActivo().body.appendChild(el);
     vf = { el, lista, k, z: 1, x: 0, y: 0, giro: 0, ajustado: true, toques: new Map(), presenta: 0 };
     const img = $(".vf-img", el), area = $(".vf-area", el);
     img.addEventListener("load", () => { $(".vf-cargando", el).hidden = true; ajustar(); });
@@ -235,9 +235,9 @@ const Visor = (() => {
   function menu(boton, items) {
     $$(".menu").forEach(m => m.remove());
     const m = nodo(`<div class="menu" role="menu">${items.map(([t], i) => (t === "-" ? "<hr>" : `<button type="button" role="menuitem" data-i="${i}">${esc(t)}</button>`)).join("")}</div>`);
-    document.body.appendChild(m);
+    docActivo().body.appendChild(m);
     const r = boton.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
-    m.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left)) + "px";
+    m.style.left = Math.max(6, Math.min(docActivo().defaultView.innerWidth - w - 6, r.left)) + "px";
     m.style.top = (r.top - h - 6 > 6 ? r.top - h - 6 : r.bottom + 6) + "px";
     m.style.zIndex = 400;
     m.addEventListener("click", e => {

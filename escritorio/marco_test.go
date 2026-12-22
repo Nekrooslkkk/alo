@@ -15,10 +15,6 @@ import (
 )
 
 var (
-	pRegisterClassEx = user32.NewProc("RegisterClassExW")
-	pCreateWindowEx  = user32.NewProc("CreateWindowExW")
-	pDefWindowProc   = user32.NewProc("DefWindowProcW")
-	pGetClientRect   = user32.NewProc("GetClientRect")
 	pPeekMessage     = user32.NewProc("PeekMessageW")
 	pDispatchMessage = user32.NewProc("DispatchMessageW")
 	pSendMessage     = user32.NewProc("SendMessageW")
@@ -26,7 +22,7 @@ var (
 	pSystemParams    = user32.NewProc("SystemParametersInfoW")
 )
 
-type claseVentana struct {
+type claseDePrueba struct {
 	CbSize        uint32
 	Style         uint32
 	LpfnWndProc   uintptr
@@ -59,7 +55,7 @@ var procPrueba = windows.NewCallback(func(h, m, wp, lp uintptr) uintptr {
 func crearComoWebview(t *testing.T, titulo string) uintptr {
 	clase, _ := windows.UTF16PtrFromString("webview")
 	inst, _, _ := pGetModuleHandle.Call(0)
-	wc := claseVentana{LpfnWndProc: procPrueba, HInstance: inst, LpszClassName: clase}
+	wc := claseDePrueba{LpfnWndProc: procPrueba, HInstance: inst, LpszClassName: clase}
 	wc.CbSize = uint32(unsafe.Sizeof(wc))
 	pRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
 	nombre, _ := windows.UTF16PtrFromString(titulo)

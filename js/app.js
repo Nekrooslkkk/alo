@@ -152,11 +152,11 @@ const App = (() => {
     cerrarMenus();
     const m = nodo(`<div class="menu" role="menu">${items.map((it, i) => it === "-" ? "<hr>" :
       `<button type="button" role="menuitem" data-i="${i}">${it[0] || '<span class="marca-m"></span>'}<span>${esc(it[1])}</span></button>`).join("")}</div>`);
-    document.body.appendChild(m);
+    docActivo().body.appendChild(m);
     const r = ancla.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
     let y = r.bottom + 2;
-    if (y + h > innerHeight - 4) y = Math.max(4, r.top - h - 2);
-    m.style.left = Math.max(4, Math.min(r.left, innerWidth - w - 4)) + "px";
+    if (y + h > docActivo().defaultView.innerHeight - 4) y = Math.max(4, r.top - h - 2);
+    m.style.left = Math.max(4, Math.min(r.left, docActivo().defaultView.innerWidth - w - 4)) + "px";
     m.style.top = y + "px";
     m._ancla = ancla;
     ancla.setAttribute("aria-expanded", "true");
@@ -789,10 +789,10 @@ const App = (() => {
       <hr>${ch.red === "mail" || tipoChat(ch) === "comunidad" ? "" : it("personalizar", "🎨 Personalizar este chat")}${it("info", dm ? "ℹ️ Info del contacto" : tipoChat(ch) === "grupo" ? "ℹ️ Info del grupo" : "ℹ️ Info")}
       ${dm && (real || ch.con === "demo") ? it("bloquear", ch.bloqueado ? "✅ Desbloquear" : "⛔ Bloquear") : ""}
       ${it("eliminar", dm ? "🗑 Eliminar chat" : "🚪 Salir y eliminar")}</div>`);
-    document.body.appendChild(menu);
+    docActivo().body.appendChild(menu);
     const w = menu.offsetWidth, h = menu.offsetHeight;
-    menu.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + "px";
-    menu.style.top = Math.max(6, Math.min(innerHeight - h - 6, y)) + "px";
+    menu.style.left = Math.max(6, Math.min(docActivo().defaultView.innerWidth - w - 6, x)) + "px";
+    menu.style.top = Math.max(6, Math.min(docActivo().defaultView.innerHeight - h - 6, y)) + "px";
     const p = $("button", menu); if (p && !esMovil()) p.focus();
     menu.addEventListener("click", ev => {
       const b = ev.target.closest("[data-accion]");
@@ -944,7 +944,7 @@ const App = (() => {
       f.setAttribute("sandbox", "allow-same-origin allow-modals");
       f.srcdoc = documentoCorreo(`<div style="border-bottom:1px solid #999;margin-bottom:12px;padding-bottom:8px">${cab}</div>` + (d && d.html ? d.html : ch.mensajes.map(m => `<div style="white-space:pre-wrap">${formatoCorreoHtml(m.texto)}</div>`).join("<hr>")), false);
       f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast({ titulo: "Aló! Mail", texto: "Este equipo no deja imprimir desde Aló!." }); } setTimeout(() => f.remove(), 60000); };
-      document.body.appendChild(f);
+      docActivo().body.appendChild(f);
     });
   }
   /* ================= CORREO DE VERDAD (tus cuentas, por tu servidor: IMAP y SMTP) ================= */
@@ -988,7 +988,7 @@ const App = (() => {
     toast({ titulo: "Aló! Mail", texto: "Bajando " + a.nombre + "…", dura: 2500 });
     try {
       const u = URL.createObjectURL(await traerAdjuntoCorreo(ch, a)), l = document.createElement("a");
-      l.href = u; l.download = a.nombre; document.body.appendChild(l); l.click(); l.remove();
+      l.href = u; l.download = a.nombre; docActivo().body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(u), 60000);
     } catch (e) { toast({ titulo: "No se pudo bajar el adjunto", texto: e.message }); }
   }
@@ -1001,7 +1001,7 @@ const App = (() => {
   function pintarCuentasCorreo() {
     const v = $('.ventana[data-id="cuentas-correo"] .v-cuerpo');
     if (!v) return;
-    const abierto = v.querySelector("#ccCorreo") && document.activeElement && v.contains(document.activeElement);
+    const abierto = v.querySelector("#ccCorreo") && docDe(v).activeElement && v.contains(docDe(v).activeElement);
     if (abierto) return; // no se le borra lo que está escribiendo
     const fila = k => {
       const e = k.estado || {};
@@ -1056,7 +1056,7 @@ const App = (() => {
         await Matrix.alo("POST", "/_alo/correo/cuentas", { correo: correo.value.trim(), clave: ms ? "" : $("#ccClave", v).value, nombre: $("#ccNombre", v).value.trim(),
           imap: $("#ccImap", v).value.trim(), smtp: $("#ccSmtp", v).value.trim(), login: $("#ccLogin", v).value.trim(), microsoft_app: ms ? $("#ccMs", v).value.trim() : "" });
         res.textContent = ms ? "Listo: sigue las instrucciones de arriba." : "¡Lista! Trayendo tus correos…";
-        correo.value = ""; document.activeElement && document.activeElement.blur();
+        correo.value = ""; docDe(correo).activeElement && docDe(correo).activeElement.blur();
         await cargarCorreo(); pintarCuentasCorreo();
         setTimeout(cargarCorreo, 6000);
       } catch (er) { res.textContent = "No se pudo: " + er.message; boton.disabled = false; }
@@ -1814,7 +1814,7 @@ const App = (() => {
   voz.a.addEventListener("play", () => Reproductor.callar(true)); /* tu música se calla mientras escuchas un audio */
   ["pause", "ended"].forEach(x => voz.a.addEventListener(x, () => setTimeout(() => { if (voz.a.paused) Reproductor.callar(false); }, 700)));
   ["timeupdate", "play", "pause", "ended"].forEach(t => voz.a.addEventListener(t, () => {
-    const el = voz.id && document.querySelectorAll(`.m-voz[data-voz="${CSS.escape(voz.id)}"]`);
+    const el = voz.id && $$(`.m-voz[data-voz="${CSS.escape(voz.id)}"]`);
     (el || []).forEach(x => {
       const d = voz.a.duration || 0, p = d ? voz.a.currentTime / d : 0, bs = x.querySelectorAll(".mv-onda i");
       bs.forEach((b, i) => b.classList.toggle("on", i / bs.length < p));
@@ -1845,17 +1845,19 @@ const App = (() => {
   }
 
   /* las fotos se bajan recién cuando se ven en pantalla (los chats con muchas fotos no se ponen lentos) */
-  let mirador = null;
+  const miradores = new WeakMap();
   function activarMedios(caja) {
     Mapa.activar(caja);
     $$("video[data-mxcv]", caja).forEach(x => { const m = x.dataset.mxcv; x.removeAttribute("data-mxcv"); Matrix.bajarMedio(m).then(u => { if (u) { x.src = u; if (x.autoplay) x.play().catch(() => {}); } }); });
     const imgs = $$("img[data-mxc],[data-portada]", caja);
     if (!imgs.length) return;
-    if (!mirador && "IntersectionObserver" in window) mirador = new IntersectionObserver(es => es.forEach(e => {
+    /* cada ventana necesita el suyo: uno de la principal no ve lo que pasa en las de afuera */
+    const vista = vistaDe(caja); let mirador = miradores.get(vista);
+    if (!mirador && "IntersectionObserver" in vista) miradores.set(vista, mirador = new vista.IntersectionObserver(es => es.forEach(e => {
       if (!e.isIntersecting) return;
       mirador.unobserve(e.target);
       if (e.target.dataset.portada) pedirPortada(e.target); else cargarImg(e.target);
-    }), { rootMargin: "300px" });
+    }), { rootMargin: "300px" }));
     imgs.forEach(i => (mirador ? mirador.observe(i) : i.dataset.portada ? pedirPortada(i) : cargarImg(i)));
   }
   /* 0.9 · la portada de un video: un cuadro del mismo video (se piden solo los pedacitos que hacen falta). De a dos a la vez */
@@ -1946,7 +1948,7 @@ const App = (() => {
       Matrix.bajarMedio(baj.dataset.bajar).then(url => {
         if (!url) return toast({ titulo: "No se pudo bajar", texto: "El archivo no se pudo bajar del servidor." });
         const a = document.createElement("a");
-        a.href = url; a.download = baj.dataset.nombre || "archivo"; document.body.appendChild(a); a.click(); a.remove();
+        a.href = url; a.download = baj.dataset.nombre || "archivo"; docActivo().body.appendChild(a); a.click(); a.remove();
       });
       return;
     }
@@ -1970,9 +1972,9 @@ const App = (() => {
       ${m.media && m.media.tipo !== "sticker" ? '<button type="button" role="menuitem" data-m="guardar">💾 Guardar</button>' : ""}${m.media && m.media.tipo === "audio" ? '<button type="button" role="menuitem" data-m="wav">💾 Guardar como WAV</button>' : ""}
       ${m.media && (m.media.tipo === "sticker" || m.media.gif) ? '<button type="button" role="menuitem" data-m="sticker">🏷️ Guardar en mis stickers</button>' : ""}
       <button type="button" role="menuitem" data-m="ocultar">🙈 Eliminar para mí</button>${m.de === "yo" ? '<button type="button" role="menuitem" data-m="borrar">🗑 Eliminar para todos</button>' : ""}</div>`);
-    document.body.appendChild(menu);
+    docActivo().body.appendChild(menu);
     const r = boton.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
-    menu.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left - w / 2)) + "px";
+    menu.style.left = Math.max(6, Math.min(docActivo().defaultView.innerWidth - w - 6, r.left - w / 2)) + "px";
     menu.style.top = (r.top - h - 6 > 6 ? r.top - h - 6 : r.bottom + 6) + "px";
     menu.addEventListener("click", ev => {
       const b = ev.target.closest("button");
@@ -2205,7 +2207,7 @@ const App = (() => {
       cerrarStickers();
       enviarSticker(v, { archivo: f, nuevo: true });
     });
-    setTimeout(() => document.addEventListener("pointerdown", function fuera(e) { if (!p.contains(e.target) && e.target !== boton) { cerrarStickers(); document.removeEventListener("pointerdown", fuera, true); } }, true), 0);
+    setTimeout(() => docDe(p).addEventListener("pointerdown", function fuera(e) { if (!p.contains(e.target) && e.target !== boton) { cerrarStickers(); document.removeEventListener("pointerdown", fuera, true); } }, true), 0);
   }
   /* 0.7.5 · «Llevar a Instagram»: Instagram no deja subir stickers propios desde afuera, pero sí crear un «recorte» con
      una imagen. Aló! deja el sticker listo (PNG transparente de 512) y en el celu lo abre directo en Instagram: ahí tocas
@@ -2232,7 +2234,7 @@ const App = (() => {
         return;
       }
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(png); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+      a.href = URL.createObjectURL(png); a.download = nombre; docActivo().body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       toast({ titulo: "Sticker listo para Instagram", texto: "Se guardó como PNG transparente. En el celu: Instagram ▸ un chat ▸ ☺ ▸ Recortes ▸ Crear ▸ elige esta imagen (o usa «Llevar a Instagram» desde Aló! en el celu y se abre solo).", dura: 14000, red: "ig" });
     } catch (e) { toast({ titulo: "No se pudo llevar el sticker", texto: (e && e.message) || "" }); anotarError("llevar sticker a Instagram: " + ((e && e.message) || e)); }
@@ -2456,7 +2458,7 @@ const App = (() => {
   function abrirVisor(ids, k = 0, propias = false) {
     cerrarVisor();
     const el = nodo('<div class="visor" role="dialog" aria-modal="true" aria-label="Estados"></div>');
-    document.body.appendChild(el);
+    docActivo().body.appendChild(el);
     visor = { el, ids, k, i: 0, inicio: 0, hecho: 0, pausa: false, raf: 0, propias };
     visor.i = propias ? 0 : primerNoVisto();
     el.addEventListener("click", e => { if (e.target === el) cerrarVisor(); });
@@ -3756,7 +3758,9 @@ const App = (() => {
     });
     return { total, mios, personas: per.sort((a, b) => b.n - a.n).slice(0, 6), emojis: [...emo].sort((a, b) => b[1] - a[1]).slice(0, 6) };
   };
-  document.addEventListener("click", e => { const b = e.target.closest("[data-abre]"); if (!b) return; if (b.dataset.abre === "mapa") Rutas.abrir(); else if (b.dataset.abre === "musica") Reproductor.abrir(); });
+  const abreAlgo = e => { const b = e.target.closest("[data-abre]"); if (!b) return; if (b.dataset.abre === "mapa") Rutas.abrir(); else if (b.dataset.abre === "musica") Reproductor.abrir(); };
+  document.addEventListener("click", abreAlgo); Afuera.alNacer(d => d.addEventListener("click", abreAlgo));
+  window.aloAparte = abrirChatVentana; window.aloOpciones = () => abrirOpciones();
   window.aloAbrirChat = chatId => { if (S.chats[chatId]) { if (S.pestana !== "chats") irA("chats"); S.carpeta = S.chats[chatId].archivado ? "archivados" : S.chats[chatId].solicitud ? "solicitudes" : null; abrirChat(chatId); } };
 
   /* ================= EL MENÚ DE ALÓ! (sale del orbe) ================= */
@@ -3772,7 +3776,7 @@ const App = (() => {
       <div class="inicio-der"><div class="yo">${avatarHtml(y, 40, { punto: false })}<b>${esc(y.nombre)}</b></div>
         <div class="tit">Mi estado</div>${estados}<hr>
         <button class="apagar" data-m="salir" role="menuitem">${glifo("g-salir", "")} Cerrar sesión</button></div></div>`);
-    document.body.appendChild(m);
+    docActivo().body.appendChild(m);
     const o = $("#orbe"); if (o) o.setAttribute("aria-expanded", "true");
     const p = $(".prog", m); if (p && !esMovil()) p.focus();
     m.addEventListener("click", e => {
@@ -4043,18 +4047,20 @@ const App = (() => {
   function iniciar() {
     aplicarTema();
     montarMarco();
+    Afuera.preparar();
     Sonido.activo = S.prefs.sonido;
     Fondo.montar();
     probarFuenteEmoji();
     cargarDatos();
     guardarPrefs();
-    document.addEventListener("keydown", teclado);
-    document.addEventListener("click", e => {
+    const enTodas = fn => { fn(document); Afuera.alNacer(fn); };
+    enTodas(d => d.addEventListener("keydown", teclado));
+    enTodas(d => d.addEventListener("click", e => {
       if (!e.target.closest(".emo-panel,[data-a=emo]")) cerrarPanelEmo();
       if (!e.target.closest(".menu,[aria-haspopup=menu]")) cerrarMenus();
       if (!e.target.closest(".inicio,#orbe") && $(".inicio")) cerrarInicio();
-    });
-    document.addEventListener("pointerdown", () => Sonido.despertar(), { passive: true });
+    }));
+    enTodas(d => d.addEventListener("pointerdown", () => Sonido.despertar(), { passive: true }));
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.actual && S.chats[S.actual] && estaViendo(S.actual)) { marcarLeido(S.chats[S.actual]); pintarLista(); } });
     window.addEventListener("resize", () => { const A = app(); if (A && !A.hidden) Fondo.congelar(fondoQuieto()); }, { passive: true });
     /* solo en navegadores viejos sin hilo aparte para el fondo: si la animación va a tirones, se pasa a modo liviano */
@@ -4093,11 +4099,11 @@ const App = (() => {
     setInterval(() => { if (document.visibilityState === "visible") cargarCorreo(); }, 120000);
     setInterval(mandarErrores, 60000);
     /* en el .exe y la APK los enlaces de afuera se abren en el navegador del equipo */
-    if (CFG.nativo) document.addEventListener("click", e => {
+    if (CFG.nativo) enTodas(d => d.addEventListener("click", e => {
       const a = e.target.closest("a[href]");
       if (!a || !/^https?:/i.test(a.href) || (a.target !== "_blank" && new URL(a.href).origin === location.origin)) return;
       e.preventDefault(); abrirFuera(a.href);
-    }, true);
+    }, true));
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !CFG.nativo) {
       try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) { /* la vista previa no deja: no importa */ }
     }

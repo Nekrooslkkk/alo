@@ -41,7 +41,11 @@ var webFS embed.FS
 
 var VERSION = "0.9.1"
 
-const puertoFijo = "47120"
+var (
+	puertoFijo = "47120"
+	enPrueba   bool                   // el Aló! de prueba (prueba.go, solo con -tags prueba): no toca el instalado
+	alListo    func(webview2.WebView) // lo que corre la prueba
+)
 
 var (
 	ventana   webview2.WebView
@@ -309,6 +313,9 @@ func configJS() string {
 	c := config()
 	cfg := map[string]any{"nativo": "windows", "version": VERSION, "versionApp": versionWeb(),
 		"ventana": map[string]any{"marco": c.Marco, "bandeja": c.Bandeja, "avisos": c.Avisos, "inicio": c.Inicio}}
+	if hayAfuera {
+		cfg["afuera"] = map[string]any{"vidrio": hayVidrio}
+	}
 	if marcoPropio {
 		cfg["marco"] = "propio" // la app dibuja la barra con los botones de Aló! (sin la barra de Windows)
 	}
@@ -340,7 +347,9 @@ func main() {
 	}
 	leerConfigVentana()
 	/* el servidor parte primero (escondido), así la app no abre con «sin conexión» */
-	go vigilarServidor()
+	if !enPrueba {
+		go vigilarServidor()
+	}
 	for _, a := range os.Args[1:] {
 		if a == "--bandeja" {
 			arrancarOcu = true // se abrió con Windows: parte en la bandeja, sin ventana
@@ -478,11 +487,19 @@ func main() {
 	_ = w.Bind("aloConfigVentana", func(datos string) string { return cambiarConfigVentana(datos) })
 	_ = w.Bind("aloReiniciar", func() { reiniciarAlo() })
 	_ = w.Bind("aloSalir", func() { salirDelTodo() })
+	prepararAfuera(w) // las ventanas de Aló! salen de la app (ventanas.go)
 	prepararInstagram(datos)
 	_ = w.Bind("aloLlamadaInstagram", func(datos string) string { return llamadaInstagram(datos) })
 	base := "http://" + ln.Addr().String()
+	if alListo != nil {
+		alListo(w)
+	}
 	w.Navigate(base + "/index.html")
 	listaVentana = true
+	if enPrueba {
+		w.Run()
+		return
+	}
 	/* el globito de avisos: otra ventanita (nace escondida, fuera de la pantalla y sin botón en la barra de tareas) */
 	if config().Avisos {
 		crearAviso(datos, base)

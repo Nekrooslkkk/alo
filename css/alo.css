@@ -2230,3 +2230,22 @@ button.ig-hablar:hover>svg,button.ig-hablar:focus-visible>svg{opacity:1}
 .ev-red .vista-progreso{margin-top:7px}
 .ev-ok{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#fff;font-weight:700;background:radial-gradient(circle at 35% 28%,#c5f7a5,#43b81c 58%,#1c6b06);box-shadow:0 0 0 1px #0b3a00,0 0 12px rgba(90,220,60,.5);animation:late .5s}
 .h-mal{color:#ffb0a4}
+
+/* ---------- 0.9.2 · las ventanas de verdad de Windows (js/afuera.js, escritorio/ventanas.go) ---------- */
+html.afuera,html.afuera body{height:100%;margin:0;overflow:hidden}
+html.afuera body{background:radial-gradient(90% 70% at 70% 12%,#8f0f1c 0%,#3d0309 46%,#120103 100%)}
+html.afuera[data-tema="claro"] body{background:linear-gradient(180deg,#bfe6fb,#e9f8ff 45%,#c9ecb4)}
+html.vidrio-real,html.vidrio-real body{background:transparent!important}
+#afueraZona{position:absolute;inset:0}
+.ventana.afuera{position:absolute;inset:0;width:auto!important;height:auto!important;max-width:none;max-height:none;resize:none!important;border-radius:0;box-shadow:none;animation:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.vidrio-real .ventana.afuera{background:linear-gradient(180deg,rgba(255,255,255,.34) 0,rgba(255,255,255,.1) 14px,rgba(255,255,255,0) 30px),linear-gradient(112deg,transparent 0 16%,rgba(255,255,255,.1) 16.2%,rgba(255,255,255,.03) 24%,transparent 24.2% 30%,rgba(255,255,255,.07) 30.2%,rgba(255,255,255,.02) 36%,transparent 36.2%),rgba(96,6,16,.5)}
+.vidrio-real .ventana.afuera:not(.foco){background:linear-gradient(180deg,rgba(255,255,255,.16) 0,rgba(255,255,255,0) 26px),rgba(44,8,12,.62)}
+.vidrio-real[data-tema="claro"] .ventana.afuera{background:linear-gradient(180deg,rgba(255,255,255,.72) 0,rgba(255,255,255,.3) 16px,rgba(255,255,255,.1) 32px),rgba(150,205,240,.42)}
+.af-max .ventana.afuera{padding:0 2px 2px}
+.af-borde{position:fixed;z-index:99999;touch-action:none}
+.af-n,.af-s{left:12px;right:12px;height:5px;cursor:ns-resize}.af-n{top:0}.af-s{bottom:0}
+.af-o,.af-e{top:12px;bottom:12px;width:5px;cursor:ew-resize}.af-o{left:0}.af-e{right:0}
+.af-no,.af-ne,.af-so,.af-se{width:13px;height:13px}
+.af-no{left:0;top:0;cursor:nwse-resize}.af-se{right:0;bottom:0;cursor:nwse-resize}
+.af-ne{right:0;top:0;width:7px;height:7px;cursor:nesw-resize}.af-so{left:0;bottom:0;cursor:nesw-resize}
+.af-max .af-borde{display:none}

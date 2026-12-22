@@ -1,8 +1,15 @@
 /* ALÓ! · util.js — ayudas chicas que usa todo el resto. */
 "use strict";
 const VERSION = "0.9.1";
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+/* 0.9.2 · en Windows cada ventana de Aló! es una ventana de verdad, con su propio documento (js/afuera.js). Sin decir dónde, se busca en todos */
+const DOCS = new Set();
+let docAhora = document;
+const $ = (s, r) => { if (r) return r.querySelector(s); let x = document.querySelector(s); if (!x) for (const d of DOCS) if ((x = d.querySelector(s))) break; return x; };
+const $$ = (s, r) => { if (r) return Array.from(r.querySelectorAll(s)); const l = Array.from(document.querySelectorAll(s)); DOCS.forEach(d => l.push(...d.querySelectorAll(s))); return l; };
+const docDe = el => (el && el.ownerDocument) || document; /* el documento de un elemento */
+const vistaDe = el => docDe(el).defaultView || window; /* y su ventana (para innerWidth, IntersectionObserver…) */
+const docActivo = () => (docAhora === document || DOCS.has(docAhora) ? docAhora : document); /* donde está usando el mouse o el teclado */
+const ponerDocActivo = d => { docAhora = d; };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const esMovil = () => window.matchMedia("(max-width: 760px)").matches;

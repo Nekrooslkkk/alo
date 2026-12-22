@@ -20,6 +20,8 @@ const Ventanas = (() => {
       <div class="cap"><span class="cap-ico">${o.icono || ""}</span><span class="cap-titulo">${esc(o.titulo)}</span><span class="cap-extra"></span>
         <span class="cap-btns">${o.conMin ? `<button class="cb min" data-acc="min" aria-label="Minimizar" title="Minimizar">${G_MIN}</button>` : ""}${o.sinMax ? "" : `<button class="cb max" data-acc="max" aria-label="Maximizar" title="Maximizar">${G_MAX}</button>`}<button class="cb cerrar" data-acc="cerrar" aria-label="Cerrar" title="Cerrar">${G_X}</button></span></div>
       ${o.vidrio ? '<div class="v-vidrio"></div>' : ""}<div class="v-cuerpo"></div></section>`);
+    const v = { id: o.id, el, o, min: false }, af = Afuera.abrir(v, o);
+    if (af) return abrirAfuera(v, af);
     const zona = area();
     const ancho = Math.min(o.ancho || 560, zona.width - 16), alto = Math.min(o.alto || 460, zona.height - 16);
     /* en cascada, pero sin salirse de la pantalla (antes los botones de abajo podían quedar cortados) */
@@ -29,7 +31,6 @@ const Ventanas = (() => {
     Object.assign(el.style, { left: x + "px", top: y + "px", width: ancho + "px", height: alto + "px" });
     if (o.redimensionable !== false) el.classList.add("redim");
     if (esMovil()) el.classList.add("pantalla");
-    const v = { id: o.id, el, o, min: false };
     abiertas.set(o.id, v);
     $("#escritorio").appendChild(el);
     if (o.vidrio) { const vv = $(".v-vidrio", el); if (typeof o.vidrio === "function") o.vidrio(vv, el); else vv.innerHTML = o.vidrio; }
@@ -46,6 +47,21 @@ const Ventanas = (() => {
     el.addEventListener("pointerdown", () => enfocar(o.id), true);
     enfocar(o.id);
     alCambiar();
+    return el;
+  }
+
+  /* 0.9.2 · en Windows la ventana vive afuera de la app: Windows la mueve, la achica y le pone su botón en la barra de tareas */
+  function abrirAfuera(v, af) {
+    const { el, o } = v; v.afuera = true;
+    el.classList.add("afuera"); abiertas.set(o.id, v);
+    $("#afueraZona", af.doc).appendChild(el);
+    if (!$(".cb.min", el)) $(".cap-btns", el).insertAdjacentHTML("afterbegin", `<button class="cb min" data-acc="min" aria-label="Minimizar" title="Minimizar">${G_MIN}</button>`);
+    if (o.vidrio) { const vv = $(".v-vidrio", el); if (typeof o.vidrio === "function") o.vidrio(vv, el); else vv.innerHTML = o.vidrio; }
+    if (typeof o.contenido === "function") o.contenido($(".v-cuerpo", el), el);
+    else if (o.contenido) $(".v-cuerpo", el).innerHTML = o.contenido;
+    $(".cap-btns", el).addEventListener("click", e => { const b = e.target.closest("[data-acc]"); if (b) (b.dataset.acc === "cerrar" || !["min", "max"].includes(b.dataset.acc) ? cerrar(o.id) : Afuera.pedir(b.dataset.acc, o.id)); });
+    Afuera.barra(v, $(".cap", el));
+    Afuera.lista(o.id); enfocar(o.id, true);
     return el;
   }
 
@@ -98,9 +114,10 @@ const Ventanas = (() => {
       Object.assign(vista.style, { left: (zona.left + (d === "snap-der" ? zona.width / 2 : 0) + 6) + "px", top: (zona.top + 6) + "px", width: (w - 12) + "px", height: (zona.height - 12) + "px" });
     }
   }
-  function enfocar(id) {
+  function enfocar(id, yaEsta) {
     const v = abiertas.get(id);
     if (!v) return;
+    if (v.afuera && !yaEsta) Afuera.pedir("frente", id);
     abiertas.forEach(w => w.el.classList.toggle("foco", w.id === id && !w.min));
     v.el.style.zIndex = ++z;
     alCambiar();
@@ -115,6 +132,7 @@ const Ventanas = (() => {
   function minimizar(id) {
     const v = abiertas.get(id);
     if (!v || v.min) return;
+    if (v.afuera) return Afuera.pedir("min", id);
     v.min = true;
     rumbo(v);
     v.el.classList.remove("foco", "restaurando");
@@ -138,6 +156,7 @@ const Ventanas = (() => {
   function maximizar(id) {
     const v = abiertas.get(id);
     if (!v || esMovil()) return;
+    if (v.afuera) return Afuera.pedir("max", id);
     const el = v.el, pegada = SNAP.some(c => el.classList.contains(c));
     el.classList.add("geo");
     SNAP.forEach(c => el.classList.remove(c));
@@ -149,11 +168,11 @@ const Ventanas = (() => {
     if (!v) return;
     if (v.o.alCerrar && v.o.alCerrar() === false) return;
     abiertas.delete(id);
-    v.el.classList.add("cerrando");
-    setTimeout(() => v.el.remove(), 200);
+    if (v.afuera) Afuera.cerrar(id);
+    else { v.el.classList.add("cerrando"); setTimeout(() => v.el.remove(), 200); }
     alCambiar();
   }
-  function cerrarTodas() { abiertas.forEach(v => v.el.remove()); abiertas.clear(); alCambiar(); }
+  function cerrarTodas() { abiertas.forEach(v => (v.afuera ? Afuera.cerrar(v.id) : v.el.remove())); abiertas.clear(); alCambiar(); }
   /* "Mostrar escritorio": minimiza todo; si ya estaba todo minimizado, lo devuelve */
   function escritorio() {
     const todas = Array.from(abiertas.values());
@@ -163,6 +182,7 @@ const Ventanas = (() => {
   function temblar(id) {
     const v = abiertas.get(id);
     if (!v) return;
+    if (v.afuera) return Afuera.pedir("temblar", id);
     if (v.min) restaurar(id);
     v.el.classList.remove("temblor"); void v.el.offsetWidth; v.el.classList.add("temblor");
     setTimeout(() => v.el.classList.remove("temblor"), 900);
@@ -170,11 +190,11 @@ const Ventanas = (() => {
   }
   function titulo(id, t) {
     const v = abiertas.get(id);
-    if (v) { v.o.titulo = t; $(".cap-titulo", v.el).textContent = t; alCambiar(); }
+    if (v) { v.o.titulo = t; $(".cap-titulo", v.el).textContent = t; if (v.afuera) { docDe(v.el).title = t; Afuera.pedir("titulo", id, t); } alCambiar(); }
   }
   /* al pasar de PC a celular (o al girar), las ventanas se acomodan */
   window.addEventListener("resize", () => {
-    abiertas.forEach(v => v.el.classList.toggle("pantalla", esMovil()));
+    abiertas.forEach(v => { if (!v.afuera) v.el.classList.toggle("pantalla", esMovil()); });
   }, { passive: true });
 
   return {

@@ -244,7 +244,7 @@ const Medios = (() => {
   function guardar(blob, nombre) {
     const url = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = url; a.download = nombre;
-    document.body.appendChild(a); a.click(); a.remove();
+    docActivo().body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
