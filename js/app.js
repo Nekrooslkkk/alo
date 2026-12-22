@@ -2604,7 +2604,7 @@ const App = (() => {
       if (!cuerpo.isConnected) return;
       const l = redes.map(r => [r, h.envio[r]]), van = l.some(([, x]) => x.e === "va"), malas = l.filter(([, x]) => x.e === "mal");
       cuerpo.innerHTML = `<div class="v-scroll ev"><h2 class="ev-tit">${van ? "Publicando tu estado…" : malas.length ? (malas.length === l.length ? "No se pudo publicar" : "Publicado, menos en " + esc(malas.map(([r]) => red(r).nombre).join(" y "))) : "¡Tu estado ya está arriba!"}</h2>
-        ${l.map(([r, x]) => `<div class="ev-red ${x.e}" data-red="${r}" style="--rc:${red(r).rc}">${icoRed(r)}<div><b>${esc(red(r).nombre)}</b>${x.e === "va" ? '<span class="vista-progreso"><i></i></span>' : `<small>${x.e === "listo" ? (r === "alo" ? "Lo ven tus contactos de Aló!" : "Publicado") : esc(x.msj)}</small>`}</div>${x.e === "listo" ? '<span class="ev-ok" aria-label="Listo">✓</span>' : x.e === "mal" ? `<button type="button" class="btn" data-otra="${r}">Reintentar</button>` : ""}</div>`).join("")}
+        ${l.map(([r, x]) => `<div class="ev-red ${x.e}" data-red="${r}" style="--rc:${red(r).rc}">${icoRed(r)}<div><b>${esc(red(r).nombre)}</b>${x.e === "va" ? '<span class="vista-progreso"><i></i></span>' : `<small>${x.e === "listo" ? (r !== "alo" ? "Publicado" : Matrix.sesion() ? "Lo ven tus contactos de Aló!" : "Queda en este equipo (estás sin servidor)") : esc(x.msj)}</small>`}</div>${x.e === "listo" ? '<span class="ev-ok" aria-label="Listo">✓</span>' : x.e === "mal" ? `<button type="button" class="btn" data-otra="${r}">Reintentar</button>` : ""}</div>`).join("")}
         ${van ? '<p class="nota">Puedes cerrar esta ventana: sigue subiendo igual.</p>' : `<div class="pt-acciones"><button type="button" class="btn-aero" data-listo>Listo</button></div>`}</div>`;
       $$("[data-otra]", cuerpo).forEach(b => { b.onclick = () => subir([b.dataset.otra]); });
       const f = $("[data-listo]", cuerpo); if (f) f.onclick = () => Ventanas.cerrar("nuevo-estado");
@@ -3506,6 +3506,7 @@ const App = (() => {
       ${Motor.hay() && Matrix.sesion() ? `<h2 class="sec">Aló! sin el PC</h2><div class="op-act"><div><b>${Motor.enUso() ? "Vive en este celu" : "Llevar Aló! completo a este celu"}</b><small>${Motor.enUso() ? "Tus apps se conectan desde aquí. El PC puede estar apagado." : "Para que funcione con el PC apagado. Se copia todo lo tuyo."}</small></div><button class="btn-aero" id="opMotor" type="button">${Motor.enUso() ? "Ver cómo está" : "Traer todo aquí"}</button></div>` : ""}
       <h2 class="sec">Actualizaciones</h2>
       <div class="op-act"><div><b>Aló! ${VERSION}</b><small id="opVersiones">${enServidor() ? "Preguntándole al servidor…" : "Se actualiza sola desde internet."}</small></div><button class="btn" id="opBuscarAct" type="button">Buscar actualizaciones ahora</button></div>
+      <p class="nota" id="opDisco"></p>
       ${Actualizar.sola() === "permiso" ? '<div class="op-act"><div><b>Falta un permiso para que se actualice sola</b><small>Es una vez, y no te pregunta nunca más.</small></div><button class="btn-aero" id="opSola" type="button">Dar permiso</button></div>' : ""}
       <p class="nota" id="opActRes" aria-live="polite"></p>
       <h2 class="sec">Este equipo</h2>
@@ -3515,6 +3516,7 @@ const App = (() => {
     if ($("#opCandado", cuerpo)) Candado.pintarOpciones($("#opCandado", cuerpo));
     if ($("#opSola", cuerpo)) $("#opSola", cuerpo).onclick = () => Actualizar.pedirPermiso();
     if ($("#opMotor", cuerpo)) $("#opMotor", cuerpo).onclick = () => { Ventanas.cerrar("opciones"); Motor.abrir(); };
+    revisarDisco().then(d => { const x = $("#opDisco", cuerpo); if (d && x) x.textContent = "Disco de tu PC: quedan " + gigas(d.libre) + " de " + gigas(d.total) + "." + (d.juntando ? " Aló! está juntando los videos repetidos de tus chats: va a quedar más espacio." : d.recuperado + d.ahorrado > 10485760 ? " Aló! se ha ahorrado " + gigas(d.recuperado + d.ahorrado) + " al no guardar dos veces lo mismo." : ""); });
     if ($("#opAvisosWeb", cuerpo)) $("#opAvisosWeb", cuerpo).onchange = async e => {
       const x = e.target, m = $("#opAvisosWebMsj", cuerpo); x.disabled = true; m.textContent = "";
       try { if (x.checked) { await AvisosWeb.activar(); m.textContent = "Listo: te va a avisar aunque Aló! esté cerrado."; } else await AvisosWeb.apagar(); } catch (er) { x.checked = !x.checked; m.textContent = er.message; }
@@ -4027,6 +4029,17 @@ const App = (() => {
     pedir("");
   }
 
+  /* 0.9.1 · el disco del PC (servidor/disco.go): si queda poco, si se llenó, y cuánto devolvió Aló! al juntar lo repetido. Solo al dueño */
+  const gigas = n => (n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.round(n / 1048576) + " MB");
+  let discoAvisado = 0;
+  async function revisarDisco() {
+    if (!Matrix.sesion() || !enServidor()) return null;
+    const d = await Matrix.alo("GET", "/_alo/disco").catch(() => null); if (!d) return null;
+    if (d.recuperado > 104857600 && Almacen.leer("discoRecuperado", 0) !== d.recuperado) { Almacen.escribir("discoRecuperado", d.recuperado); toast({ titulo: "Te devolví " + gigas(d.recuperado), texto: "En tus grupos se repiten los mismos videos y cada uno se guardaba aparte. Ahora se guarda uno solo. No se borró nada.", dura: 12000 }); }
+    if (d.lleno) toast({ id: "disco", titulo: "El disco de tu PC se llenó", texto: "Tus mensajes nuevos están esperando en memoria. Libera espacio sin apagar el PC y se guardan solos.", dura: 20000 });
+    else if (d.poco && !d.juntando && Date.now() - discoAvisado > 6 * 3600000) { discoAvisado = Date.now(); toast({ id: "disco", titulo: "A tu PC le quedan " + gigas(d.libre), texto: "Con el disco casi lleno, todo falla al guardar. Mira en Configuración ▸ Sistema ▸ Almacenamiento qué ocupa más.", dura: 12000 }); }
+    return d;
+  }
   function iniciar() {
     aplicarTema();
     montarMarco();
@@ -4072,6 +4085,7 @@ const App = (() => {
     setTimeout(revisarReportes, 25000);
     setTimeout(cargarCorreo, 3000);
     setInterval(vigilarLlamadas, 3000);
+    setTimeout(revisarDisco, 12000); setInterval(revisarDisco, 5 * 60000);
     vigilarWa();
     if (Entrada.enPC()) setInterval(Entrada.vigilarPedidos, 2500); /* ¿un celu pide entrar? */
     setTimeout(() => traerHistoriasRedes(false), 15000);

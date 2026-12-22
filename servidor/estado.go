@@ -4,10 +4,10 @@
 package main
 
 import (
-	"bufio"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"math/big"
 	"os"
@@ -129,7 +129,10 @@ type Servidor struct {
 	vistoSesion map[string]int64    // cuándo pidió algo cada equipo (solo desde que se encendió)
 	aviso       chan struct{}
 	archivo     *os.File
-	esc         *bufio.Writer
+	escritor    io.Writer // el registro (en las pruebas, un disco que se llena)
+	pendiente   []byte    // lo que no cupo en el disco (disco.go)
+	sinDisco    bool
+	disco       *Disco
 
 	eventos     map[string]*Evento                     // todos los eventos por id
 	appservices map[string]*Appservice                 // los puentes (puentes.go)
@@ -179,7 +182,7 @@ func nuevoServidorCon(cfg Config, carpeta string, p *puerta) (*Servidor, error) 
 		return nil, err
 	}
 	cerrarUltimaLinea(f, ruta)
-	s.archivo, s.esc = f, bufio.NewWriter(f)
+	s.archivo, s.escritor = f, f
 	for u, p := range s.presencia {
 		p.Ahora = "offline" // al encender nadie está conectado todavía
 		_ = u
@@ -214,11 +217,17 @@ func (s *Servidor) aplicar(r *Registro) {
 	case "fin_sesion":
 		delete(s.sesiones, r.Tok)
 		delete(s.vistoSesion, r.Tok)
+		if s.tunel != nil {
+			go s.tunel.limpiar()
+		}
 	case "fin_todas":
 		for t, x := range s.sesiones {
 			if x.Usuario == r.Usr {
 				delete(s.sesiones, t)
 			}
+		}
+		if s.tunel != nil {
+			go s.tunel.limpiar()
 		}
 	case "evento":
 		s.ponerEvento(r.E)
@@ -318,9 +327,7 @@ func (s *Servidor) guardar(r *Registro) {
 	}
 	s.aplicar(r)
 	if b, err := json.Marshal(r); err == nil {
-		s.esc.Write(b)
-		s.esc.WriteByte('\n')
-		s.esc.Flush()
+		s.escribir(b)
 	} else {
 		log.Printf("no se pudo guardar un cambio: %v", err)
 	}

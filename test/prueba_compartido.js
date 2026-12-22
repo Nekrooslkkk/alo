@@ -8,6 +8,7 @@ const fallas = [], revisar = (ok, q) => { console.log((ok ? 'OK   ' : 'FALLA') +
 const hasta = async (f, s = 15) => { const z = Date.now() + s * 1000; while (Date.now() < z) { try { const r = await f(); if (r) return r; } catch (e) { /* aún no */ } await espera(150); } return null; };
 const J = async (m, u, c, t) => (await fetch(PC + u, { method: m, headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: m === 'GET' ? undefined : JSON.stringify(c || {}) })).json();
 let srv = null;
+process.on('exit', () => { if (srv) srv.kill('SIGKILL'); }); /* que no quede un servidor suelto si la prueba se cae */
 (async () => {
   srv = spawn(R + '/servidor/AloServidor', ['-datos', T, '-puerto', '8196', '-sin-actualizar'], { stdio: 'ignore' }); await hasta(async () => (await fetch(PC + '/_alo/estado')).ok);
   const crear = async u => { const inv = JSON.parse(fs.readFileSync(T + '/config.json')).invitacion, c = { username: u, password: 'clave-' + u }, s = (await J('POST', '/_matrix/client/v3/register', c)).session; return J('POST', '/_matrix/client/v3/register', { ...c, auth: { type: 'm.login.registration_token', token: inv, session: s } }); };

@@ -648,6 +648,27 @@ func (s *Servidor) rutasTunel(m *http.ServeMux) {
 }
 
 /* cerraron ese equipo a distancia (o salió): su cable se corta y su llave no sirve más */
+/* se cerró una sesión (aquí o a distancia): la llave de conexión de ese equipo se va con ella, y si estaba conectado se corta */
+func (t *Tunel) limpiar() {
+	t.s.mu.Lock()
+	vivos := map[string]bool{}
+	for _, x := range t.s.sesiones {
+		vivos[x.Dispositivo] = true
+	}
+	t.s.mu.Unlock()
+	t.mu.Lock()
+	sobran := []string{}
+	for _, e := range t.equipos {
+		if !vivos[e.Dispositivo] {
+			sobran = append(sobran, e.Dispositivo)
+		}
+	}
+	t.mu.Unlock()
+	for _, d := range sobran {
+		t.olvidar(d)
+	}
+}
+
 func (t *Tunel) olvidar(dispositivo string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

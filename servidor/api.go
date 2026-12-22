@@ -2,6 +2,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -171,6 +172,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	s.rutasEnlace(m)
 	s.rutasTunel(m)
 	s.rutasPush(m)
+	s.rutasDisco(m)
 	m.HandleFunc("GET /_alo/avisos", s.auth(s.avisos))
 	m.HandleFunc("GET /_alo/mapa/{z}/{x}/{y}", s.auth(s.cuadritoMapa))
 	if s.gestor != nil {
@@ -1234,7 +1236,8 @@ func (s *Servidor) subir(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		fallo(w, 500, "M_UNKNOWN", "No se pudo guardar el archivo")
 		return
 	}
-	_, err = io.Copy(f, r.Body)
+	h := sha256.New()
+	tam, err := io.Copy(io.MultiWriter(f, h), r.Body)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -1250,6 +1253,7 @@ func (s *Servidor) subir(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	}
 	meta, _ := json.Marshal(map[string]any{"tipo": tipo, "nombre": r.URL.Query().Get("filename"), "de": ses.Usuario})
 	_ = os.WriteFile(base+".json", meta, 0o600)
+	s.unaVez(base, h.Sum(nil), tam) // si ese mismo archivo ya estaba, no ocupa de nuevo
 	responder(w, 200, map[string]string{"content_uri": "mxc://" + s.cfg.Nombre + "/" + id})
 }
 

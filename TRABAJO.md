@@ -33,7 +33,7 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
 4. **Firma propia** del instalador y de la APK (hoy: llave de prueba en `android/alo-pruebas.jks`).
 5. ✅ **Tu año en Aló!** (0.9, `js/anual.js`).
 6. **Ayuda = un «Paseo por Aló!»** como el Paseo por Windows XP: tutorial animado con voz (pedido del autor, 13 dic).
-0. **Cifrado de punta a punta en los chats de Aló!** (LO PRÓXIMO, pedido de Vicente): plan en `SEGURIDAD.md ▸ Lo que falta ▸ 0`.
+0. **Cifrado de punta a punta en los chats de Aló!** (después de la 0.9.2, pedido de Vicente): plan en `SEGURIDAD.md ▸ Lo que falta ▸ 0`.
 7. ✅ (0.9, `scripts/logo3d/`) **Logo y letras «como las marcas antiguas»:** más detalle y personalidad (el autor siente que el de la 0.7 se parece
    mucho al anterior). Próxima pasada de diseño, junto con más animación Dark Aero y mensajes más lindos.
 8. **Llamadas:** ✅ WhatsApp (0.8.1: con la sesión del puente, sin QR), ✅ Telegram, ✅ Aló!↔Aló!, ✅ Instagram (ventana de instagram.com).
@@ -60,6 +60,13 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 22 dic 2026 · Claude · v0.9.1: iPhone sin pagar, estados que se publican, historias respondidas e instalador nuevo
+Causas en `ERRORES.md ▸ 0.9.1`; cómo funciona, en `CLAUDE.md ▸ 0.9.1`.
+- **Comprobado:** el iPhone completo contra el servidor de verdad y WebRTC de verdad, en Chromium haciéndose pasar por iPhone (`test/prueba_tunel.js`); el
+  cifrado de los avisos da exactamente lo mismo que el ejemplo de la norma (RFC 8291); el instalador de punta a punta en Wine.
+- **Falta con aparatos y cuentas de verdad:** Safari en un iPhone físico, un aviso pasando por Apple, y publicar en el Instagram y el Telegram de Vicente.
+- Puentes 26.12.5. **Lo que sigue (0.9.2, pedido por Vicente):** ventanas de verdad en Windows (que se muevan por todo el PC), el Paseo por Aló!, el
+  acabado de vidrio del logo en todo el diseño, y un solo botón para bajar los gráficos (el menú, después).
 ### 22 dic 2026 · Claude · v0.9.0: Aló! cabe en el bolsillo (celu sin PC, mapa, Estudio, Tu año, logo 3D)
 Lo pidió Vicente después de probar la 0.8.1. Causas en `ERRORES.md ▸ 0.9.0`; cómo funciona, en `CLAUDE.md ▸ 0.9`.
 - **Comprobado en un Android 14 de verdad (emulador):** el servidor y los puentes corren adentro, la copia desde el PC, los avisos con su dibujo, contestar

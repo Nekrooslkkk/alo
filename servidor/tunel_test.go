@@ -228,9 +228,21 @@ func TestTunel(t *testing.T) {
 	if _, err := abrirRecado(claveDeCodigo("AAAABBBBCCCC"), "pc", cerrarRecado(k, "pc", &recado{N: "1"})); err == nil {
 		t.Fatal("un recado ajeno se abrió")
 	}
-	s.tunel.olvidar(r.Disp)
-	if len(s.tunel.equipos) != 0 {
-		t.Fatal("no se olvidó")
+	/* cerrar la sesión de ese equipo le quita la llave y corta la conexión que tenía */
+	if c, _ := porElCable(t, pc2, "POST", "/_matrix/client/v3/logout", r.Token, []byte("{}")); c != 200 {
+		t.Fatalf("cerrar la sesión: %d", c)
+	}
+	for i := 0; ; i++ {
+		s.tunel.mu.Lock()
+		n, viva := len(s.tunel.equipos), len(s.tunel.vivas)-len(s.tunel.vivas["pareo"]) // la del código la cierra el celu
+		s.tunel.mu.Unlock()
+		if n == 0 && viva == 0 {
+			break
+		}
+		if i > 50 {
+			t.Fatalf("la llave sigue ahí después de cerrar la sesión de %s", r.Disp)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

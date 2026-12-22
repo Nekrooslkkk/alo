@@ -272,12 +272,14 @@ func main() {
 	s.llamadas = nuevasLlamadas(s, filepath.Join(*datos, "puentes"))
 	s.tunel = nuevoTunel(s, *datos)
 	s.push = nuevoPush(s, *datos)
+	s.disco = nuevoDisco(s)
 	s.enlace = nuevoEnlace(s, *datos)
 	cartel(s.cfg, *datos)
 	rutas := s.rutas(s.manejadorWeb())
 	s.tunel.api = rutas
 	s.tunel.andar()
 	go s.push.andar()
+	go func() { time.Sleep(45 * time.Second); s.disco.juntar(true) }() // con calma: primero que todo parta
 	p.abrir(rutas)
 	log.Printf("servidor %s listo en %s", VERSION, time.Since(inicio).Round(time.Millisecond))
 	var reiniciar func(ruta string)

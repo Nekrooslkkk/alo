@@ -1,110 +1,110 @@
 {
-  "version": "0.9.0",
+  "version": "0.9.1",
   "fecha": "2026-12-22",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 11694779,
-    "sha256": "5c9b8d36926e43fc64aa428938c4b9c23a9f2469c45ad8cb82c7344ff6c6345c"
+    "bytes": 16534807,
+    "sha256": "0e3f454fe5c79c0009b7c7d745e4b4befd66925515461fc597fa8dbfa1bba961"
   },
   "android": {
-    "version": "0.9.0",
+    "version": "0.9.1",
     "nativo": "0.9.0",
     "archivo": "Alo.apk",
-    "bytes": 1981742,
-    "sha256": "606453ec09271b554dafd84754e6fb7182d4968c3d3a276b7aac50eb45c15c3f"
+    "bytes": 2182902,
+    "sha256": "d2d8c35ea607a6dd75da8cea901f17d596b347e3933a4b60bc66d694f6d44ac0"
   },
   "app": {
-    "version": "0.9.0",
+    "version": "0.9.1",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 1640647,
-    "sha256": "43df8b6a2686678c4fc9e8fbdb183315d2582c510aeb78b736f3595cdddbb312"
+    "bytes": 1839953,
+    "sha256": "5fdb7fe778c864f16964709a6beafcca16e24efb75f1cef93511912c25ecb89c"
   },
   "servidor": {
-    "version": "0.9.0",
-    "nativo": "0.9.0",
+    "version": "0.9.1",
+    "nativo": "0.9.1",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 13747200,
-        "sha256": "6f33a89996aa9915a084df5aaf3330b3e0376c9316d9995bd8fec1a43d777170"
+        "bytes": 18669568,
+        "sha256": "56c0661a1805f6ba219556aee72e8a3c28847bac20619cfebd8d427e24e6bfdf"
       },
       "android-arm64": {
         "archivo": "servidor/AloServidor-android-arm64",
-        "bytes": 13604096,
-        "sha256": "e28e59a320d43c12b8da4f3b60a92a860dcfa838c6b154da600818a4ee4fa99a"
+        "bytes": 18774816,
+        "sha256": "974200efe24199302b38f93c1e220ff0a685e8b2f89c2401b9e748e502f271ab"
       }
     }
   },
   "escritorio": {
-    "version": "0.9.0",
+    "version": "0.9.1",
     "nativo": "0.9.0",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 11206144,
-        "sha256": "2b5e0959d24c6abaef237a3e4bdf657be579a61d5552fe5b056dc28292df10a7"
+        "bytes": 11445760,
+        "sha256": "fbfe91e3b785bd29711407fb99913899373a7041ccbac043885d349424e436ac"
       }
     }
   },
   "puentes": {
     "mautrix-whatsapp": {
-      "version": "26.12.4",
+      "version": "26.12.5",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-whatsapp-windows-amd64.zip",
-          "bytes": 13323242,
-          "sha256": "341753601b7cd084c2bebde1241a6391830e330178bfadfc98117b8a1459d35d"
+          "bytes": 13325900,
+          "sha256": "1bbd0cf3e89ba32e5ddb3f5aee2fac0cc99416d10cd4a9f8c6cd6ea3cc9dc6e5"
         },
         "android-arm64": {
           "archivo": "puentes/mautrix-whatsapp-android-arm64.zip",
-          "bytes": 12713262,
-          "sha256": "360affc69e32cb1b71b5dedd64d3b2778e0abf66a3b32a7bfa646542659b0a6f"
+          "bytes": 12718028,
+          "sha256": "978ae2496d36867e5492cf359a266be343cdb675ce750f4bf9fabd5b870db55a"
         }
       }
     },
     "mautrix-instagram": {
-      "version": "26.12.4",
+      "version": "26.12.5",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-instagram-windows-amd64.zip",
-          "bytes": 14486390,
-          "sha256": "548a751f3803ef5122317f7a7ffcc159b9bac936a36cc53391357062da6a2dfd"
+          "bytes": 14498055,
+          "sha256": "dcf02006c15425a5a7dee06bd568154ffcfac16c212c1aa746c4550ab82fd410"
         },
         "android-arm64": {
           "archivo": "puentes/mautrix-instagram-android-arm64.zip",
-          "bytes": 13925894,
-          "sha256": "8d7c3cfe51acd7f373f478f8590595c2c627dc4a9b3253733f136948d3df09e9"
+          "bytes": 13938722,
+          "sha256": "e8fb1c58a3aa2e704e4ab8941054bc335c00d2ad5c9201b40ee71fb2ce53a7db"
         }
       }
     },
     "mautrix-meta": {
-      "version": "26.12.4",
+      "version": "26.12.5",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-meta-windows-amd64.zip",
-          "bytes": 15187608,
-          "sha256": "290f3ab01ae030c4398d1c979fcca006ededc6f611eab9f6787ad446b6c76870"
+          "bytes": 15187605,
+          "sha256": "741066c59d3c07e9202afaa6aa006ce77e9032653d0d7388cc4438c5aeb00c8a"
         },
         "android-arm64": {
           "archivo": "puentes/mautrix-meta-android-arm64.zip",
-          "bytes": 14584553,
-          "sha256": "95e92643027fa0d0262d616fcb0fae0ad1e25caa18cc764de0e2bb12dd7248b5"
+          "bytes": 14584569,
+          "sha256": "4661d7c5771332e90941805d08cff428b8a19a69247a46df0af1c7ddbe26e24e"
         }
       }
     },
     "mautrix-telegram": {
-      "version": "26.12.4",
+      "version": "26.12.5",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-telegram-windows-amd64.zip",
-          "bytes": 18132903,
-          "sha256": "0f91ac802113fa0024e9fe7230cb7acff112ee7ae5844b40bc836a79e1faaf86"
+          "bytes": 18140421,
+          "sha256": "3c77c08e5599166d8413615f07296fe7c127cee063a79227a6d64a5303c8f97c"
         },
         "android-arm64": {
           "archivo": "puentes/mautrix-telegram-android-arm64.zip",
-          "bytes": 17132183,
-          "sha256": "21eb7e4bd3dac06ffe5d75f412e6a990a00a9886dc08e8a0e37965ef95208ec7"
+          "bytes": 17134591,
+          "sha256": "d95219bb1780a4e18c8a95c258e95d1660b80d0cf2f01ea33ec768f2de292e58"
         }
       }
     },

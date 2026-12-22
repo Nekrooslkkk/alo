@@ -9,6 +9,7 @@ const hasta = async (f, s = 12) => { const z = Date.now() + s * 1000; while (Dat
 const J = async (m, u, c, t) => (await fetch(PC + u, { method: m, headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: m === 'GET' ? undefined : JSON.stringify(c || {}) })).json();
 const medir = b => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) return null; const m = b[i + 1], l = b.readUInt16BE(i + 2); if (m >= 0xc0 && m <= 0xc3) return b.readUInt16BE(i + 7) + 'x' + b.readUInt16BE(i + 5); i += 2 + l; } return null; };
 let srv = null;
+process.on('exit', () => { if (srv) srv.kill('SIGKILL'); }); /* que no quede un servidor suelto si la prueba se cae */
 (async () => {
   srv = spawn(R + '/servidor/AloServidor', ['-datos', T, '-puerto', '8197', '-sin-actualizar'], { stdio: 'ignore' }); await hasta(async () => (await fetch(PC + '/_alo/estado')).ok);
   const crear = async u => { const inv = JSON.parse(fs.readFileSync(T + '/config.json')).invitacion, c = { username: u, password: 'clave-' + u }, s = (await J('POST', '/_matrix/client/v3/register', c)).session; return J('POST', '/_matrix/client/v3/register', { ...c, auth: { type: 'm.login.registration_token', token: inv, session: s } }); };

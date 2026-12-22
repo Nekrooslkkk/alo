@@ -38,6 +38,15 @@ los avisos no dicen quién escribió ni qué. **Equipos con tu cuenta:** se ven 
   servidor de ese equipo, con la llave de administración: ni la app web ni otro equipo la pueden pedir.
 - **(0.9) El mapa** calcula las rutas en tu equipo: no se le pregunta a nadie por dónde vas.
 
+- **(0.9.1) El iPhone conectado directo:** el código del PC tiene 12 letras al azar, dura 10 minutos y sirve una vez; después cada equipo tiene su propia
+  llave de 256 bits, que se borra al cerrar su sesión. Para encontrarse usan un buzón público (ntfy) donde solo se dejan **recados cifrados** (AES-GCM):
+  quien lo mire ve letras. Los mensajes **no pasan por ahí**: van directo entre el iPhone y el PC (DTLS). Para saber su dirección, los dos le preguntan a
+  un servidor STUN (Cloudflare o Google), que ve la dirección de internet y nada más. Por ese camino no se puede administrar el servidor, y lo que llega
+  nunca cuenta como «este PC» ni como «la casa». Lo prueba `servidor/tunel_test.go`.
+- **(0.9.1) Los avisos del iPhone** pasan por Apple (iOS no permite otra cosa), pero **cifrados para ese equipo**: Apple sabe que llegó algo, no qué dice ni
+  de quién. Con candado, ni en tu pantalla dice quién. El servidor solo acepta mandar avisos a Apple, Google, Mozilla y Microsoft.
+- **(0.9.1) El instalador** abre Aló! como un programa normal, ya no como administrador.
+
 ## Lo que falta (en orden)
 0. **Cifrado de punta a punta en los chats de Aló!** (tipo Signal, resistente a computadores cuánticos). Hoy quien maneja el servidor puede leerlos.
    El plan: la librería oficial de Signal (`libsignal`, AGPL) armada en WebAssembly — ya se comprobó que compila. Nada de criptografía inventada.

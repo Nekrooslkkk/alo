@@ -41,11 +41,24 @@ Sin servidor, pon cualquier nombre y una contraseña: la cuenta es **local** (vi
 |---|---|---|
 | **Windows** | Instalador de la época: **Aló!** (ventana propia con WebView2) y, si lo eliges, el **Servidor de Aló!** | https://nekrooslkkk.github.io/alo/descargas/Alo-Instalador.exe |
 | **Android** | **Aló!** para el celu (APK; Android 7 o más nuevo) | https://nekrooslkkk.github.io/alo/descargas/Alo.apk |
+| **iPhone** | **Aló!** como app en la pantalla de inicio (iOS 16.4 o más nuevo), conectada directo a tu PC | En el PC: orbe ▸ *Conectar mi celu* ▸ *iPhone* |
 
 La versión y la huella (sha256) de cada archivo están en `descargas/version.json` (la «ficha»).
 **Desde la 0.6 todo se actualiza solo** (ver abajo): esta es la última vez que hay que instalar a mano.
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
+
+## Lo nuevo de la 0.9.1: el iPhone, estados de verdad e instalador nuevo
+- **iPhone, sin pagar y sin App Store.** En el PC: orbe ▸ *Conectar mi celu* ▸ *iPhone*. Apuntas la cámara al código, y en Safari *Compartir ▸ Agregar a
+  inicio*. Queda con su ícono, sin las barras de Safari, y se conecta **directo a tu PC desde cualquier lado** (WebRTC, cifrado, sin cuentas ni programas
+  aparte). Los avisos llegan con la app cerrada. *Todavía no:* llamadas desde el iPhone. Y el PC tiene que estar prendido.
+- **Subir estados, de verdad.** Antes decía «publicado» en todas y solo salía en WhatsApp. Ahora va a **Instagram, WhatsApp, Telegram y tus contactos de
+  Aló!**, y cada una muestra ✓ solo cuando la app confirmó; si no, dice por qué y se puede *Reintentar*.
+- **Te respondieron una historia:** se ve la historia, como en Instagram. **Te mencionaron:** sale la foto y la frase, sin el enlace larguísimo. También en
+  los mensajes que ya te habían llegado. Los enlaces de WhatsApp traen su tarjeta.
+- **Ocupa mucho menos disco:** en los grupos se manda el mismo video cientos de veces, y Aló! guardaba una copia por mensaje. Ahora guarda uno solo, y junta
+  lo que ya se había repetido sin borrar nada. Si el disco se llena, avisa y no se pierde ningún mensaje.
+- **Instalador nuevo:** típica (dos clics) o personalizada, nítido en cualquier pantalla. Al final solo abre Aló!.
 
 ## Lo nuevo de la 0.9: Aló! cabe en tu bolsillo
 - **El celu ya no necesita el PC.** *Opciones ▸ Aló! sin el PC*: copia tus chats, archivos y correo, y desde ahí todo corre en el mismo celular

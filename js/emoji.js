@@ -111,7 +111,8 @@ const reAtajos = (() => {
   const parens = ATAJOS.filter(a => a[0].startsWith("(")).map(a => a[0]).sort((a, b) => b.length - a.length).map(escapar);
   return {
     caras: new RegExp("(^|\\s)(" + caras.join("|") + ")(?=$|\\s|[.,!?])", "gi"),
-    parens: new RegExp("(?<![\\p{L}\\d])(?:" + parens.join("|") + ")", "giu"),
+    /* «hola(y)» no es un pulgar. Los iPhone viejos (antes de iOS 16.4) no conocen (?<!…) y se caía la app entera: ahí va sin esa fineza */
+    parens: (() => { try { return new RegExp("(?<![\\p{L}\\d])(?:" + parens.join("|") + ")", "giu"); } catch (e) { return new RegExp("(?:" + parens.join("|") + ")", "giu"); } })(),
     mapa: new Map(ATAJOS.map(([k, v]) => [k.toLowerCase(), v]))
   };
 })();

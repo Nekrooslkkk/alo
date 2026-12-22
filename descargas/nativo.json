@@ -1,7 +1,7 @@
 {
   "servidor": {
-    "version": "0.9.0",
-    "huella": "34e2557c2b452de6a813793025ac161d229dca7883086d28d5e0f31b33f79887"
+    "version": "0.9.1",
+    "huella": "386731af062880097683659fa3d7853ac08a088880e3a876fa44053f93dfd9fb"
   },
   "escritorio": {
     "version": "0.9.0",

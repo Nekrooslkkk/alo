@@ -32,6 +32,21 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.1 · 22 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| **«No se subía en Instagram lo que subí desde Aló!»** | Solo WhatsApp se publicaba. En las demás quedaba guardado en Aló! y decía «publicado» igual | Cada puente aprendió a publicar (`alo/publicar`), y `js/publicar.js` solo dice ✓ con el número que devuelve la app. **Falta confirmarlo con su cuenta** |
+| «Mi amigo tiene iPhone» | No había nada para iPhone | App de la pantalla de inicio + conexión directa (`servidor/tunel.go`, `js/tunel.js`) + avisos (`servidor/push.go`) |
+| **«Me respondió unas historias y no me marcó la historia»** | El puente manda la foto como «vista previa de enlace» y Aló! no la leía | `js/compartido.js` la muestra; el puente dice qué es cada cosa y va a buscar la foto si no viene |
+| «Cuando te etiquetan sale todo un link extenso» | El puente escribe el enlace dos veces, con sus parámetros | Se saca: queda la foto y «Te mencionó en su historia» |
+| «El instalador, más profesional. Cuidandroga sale al final, nada que ver» | Los dos avisos iban juntos y se repetían al final | Futbolini es un botón, Cuidandroga una ventana en el camino, y al final solo «Abrir Aló!» |
+
+| **(Encontrado en su PC, con su permiso)** El disco casi en 0 | Las fotos y videos de los chats pesaban **26 GB, y 24 eran el mismo archivo repetido**: en los grupos se manda el mismo video cientos de veces y cada mensaje guardaba su copia | `servidor/disco.go`: cada contenido se guarda una vez. Lo de antes se junta solo, sin borrar nada |
+| (Igual) Con el disco lleno, el servidor botaba mensajes sin decir nada | Nadie miraba si se pudo escribir | Lo pendiente espera en memoria, se escribe apenas hay espacio, y Aló! te avisa |
+
+**Los encontró la revisión:** tus estados de Aló! **nunca les llegaban a tus amigos** (se quedaban en tu equipo); un iPhone anterior a iOS 16.4 no podía ni
+abrir la app; el instalador dejaba a Aló! corriendo como administrador; cerrar la sesión de un equipo no borraba su llave de conexión.
+
 ### 0.9.0 · 22 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|

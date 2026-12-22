@@ -5,7 +5,7 @@ const OUT = (process.env.SALIDA || require('os').tmpdir()) + '/';
 const URL = (process.env.ALO || 'http://localhost:8731/') + '?v=' + Date.now();
 const fallas = [];
 const revisar = (ok, que) => { console.log((ok ? 'OK   ' : 'FALLA') + ' ' + que); if (!ok) fallas.push(que); };
-const entrar = async p => { await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); await p.waitForSelector('#app .fila', { timeout: 9000 }); await p.waitForTimeout(400); };
+const entrar = async p => { /* en un iPhone parte con la guía para dejarla como app (0.9.1) */ if (await p.waitForSelector('#lgNombre, .ip-guia', { timeout: 9000 }).then(x => x.evaluate(e => e.id !== 'lgNombre'))) { await p.click('#lgFacil .le-otras summary'); await p.click('#lgFacil [data-e=clave]'); } await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); await p.waitForSelector('#app .fila', { timeout: 9000 }); await p.waitForTimeout(400); };
 /* cada acción vive en UN solo lugar: cuenta los botones visibles con ese texto */
 const contarBotones = (p, textos) => p.evaluate(ts => {
   const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
@@ -106,16 +106,17 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   await p.dblclick('[data-id="chat:d-benja"] .cap-titulo'); await p.waitForTimeout(300);
   revisar(await p.evaluate(() => !document.querySelector('[data-id="chat:d-benja"]').classList.contains('max')), 'PC: doble clic en el título la devuelve a su tamaño');
   await p.click('[data-id="chat:d-benja"] .cb.cerrar'); await p.waitForTimeout(300);
-  /* estados: galería, publicar texto solo en Aló! y WhatsApp, y publicar una foto */
+  /* estados: galería, publicar texto en Aló! (sin conectar, las otras no se pueden elegir: 0.9.1) y publicar una foto */
+  const publicado = async () => { await p.click('#nePublicar'); await p.waitForSelector('.ev-red.listo', { timeout: 6000 }); await p.waitForSelector('.ev', { state: 'detached', timeout: 6000 }); };
   await p.click('.a-item[data-ir="estados"]'); await p.waitForTimeout(300);
   revisar(await p.evaluate(() => document.querySelector('#app').classList.contains('ver-estados') && document.querySelectorAll('.est-mini').length > 2), 'PC: Estados es una galería de cuadros');
   await p.click('[data-nuevo]'); await p.waitForTimeout(500);
   await p.fill('#neTexto', 'Probando Aló! 0.3');
   await p.click('#neRedes [data-todas]');
-  await p.click('#neRedes [data-r="alo"]'); await p.click('#neRedes [data-r="wa"]');
-  await p.click('#nePublicar'); await p.waitForTimeout(500);
-  revisar(await p.evaluate(() => { const h = App._S.misHistorias.slice(-1)[0]; return !!h && h.texto === 'Probando Aló! 0.3' && h.redes.join() === 'alo,wa'; }), 'estado de texto publicado solo en Aló! y WhatsApp');
-  revisar(await p.$$eval('[data-mi] .redes-m .red-ico', l => l.length) === 2, 'tu estado muestra en qué apps se publicó');
+  revisar(await p.evaluate(() => ['wa', 'ig', 'tg'].every(r => document.querySelector('#neRedes [data-r="' + r + '"]').disabled)), 'estado: las apps sin conectar no se pueden elegir');
+  await p.click('#neRedes [data-r="alo"]'); await publicado();
+  revisar(await p.evaluate(() => { const h = App._S.misHistorias.slice(-1)[0]; return !!h && h.texto === 'Probando Aló! 0.3' && h.redes.join() === 'alo'; }), 'estado de texto publicado en Aló!');
+  revisar(await p.$$eval('[data-mi] .redes-m .red-ico', l => l.length) === 1, 'tu estado muestra en qué apps se publicó');
   const png = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 360; c.height = 640; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 640); gr.addColorStop(0, '#ff5a5a'); gr.addColorStop(1, '#1a2a6c'); g.fillStyle = gr; g.fillRect(0, 0, 360, 640); g.fillStyle = '#fff'; g.font = '60px sans-serif'; g.fillText('Aló!', 110, 330); return c.toDataURL('image/png').split(',')[1]; });
   await p.click('[data-nuevo]'); await p.waitForTimeout(500);
   await p.click('.pestanas-v [data-t="foto"]');
@@ -123,8 +124,8 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   await p.waitForTimeout(500);
   await p.fill('#neLeyenda', 'Mi foto');
   await p.screenshot({ path: OUT + 'p5-nuevo-foto.png' });
-  await p.click('#nePublicar'); await p.waitForTimeout(500);
-  revisar(await p.evaluate(() => { const h = App._S.misHistorias.slice(-1)[0]; return !!h && /^data:image\/jpeg/.test(h.foto) && h.redes.length === 4; }), 'estado con foto publicado en todas (la foto se achica a JPEG)');
+  await publicado();
+  revisar(await p.evaluate(() => { const h = App._S.misHistorias.slice(-1)[0]; return !!h && /^data:image\/jpeg/.test(h.foto) && h.envio.alo.e === 'listo'; }), 'estado con foto publicado (la foto se achica a JPEG)');
   await p.click('[data-mi]'); await p.waitForTimeout(600);
   revisar(await p.isVisible('.visor .h-card'), 'visor: abre tus estados');
   await p.click('.visor .h-zona.der'); await p.waitForTimeout(500);
