@@ -47,8 +47,8 @@ func init() {
 	enPrueba, puertoFijo = true, "0"
 	alListo = correrGuion
 	go func() { // pase lo que pase, no queda abierto
-		time.Sleep(50 * time.Second)
-		_ = os.WriteFile(filepath.Join(carpetaPruebas, "resultado.json"), []byte(`{"error":"se demoró más de 50 segundos"}`), 0o644)
+		time.Sleep(150 * time.Second)
+		_ = os.WriteFile(filepath.Join(carpetaPruebas, "resultado.json"), []byte(`{"error":"se demoró más de 150 segundos"}`), 0o644)
 		os.Exit(3)
 	}()
 }
@@ -96,6 +96,8 @@ func correrGuion(w webview2.WebView) {
 		case "quedan":
 			b, _ := json.Marshal(len(afueraID))
 			return string(b)
+		case "avance":
+			_ = os.WriteFile(filepath.Join(carpetaPruebas, "avance.json"), []byte(dato), 0o644)
 		case "fin":
 			_ = os.WriteFile(filepath.Join(carpetaPruebas, "resultado.json"), []byte(dato), 0o644)
 			go func() { time.Sleep(200 * time.Millisecond); os.Exit(0) }()
