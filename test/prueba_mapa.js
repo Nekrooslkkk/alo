@@ -42,6 +42,8 @@ const fallas = [], errores = [], revisar = (ok, q) => { console.log((ok ? 'OK   
     revisar(await p.evaluate(() => Object.values(Alo_S().chats).some(c => c.mensajes.some(m => m.lugar && m.de === 'yo'))).catch(() => null) !== false, 'mandar el lugar a un chat');
   })(), (async () => {
     const d = devices['Pixel 7'], p = await nueva({ viewport: d.viewport, userAgent: d.userAgent, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+    /* un celu viejo que no deja pedir pedazos: se baja entero y se ve igual */
+    await p.route('**/santiago.pmtiles', r => (r.request().headers().range ? r.abort() : r.continue()));
     await p.tap('.pestana[data-abre=mapa]'); await p.waitForSelector('.rt-herr', { timeout: 90000 }); await p.waitForTimeout(1500); await p.screenshot({ path: OUT + 'mapa_celu.png' });
     await p.fill('.rt-buscar input', 'alameda con ahumada'); await p.waitForSelector('[data-res]'); await p.tap('[data-res="0"]'); await p.tap('[data-l=ir]'); await p.waitForSelector('.rt-op', { timeout: 60000 }); await p.waitForTimeout(2500); await dibujado(p, 'celu'); revisar(await p.evaluate(() => Rutas._.mapa.getZoom()) > 11.5, 'celu: la ruta se ve de cerca'); await p.screenshot({ path: OUT + 'mapa_celu_ruta.png' });
     revisar(await p.locator('.rt-op').count() > 0, 'en el celu: buscar un cruce y las rutas'); await p.tap('[data-l=partir]'); await p.waitForTimeout(900); await p.screenshot({ path: OUT + 'mapa_celu_viaje.png' });

@@ -26,7 +26,7 @@
   async function limpiar() { if (raiz.caches) for (const k of await raiz.caches.keys()) if (k.startsWith("mapa-alo-") && k !== CAJA) await raiz.caches.delete(k); }
   /* un trozo de un archivo grande: de lo guardado si está entero; si no, se pide solo ese pedazo */
   function trozos(url) {
-    let entero = null;
+    let entero = null, completo = null;
     const mirar = () => abrir().then(c => c && c.match(url)).then(r => r && r.blob()).then(b => { entero = b || null; return !!b; }).catch(() => false);
     const listo = mirar();
     return {
@@ -34,10 +34,15 @@
       pedir: async (desde, largo, senal) => {
         await listo;
         if (entero) return entero.slice(desde, desde + largo).arrayBuffer();
-        const r = await fetch(url, { headers: { Range: "bytes=" + desde + "-" + (desde + largo - 1) }, signal: senal });
-        if (!r.ok) throw new Error("mapa " + r.status);
-        const b = await r.arrayBuffer();
-        return r.status === 200 && b.byteLength > largo ? b.slice(desde, desde + largo) : b;
+        let r = null;
+        if (!completo) {
+          try { r = await fetch(url, { headers: { Range: "bytes=" + desde + "-" + (desde + largo - 1) }, signal: senal }); } catch (e) { if (senal && senal.aborted) throw e; }
+          if (r && r.status === 206) return r.arrayBuffer();
+        }
+        /* este equipo (o el sitio) no sabe de pedazos: se baja entero una vez, y de ahí se corta */
+        completo = completo || traer(url).then(b => new Blob([b])).catch(e => { completo = null; throw e; });
+        entero = await completo;
+        return entero.slice(desde, desde + largo).arrayBuffer();
       },
     };
   }
