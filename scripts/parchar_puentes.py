@@ -6,10 +6,12 @@
 #     - una puerta /_matrix/provision/v3/alo/{que} para lo que Aló! le pide a una red y mautrix no trae (0.7.5);
 #   mautrix-whatsapp:
 #     - archivar en Aló! archiva en el celu (el puente original solo fijaba);
-#     - los estados de las últimas 24 horas también al conectar, no solo los que lleguen después (0.8).
+#     - los estados de las últimas 24 horas también al conectar, no solo los que lleguen después (0.8);
+#     - las llamadas y videollamadas con la misma sesión (0.8.1): pkg/meowcaller (copia de github.com/purpshell/meowcaller,
+#       MIT, compilada contra la librería de WhatsApp del puente) y pkg/aloll (scripts/puentes-alo/llamadas/).
 #   mautrix-meta (Instagram, 0.7.5):
 #     - alo/historias: las historias de la gente que sigues, para verlas en Estados (scripts/puentes-alo/).
-# Uso: python3 scripts/parchar_puentes.py mautrix-go CARPETA      (o)      ... whatsapp CARPETA      (o)      ... instagram CARPETA
+# Uso: python3 scripts/parchar_puentes.py mautrix-go CARPETA      (o)      ... whatsapp CARPETA CARPETA_DE_MEOWCALLER      (o)      ... instagram CARPETA
 # Falla fuerte si algo no calza: así nunca se arma un puente a medio parchar.
 import sys, pathlib, shutil
 
@@ -29,6 +31,30 @@ def cambiar(archivo, viejo, nuevo):
     if t.count(viejo) != 1:
         sys.exit(f"parche: no calza en {archivo}: {viejo[:70]!r}")
     p.write_text(t.replace(viejo, nuevo), encoding="utf-8")
+
+
+def poner_meowcaller(de, a, modulo):
+    """copia el motor de llamadas dentro del puente, con la librería de WhatsApp (whatsmeow) y la de cifrado que usa el puente"""
+    de, a, n = pathlib.Path(de), pathlib.Path(a), 0
+    for f in de.rglob("*"):
+        r = f.relative_to(de)
+        if not f.is_file() or f.name.endswith("_test.go") or r.parts[0] in ("examples", "scripts", "docs", "datasheets") or (r.parts[0] == "diag" and len(r.parts) > 2):
+            continue
+        if f.suffix not in (".go", ".bin") and r.name != "LICENSE":
+            continue
+        (a / r).parent.mkdir(parents=True, exist_ok=True)
+        if f.suffix == ".go":
+            (a / r).write_text(con_whatsmeow(f.read_text(encoding="utf-8"), modulo), encoding="utf-8")
+            n += 1
+        else:
+            (a / r).write_bytes(f.read_bytes())
+    if n < 60:
+        sys.exit(f"parche: meowcaller vino incompleto ({n} archivos)")
+
+
+def con_whatsmeow(t, modulo):
+    return (t.replace("github.com/polymorfa/hypermeow", "go.mau.fi/whatsmeow").replace("github.com/polymorfa/libsignal-protocol-go", "go.mau.fi/libsignal")
+             .replace("github.com/purpshell/meowcaller", f"{modulo}/pkg/meowcaller"))
 
 
 def mautrix_go(d):
@@ -55,7 +81,7 @@ def mautrix_go(d):
     copiar("mautrix-go/alo.go", f"{d}/bridgev2/matrix/alo.go")
 
 
-def whatsapp(d):
+def whatsapp(d, meowcaller):
     cambiar(f"{d}/pkg/connector/handlematrix.go", """	defer wa.mcTrack(msg, time.Now(), &retErr)
 	_, isFavorite := msg.Content.Tags[event.RoomTagFavourite]
 	return wa.Client.SendAppState(ctx, appstate.BuildPin(chatJID, isFavorite))""", """	defer wa.mcTrack(msg, time.Now(), &retErr)
@@ -85,6 +111,15 @@ def whatsapp(d):
 	return wa.Client.SendAppState(ctx, appstate.BuildPin(chatJID, isFavorite))""")
 
 
+    modulo = "go.mau.fi/mautrix-whatsapp"
+    poner_meowcaller(meowcaller, f"{d}/pkg/meowcaller", modulo)
+    pathlib.Path(f"{d}/pkg/aloll").mkdir(parents=True, exist_ok=True)
+    pathlib.Path(f"{d}/pkg/aloll/llamadas.go").write_text(con_whatsmeow((ALO / "llamadas/llamadas.go").read_text(encoding="utf-8"), modulo), encoding="utf-8")
+    copiar("waconnector/alo_llamadas.go", f"{d}/pkg/connector/alo_llamadas.go")
+    cambiar(f"{d}/pkg/connector/client.go", """		w.Client.UseRetryMessageStore = wa.Config.UseWhatsAppRetryStore
+""", """		w.Client.UseRetryMessageStore = wa.Config.UseWhatsAppRetryStore
+		w.aloEnganchar() // Aló!: llamadas (antes de conectar)
+""")
     copiar("waconnector/alo_estados.go", f"{d}/pkg/connector/alo_estados.go")
     cambiar(f"{d}/pkg/connector/backfill.go", """			Msg("Ignoring history sync")
 		return nil""", """			Msg("Ignoring history sync")
@@ -98,5 +133,5 @@ def instagram(d):
 
 
 if __name__ == "__main__":
-    {"mautrix-go": mautrix_go, "whatsapp": whatsapp, "instagram": instagram}[sys.argv[1]](sys.argv[2])
+    {"mautrix-go": mautrix_go, "whatsapp": whatsapp, "instagram": instagram}[sys.argv[1]](*sys.argv[2:])
     print("parchado:", sys.argv[1])

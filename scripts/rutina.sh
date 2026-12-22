@@ -30,6 +30,9 @@ if command -v govulncheck >/dev/null || [ -x "$HOME/go/bin/govulncheck" ]; then
   G="$(command -v govulncheck || echo "$HOME/go/bin/govulncheck")"
   for m in servidor escritorio llamadas; do ( cd $m; [ $m = escritorio ] && export GOOS=windows; GOTOOLCHAIN=go1.26.12 timeout 50 "$G" . > "$T/v-$m" 2>&1; echo $? > "$T/c-$m" ) & done; wait
   for m in servidor escritorio llamadas; do n=$(grep -c '^Vulnerability' "$T/v-$m"); [ "$n" = 0 ] && ok "$m: sin fallas conocidas que lo toquen ($(tail -1 "$T/v-$m" | cut -c1-70))" || { ojo "$m: $n fallas conocidas (go run govulncheck en $m/)"; grep '^Vulnerability\|Fixed in' "$T/v-$m" | sed 's/^/      /' | head -12; }; done
+  # los puentes ya armados (dist/ existe solo en la máquina que los armó)
+  for x in dist/puentes/*.exe; do [ -f "$x" ] && ( timeout 50 "$G" -mode=binary "$x" 2>/dev/null | grep -c '^Vulnerability' > "$T/p-$(basename "$x")" ) & done; wait
+  for x in "$T"/p-*; do [ -f "$x" ] || continue; n=$(cat "$x"); [ "$n" = 0 ] && ok "$(basename "$x" .exe | cut -c3-): sin fallas conocidas" || ojo "$(basename "$x" .exe | cut -c3-): $n fallas conocidas (súbelas en scripts/puentes.sh ▸ AL_DIA)"; done
 else ojo "sin govulncheck: go install golang.org/x/vuln/cmd/govulncheck@latest (revisa fallas conocidas en lo que usamos)"; fi
 
 echo "── SALUD ──"

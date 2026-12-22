@@ -145,6 +145,8 @@ async function cerrarBienvenida(p, quien) {
       const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
       return ruta.fulfill({ contentType: tipos[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(archivo) });
     });
+    /* lo nativo de los avisos (ServicioAvisos.java), anotado para mirar qué le pide la app */
+    await cx.addInitScript(() => { window.pedidos = []; window.sala1 = ''; window.AloAndroid = { version: () => '99.0.0', avisos: j => { window.pedidos.push(JSON.parse(j)); }, avisosEstado: () => '{"permiso":true,"bateria":false}', avisosAjustes: q => { window.ajuste = q; }, salaPendiente: () => { const s = window.sala1; window.sala1 = ''; return s; } }; });
     const x = await cx.newPage(); hook(x, 'APK');
     await x.goto('http://localhost/index.html'); await x.waitForTimeout(600);
     revisar(await x.evaluate(() => window.isSecureContext && Llamadas.disponible()), 'APK (0.7.5): la app es un origen seguro: hay micrófono y cámara para llamar desde el celu');
@@ -163,6 +165,19 @@ async function cerrarBienvenida(p, quien) {
     revisar(await hasta(a, () => Object.values(App._S.chats).some(ch => ch.mensajes.some(m => m.texto === 'Hola desde la APK')), null, 10000), 'PC: le llega el mensaje que mandó la APK');
     revisar(await x.evaluate(() => typeof window.AloAtras === 'function' && window.AloAtras() === true && !document.querySelector('#app').classList.contains('en-chat')), 'APK: el botón atrás de Android cierra el chat');
     await x.screenshot({ path: OUT + 's7-apk.png' });
+    /* 0.8.1 · avisos con Aló! cerrado */
+    const av = await x.evaluate(() => window.pedidos[window.pedidos.length - 1]);
+    revisar(av && av.si && av.hs === 'http://' + ip.address + ':' + PUERTO && av.token && av.dispositivo && av.oculto === false, '0.8.1: APK: al entrar, el celu queda atento a tu servidor (avisos con la app cerrada)');
+    await x.evaluate(() => { window.sala1 = Object.keys(App._S.chats).find(k => /^mx:/.test(k)).slice(3); window.AloAbrirSala(); });
+    revisar(await hasta(x, () => document.querySelector('#app').classList.contains('en-chat') && /^mx:/.test(App._S.actual)), '0.8.1: APK: tocar un aviso abre ese chat');
+    await x.evaluate(() => window.AloAtras());
+    await x.click('#orbe'); await x.click('.inicio [data-m="opciones"]'); await x.waitForSelector('#opAvisosCelu');
+    await x.click('#opAvisosFalta [data-av="bateria"]');
+    revisar(await x.evaluate(() => window.ajuste === 'bateria'), '0.8.1: APK: si el ahorro de batería los puede cortar, lo dice y te lleva al ajuste');
+    await x.locator('#opAvisosCelu').scrollIntoViewIfNeeded(); await x.screenshot({ path: OUT + 's7b-avisos.png' });
+    await x.click('#opAvisosCelu');
+    revisar(await x.evaluate(() => window.pedidos[window.pedidos.length - 1].si === false && !window.pedidos[window.pedidos.length - 1].token), '0.8.1: APK: se apagan en Opciones, y ahí se olvida tu sesión');
+    await x.evaluate(() => Ventanas.cerrarTodas());
     await b2.close();
   } else revisar(false, 'APK: no hay una IP de red para probar');
 

@@ -47,6 +47,15 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.8.1: llamar por WhatsApp, y que todo se vea igual
+- **Llamadas y videollamadas de WhatsApp** con el WhatsApp que ya tienes conectado: 📞 y 🎥 arriba del chat. Nada que activar ni otro QR.
+- **Stickers y GIF iguales en todas las apps:** mandas un GIF o un sticker y Aló! lo deja como lo quiere cada una, con movimiento y sin fondo.
+  También puedes pegarlos con Ctrl+V, y guardar como sticker un GIF que te mandaron.
+- **Ubicación en Instagram y Messenger:** llega la foto del mapa con el lugar marcado, y debajo el enlace.
+- **Hablarle a alguien de un grupo:** un clic en su nombre.
+- **Avisos con Aló! cerrado (APK):** tu celu queda conectado a tu servidor, **sin pasar por Google**. Por eso Android muestra una línea fija que
+  dice «Aló! está atento». Se apaga en Opciones.
+
 ## Lo nuevo de la 0.8: no se cae y se cuida sola
 - **WhatsApp e Instagram no se quedan pegados:** Aló! los revisa cada 30 segundos y los levanta solo. Si uno se está reconectando, lo ves
   arriba de tus chats; si la app te cerró la sesión de verdad (WhatsApp lo hace si no usas el celu en más de 14 días), sale un botón para volver.
@@ -101,15 +110,15 @@ información ▸ Ejecutar de todas formas*. Android pide permitir «instalar app
 - **Bandeja de Windows** con atajos (nuevo chat, mi estado, no molestar 1 hora, errores, reiniciar el servidor…).
 - **Carga de mensajes con progreso** («87 de 142 chats»), stickers de Instagram, enlaces en la info del chat.
 
-## Llamadas (0.7.5)
+## Llamadas
 | App | Cómo llama Aló! | Se activa |
 |---|---|---|
-| **WhatsApp** | **alo-llamadas** (`llamadas/`) con [meowcaller](https://github.com/purpshell/meowcaller) (MIT): la pila de llamadas de WhatsApp Web en Go puro. Voz (MLow) y video (H.264) | QR una vez (Aló! queda como otro dispositivo vinculado) |
+| **WhatsApp** | Dentro del mismo puente, con tu sesión de WhatsApp (0.8.1). Motor: [meowcaller](https://github.com/purpshell/meowcaller) (MIT), las llamadas de WhatsApp Web en Go puro. Voz (MLow) y video (H.264) | nada: basta con tener WhatsApp conectado |
 | **Telegram** | **alo-llamadas** con [gotd/td `telegram/calls`](https://github.com/gotd/td) (MIT): voz (Opus) y video (VP8) 1 a 1 | QR una vez en Telegram ▸ Dispositivos ▸ Vincular dispositivo de escritorio (y tu clave en dos pasos si tienes) |
 | **Aló! a Aló!** | WebRTC directo entre los dos (las señales van por tu servidor) | nada |
 | **Instagram** | El cliente de llamadas de instagram.com en una ventana de Aló! (Windows: WebView2; celu: una capa con la versión de computador). Aló! abre el chat y toca solo 📞 o 🎥 | entras una vez con tu cuenta de Instagram en esa ventana |
 
-- Las llamadas de WhatsApp y Telegram usan **las cuentas de quien maneja el servidor** (el dueño, o quien las activó).
+- Las de WhatsApp salen con **el WhatsApp de cada persona**. Las de Telegram, con la cuenta de quien las activó en el servidor.
 - **En el celu:** la APK pide micrófono y cámara la primera vez. La voz va del celu a tu servidor y de ahí a WhatsApp o
   Telegram: el PC del servidor tiene que estar prendido.
 - **Instagram** no tiene un protocolo de llamadas abierto (nadie lo ha implementado fuera de Meta), por eso Aló! usa su
@@ -129,7 +138,7 @@ Aló! conecta tus cuentas de verdad usando **tecnología no oficial**. Funciona,
 - **Tus mensajes pasan por tu PC** (el Servidor de Aló!), no por un servidor de Aló!: si tu PC está apagado, no llegan
   a Aló! (siguen llegando a tu celu normal). Quien maneje el servidor puede ver lo que pasa por él: **no instales el
   servidor de otra persona si no confías en ella**.
-- **Las llamadas de WhatsApp y Telegram salen con la cuenta del dueño del servidor.**
+- **Las llamadas de Telegram salen con la cuenta de quien las activó** en el servidor.
 - **La seguridad, puerta por puerta,** está en [`SEGURIDAD.md`](SEGURIDAD.md).
 - **La APK de prueba está firmada con una llave pública** (`android/alo-pruebas.jks`): sirve para probar, no para
   repartirla masivamente. Antes de Google Play se cambia por una llave privada.

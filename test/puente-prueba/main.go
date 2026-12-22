@@ -29,6 +29,8 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	up "go.mau.fi/util/configupgrade"
+
+	"alo/puenteprueba/aloll"
 )
 
 type Red struct{ br *bridgev2.Bridge }
@@ -417,8 +419,33 @@ func (c *Cliente) HandleMatrixMessage(ctx context.Context, msg *bridgev2.MatrixM
 	return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(id), SenderID: c.yo(), Timestamp: time.Now()}}, nil
 }
 
+/* 0.8.1 · las llamadas: el mismo código del puente de WhatsApp, en modo prueba (contesta solo y devuelve tu voz y tu video) */
+var llamadas = aloll.Nueva(nil, nil, nil)
+
+func (c *Cliente) AloAtender(w http.ResponseWriter, r *http.Request, que string) bool {
+	return llamadas.Atender(w, r, que)
+}
+
+/* escribirle a alguien de un grupo: la red abre el chat (como create_dm en WhatsApp e Instagram) */
+func (c *Cliente) ResolveIdentifier(ctx context.Context, id string, crear bool) (*bridgev2.ResolveIdentifierResponse, error) {
+	g, err := c.login.Bridge.GetGhostByID(ctx, networkid.UserID(id))
+	if err != nil {
+		return nil, err
+	}
+	if id == "beto" && crear {
+		go func() {
+			time.Sleep(600 * time.Millisecond)
+			c.mensaje("beto", "beto", fmt.Sprintf("b%d", time.Now().UnixNano()), "Hola! Me hablaste desde el grupo", time.Now())
+		}()
+	}
+	return &bridgev2.ResolveIdentifierResponse{Ghost: g, UserID: g.ID, Chat: &bridgev2.CreateChatResponse{PortalKey: c.sala(id)}}, nil
+}
+
 /* 0.7.5 · la puerta de Aló! (parche de mautrix-go): historias como las de Instagram, con fotos servidas en el 8731 */
 func (c *Cliente) AloPedir(ctx context.Context, que string, r *http.Request) (any, error) {
+	if que == "persona" {
+		return map[string]any{"con": r.URL.Query().Get("id"), "telefono": "56912345678", "nombre": "Ana Prueba"}, nil
+	}
 	if que != "historias" {
 		return nil, fmt.Errorf("la red de prueba no tiene %s", que)
 	}

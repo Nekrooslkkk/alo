@@ -162,7 +162,7 @@ func (t *Telegram) estado() map[string]any {
 func (t *Telegram) alSonar(in *calls.IncomingCall) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.conn != nil || t.entrante != nil || t.l.ocupado() {
+	if t.conn != nil || t.entrante != nil {
 		go func() { _ = in.Reject(context.Background()) }()
 		return
 	}
@@ -362,7 +362,7 @@ func (t *Telegram) rutas(m *http.ServeMux) {
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&p)
 		id, _ := strconv.ParseInt(p.Usuario, 10, 64)
 		t.mu.Lock()
-		vinc, ocup := t.vinculado, t.conn != nil || t.l.ocupado()
+		vinc, ocup := t.vinculado, t.conn != nil
 		if t.l.prueba { // llamada de mentira: contesta al segundo y devuelve tu voz
 			t.info = map[string]any{"id": "tg-prueba", "red": "tg", "estado": "llamando", "con": p.Usuario, "video": p.Video, "prueba": true, "desde": time.Now().UnixMilli()}
 			info := t.info

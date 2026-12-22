@@ -123,7 +123,7 @@ const Mapa = (() => {
   }
 
   /* ---------- mandar una ubicación: la tuya, o la que elijas moviendo el mapa ---------- */
-  function elegir(nombre, mandar) {
+  function elegir(nombre, mandar, grande = false) {
     const ant = Almacen.leer("ultimoLugar", null) || { lat: -33.4372, lon: -70.6506, z: 12 }; /* la primera vez: Plaza de Armas de Santiago */
     Ventanas.abrir({ id: "mapa-elegir", titulo: "Mandar una ubicación a " + nombre, icono: glifo("g-lugar", ""), ancho: 640, alto: 600, clase: "v-mapa", contenido: cuerpo => {
       cuerpo.innerHTML = `<div class="mp-grande"></div><form class="mp-pie mp-mandar"><button type="button" class="btn" data-m="yo">${glifo("g-lugar", "")} Donde estoy</button><input type="text" maxlength="100" placeholder="Nombre del lugar (si quieres)" aria-label="Nombre del lugar"><button type="submit" class="btn-aero">Mandar</button><small class="nota" role="status">Mueve el mapa hasta que la aguja quede en el lugar.</small></form>`;
@@ -140,7 +140,7 @@ const Mapa = (() => {
         e.preventDefault();
         const l = { lat: +m.estado.lat.toFixed(6), lon: +m.estado.lon.toFixed(6), nombre: $("input", cuerpo).value.trim(), dir: "" };
         Almacen.escribir("ultimoLugar", { lat: l.lat, lon: l.lon, z: Math.round(m.estado.z) });
-        const mini = await foto(l).catch(() => null);
+        const mini = await (grande ? foto(l, 720, 480, 16) : foto(l)).catch(() => null);
         Ventanas.cerrar("mapa-elegir");
         mandar(l, mini);
       };
@@ -155,7 +155,10 @@ const Mapa = (() => {
     if (!hubo) return null;
     g.fillStyle = "#d8202e"; g.strokeStyle = "#5e0610"; g.lineWidth = 1.5; g.beginPath(); g.arc(w / 2, h / 2 - 17, 10, Math.PI * .85, Math.PI * 2.15); g.lineTo(w / 2, h / 2); g.closePath(); g.fill(); g.stroke();
     g.fillStyle = "#fff"; g.beginPath(); g.arc(w / 2, h / 2 - 17, 4, 0, 7); g.fill();
-    return new Promise(ok => c.toBlob(ok, "image/jpeg", .72));
+    /* el nombre del lugar (en la grande) y de quién es el mapa: la licencia pide decirlo siempre */
+    if (w > 500) { g.fillStyle = "rgba(16,18,22,.86)"; g.fillRect(0, h - 58, w, 58); g.fillStyle = "#fff"; g.font = "bold 25px Tahoma, sans-serif"; g.fillText("📍 " + (l.nombre || "Ubicación"), 16, h - 20, w - 210); }
+    g.font = (w > 500 ? 14 : 9) + "px Tahoma, sans-serif"; g.textAlign = "right"; g.fillStyle = w > 500 ? "rgba(255,255,255,.8)" : "rgba(20,30,40,.85)"; g.fillText("© OpenStreetMap", w - (w > 500 ? 14 : 4), h - (w > 500 ? 22 : 4));
+    return new Promise(ok => c.toBlob(ok, "image/jpeg", w > 500 ? .86 : .72));
   }
   return { deEvento, deTexto, tarjeta, activar, ver, elegir, crear, enlaceGoogle };
 })();

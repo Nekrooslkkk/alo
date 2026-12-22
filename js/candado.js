@@ -10,7 +10,7 @@ const Candado = (() => {
   const TIEMPOS = [[0, "Al salir de Aló!"], [1, "1 minuto"], [5, "5 minutos"], [15, "15 minutos"], [60, "1 hora"], [-1, "Solo al abrir Aló!"]];
   let puesto = false, ultimo = Date.now(), alAbrir = [];
   const local = () => Almacen.leer("candado", null); /* { tipo, sal, huella, puesto, minutos, fallas, hasta } */
-  const guardar = x => Almacen.escribir("candado", x);
+  const guardar = x => { const habia = !!local(); Almacen.escribir("candado", x); if (habia !== !!x) App.avisosCelu(); }; /* con candado, los avisos del celu no cuentan quién ni qué */
   const hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, "0")).join("");
 
   async function huellaDe(clave, sal) {

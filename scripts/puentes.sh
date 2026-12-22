@@ -9,12 +9,16 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
 # 0.7.3: las versiones de cada puente (WhatsApp e Instagram/Messenger, las de desarrollo del 11 dic 2026: Instagram ya
 # muestra el número que hay que tocar en el celu) + los parches de Aló! (scripts/parchar_puentes.py).
 # VERSION_PUENTES es la que ve el servidor para saber si hay que actualizar (súbela cuando cambie algo de aquí).
-VERSION_PUENTES="${VERSION_PUENTES:-26.11.3}"
+VERSION_PUENTES="${VERSION_PUENTES:-26.12.3}"
 # 0.8: si solo cambia uno, se sube solo el suyo (así a la gente no se le reinician los otros)
-VERSION_WHATSAPP="${VERSION_WHATSAPP:-26.12.1}"
+VERSION_WHATSAPP="${VERSION_WHATSAPP:-26.12.3}"
+# 0.8.1: las llamadas de WhatsApp van dentro del puente (motor meowcaller, MIT)
+V_MEOWCALLER="v0.0.0-20261208073839-59cb69003f2b"
+PION="github.com/pion/datachannel@v1.6.2 github.com/pion/dtls/v3@v3.1.16 github.com/pion/sctp@v1.11.1 github.com/pion/opus@v0.1.0 github.com/pion/logging@v0.2.4 github.com/hajimehoshi/go-mp3@v0.3.4"
 V_WHATSAPP="v0.2611.1-0.20261211115026-48fd7c58901d"
 V_META="v0.2611.1-0.20261211142633-da2e1c8ec0a3"
 V_TELEGRAM="v0.2611.0"
+AL_DIA="golang.org/x/net@v0.65.0 github.com/andybalholm/brotli@v1.2.7 github.com/klauspost/compress@v1.21.0"
 export GOTOOLCHAIN="${GOTOOLCHAIN_PUENTES:-go1.26.12}" GOFLAGS=-mod=mod CGO_ENABLED=1 GOOS=windows GOARCH=amd64 GOEXPERIMENT=jsonv2
 export CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++
 SAL="$RAIZ/descargas/puentes"; TMP="$RAIZ/dist/puentes"
@@ -33,8 +37,10 @@ armar() { # módulo versión paquete programa [versión de Aló!]
   local vm; vm="$(cd "$w" && GOOS= GOARCH= go list -m -f '{{.Version}}' maunium.net/go/mautrix)"
   cp -r "$(dir_de "maunium.net/go/mautrix@$vm")" "$m"; chmod -R u+w "$m"
   python3 "$RAIZ/scripts/parchar_puentes.py" mautrix-go "$m"
-  if [ "$1" = mautrix-whatsapp ]; then python3 "$RAIZ/scripts/parchar_puentes.py" whatsapp "$w"; fi
+  if [ "$1" = mautrix-whatsapp ]; then python3 "$RAIZ/scripts/parchar_puentes.py" whatsapp "$w" "$(dir_de "github.com/purpshell/meowcaller@$V_MEOWCALLER")"; (cd "$w" && go get $PION); fi
   if [ "$1" = mautrix-meta ]; then python3 "$RAIZ/scripts/parchar_puentes.py" instagram "$w"; fi
+  # librerías con fallas conocidas ya corregidas (scripts/rutina.sh avisa cuando sale una nueva): solo las que ese puente usa
+  local l; for l in $AL_DIA; do if grep -q "${l%@*} " "$w/go.mod"; then (cd "$w" && go get "$l"); fi; done
   (cd "$w" && go mod edit -replace "maunium.net/go/mautrix=$m" && go build -trimpath -tags goolm -ldflags "-s -w -X main.Tag=$2" -o "$TMP/$4.exe" "$3")
   rm -f "$zip"; (cd "$TMP" && zip -q -9 "$zip" "$4.exe")
   echo "$VERSION_PUENTES" > "$SAL/$4.version"

@@ -26,7 +26,8 @@ No toques sin avisar: `servidor/` (registro, correo, llamadas, historias), `llam
 actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Actions.
 1. **Cuidandroga dentro de Aló!, con una sola cuenta:** analizado y con plan en `PLAN.md ▸ 8` (mediano: el servidor de
    Aló! valida contra la función `login-username` de Supabase del foro; el foro entra como sección).
-2. **Avisos con la app cerrada** (notificaciones en Android y Windows) y **fotos de perfil reales** (hoy: emoji y fondo).
+2. **Avisos con la app cerrada:** ✅ Android (0.8.1, sin Google) y ✅ Windows (bandeja). Falta: contestar desde el aviso, y que una llamada
+   despierte la pantalla. **Fotos de perfil reales** para las cuentas de Aló! (hoy: emoji y fondo).
 3. **SMS de Android (Google Messages)** con `mautrix-gmessages`: su inicio de sesión pide entrar con la cuenta de Google
    en un navegador; la APK tendría que abrir esa ventana y pasarle las cookies al puente (paso `cookies` de bridgev2).
 4. **Firma propia** del instalador y de la APK (hoy: llave de prueba en `android/alo-pruebas.jks`).
@@ -34,9 +35,8 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
 6. **Ayuda = un «Paseo por Aló!»** como el Paseo por Windows XP: tutorial animado con voz (pedido del autor, 13 dic).
 7. **Logo y letras «como las marcas antiguas»:** más detalle y personalidad (el autor siente que el de la 0.7 se parece
    mucho al anterior). Próxima pasada de diseño, junto con más animación Dark Aero y mensajes más lindos.
-8. **Llamadas:** ✅ WhatsApp voz y video, ✅ Telegram voz y video, ✅ Aló!↔Aló!, ✅ Instagram (ventana de instagram.com),
-   ✅ desde el celu (0.7.5). Falta: **llamadas de grupo** (meowcaller las tiene experimentales; gotd no tiene las de
-   grupo), **reflectores de Telegram** (gotd solo conecta directo), y probar todo con cuentas de verdad (Vicente).
+8. **Llamadas:** ✅ WhatsApp (0.8.1: con la sesión del puente, sin QR), ✅ Telegram, ✅ Aló!↔Aló!, ✅ Instagram (ventana de instagram.com).
+   Falta: **de grupo** (el motor de WhatsApp las trae experimentales: `GroupCallByID`), **reflectores de Telegram**, y Telegram sin otro QR.
 9. **Mapa con las micros de Santiago:** la base ya está (0.8: `js/mapa.js`, `servidor/mapa.go`). Falta la capa de recorridos: Vicente
    tiene un proyecto público con ellos (`microtroll-santiago`). Primera idea: tocar una ubicación y ver qué micros pasan cerca.
 9b. **Tu PC es tu tienda** (`ANDROID-LIBRE.md ▸ 2`): que «Conectar mi celu» instale y actualice la APK por el WiFi (depuración inalámbrica).
@@ -46,9 +46,8 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
    viene después. **Historias de Instagram:** ✅ 0.7.5 (parche del puente, `alo/historias`). Falta: responderlas como
    respuesta a la historia (hoy va como mensaje normal al chat) y publicar tus estados de Aló! como historia de
    Instagram. **Estados de WhatsApp:** la 0.8 trae los de las últimas 24 h; falta que Vicente lo confirme con su cuenta.
-10c. **Stickers propios de Instagram (recortes) automáticos:** Instagram no tiene una API conocida para subir recortes;
-   hoy «Llevar a Instagram» deja el PNG y abre Instagram (en el celu). Si alguien encuentra la llamada interna, va en
-   `scripts/puentes-alo/` como `alo/sticker`.
+10c. **Stickers en Instagram:** ✅ salen como GIF transparente (0.8.1). Que queden en tu colección de Instagram («recortes») sigue sin API:
+   para eso está «Llevar a Instagram».
 11. **Seguridad:** la revisión está en `SEGURIDAD.md` y se repite con `scripts/rutina.sh`. Lo primero que falta: **llave propia para la APK y
     la ficha firmada** (la llave la tiene que guardar Vicente, fuera de GitHub).
 12. **Windows Vista/7:** el diseño es Vista/7, pero WebView2 y Go ≥ 1.21 piden Windows 10 o más nuevo. Para correr en
@@ -60,6 +59,14 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 22 dic 2026 · Claude · v0.8.1: llamar por WhatsApp, stickers iguales, avisos con la app cerrada
+Lo pidió Vicente después de probar la 0.8.0. Causas en `ERRORES.md ▸ 0.8.1`; cómo funciona, en `CLAUDE.md ▸ 0.8.1`.
+- Nuevos: `scripts/puentes-alo/llamadas/`, `waconnector/alo_llamadas.go`, `js/stickers.js`, `servidor/avisos.go`, `Avisos.java`, `ServicioAvisos.java`,
+  `test/prueba_igual.js`, `test/prueba_avisos.sh`. Los cuatro puentes suben a 26.12.3 (12 fallas conocidas menos en sus librerías).
+- El motor de llamadas pasa sus propias pruebas compilado contra la librería del puente. **Falta una llamada de verdad** (Vicente), ver los GIF
+  en un Instagram real y los avisos en un teléfono (cada marca corta los servicios a su manera: para eso está el botón «Permitir»).
+- Para Gemini: `.m-gif`, `.ig-hablar`, `.g-hablar`, `.sis-llamar`, y el ícono de los avisos (`android/res/drawable/aviso.xml`).
+
 ### 21 dic 2026 · Claude · v0.8.0: no se cae, se actualiza sola, candado y mapas
 Lo pidió Vicente después de probar la 0.7.7. Causas y arreglos en `ERRORES.md ▸ 0.8.0`; cómo funciona, en `CLAUDE.md ▸ 0.8`.
 - Nuevos: `servidor/{huerfanos,vigia,candado,mapa}.go`, `escritorio/sueno.go`, `js/{actualizar,candado,mapa}.js`, `android/…/InstaladorApk.java`,

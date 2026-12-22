@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
         actualizador = new Actualizador(this);
         carpetaApp = actualizador.carpetaActual(VERSION);
         ig = new LlamadaInstagram(this);
+        if (guardado == null && getIntent().getStringExtra("sala") != null) salaPendiente = getIntent().getStringExtra("sala");
         web = new WebView(this);
         web.setBackgroundColor(0xFF000000);
         setContentView(web);
@@ -130,6 +131,18 @@ public class MainActivity extends Activity {
         });
     }
 
+    /* tocaste un aviso: abre ese chat */
+    volatile String salaPendiente = "";
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String sala = i.getStringExtra("sala");
+        if (sala == null || sala.isEmpty()) return;
+        salaPendiente = sala;
+        avisar("window.AloAbrirSala&&window.AloAbrirSala()");
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
@@ -143,6 +156,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         alFrente = true;
+        ServicioAvisos.aLaVista = true;
+        ServicioAvisos.limpiar(this);
+        ServicioAvisos.partir(this); // por si Android lo cerró
         web.onResume();
         /* al volver a la app después de un rato, se revisa si hay versión nueva */
         if (System.currentTimeMillis() - ultimaRevision > 3 * 60 * 1000L) {
@@ -154,6 +170,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         alFrente = false;
+        ServicioAvisos.aLaVista = false;
         if (!enLlamada) web.onPause(); // en una llamada, Aló! sigue sonando aunque salgas de la app
         super.onPause();
     }
@@ -364,7 +381,7 @@ public class MainActivity extends Activity {
     }
 
     boolean enLlamada;
-    static final int PERMISOS_IG = 9, PERMISOS_LUGAR = 10;
+    static final int PERMISOS_IG = 9, PERMISOS_LUGAR = 10, PERMISOS_AVISOS = 11;
     String lugarOrigen;
     android.webkit.GeolocationPermissions.Callback lugarPedido;
     LlamadaInstagram ig;
@@ -417,6 +434,68 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String version() {
             return VERSION;
+        }
+
+        /* 0.8.1 · avisos con Aló! cerrado: {si, hs, token, dispositivo, direcciones, oculto} */
+        @JavascriptInterface
+        public void avisos(String json) {
+            try {
+                org.json.JSONObject j = new org.json.JSONObject(json);
+                SharedPreferences d = ServicioAvisos.datos(MainActivity.this);
+                if (!j.optBoolean("si")) {
+                    d.edit().clear().apply();
+                    stopService(new Intent(MainActivity.this, ServicioAvisos.class));
+                    return;
+                }
+                boolean otra = !j.getString("token").equals(d.getString("token", ""));
+                boolean igual = !otra && d.getBoolean("si", false) && j.getString("hs").equals(d.getString("hs", ""));
+                SharedPreferences.Editor e = d.edit().putBoolean("si", true).putString("hs", j.getString("hs")).putString("token", j.getString("token")).putString("dispositivo", j.optString("dispositivo"))
+                    .putString("direcciones", String.valueOf(j.optJSONArray("direcciones"))).putBoolean("oculto", j.optBoolean("oculto"));
+                if (otra) e.putLong("pos", 0);
+                e.apply();
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !d.getBoolean("preguntado", false)) {
+                    d.edit().putBoolean("preguntado", true).apply();
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, PERMISOS_AVISOS);
+                        }
+                    });
+                }
+                if (!igual) ServicioAvisos.partir(MainActivity.this);
+            } catch (Exception e) {
+                /* datos raros: se queda como estaba */
+            }
+        }
+
+        /* cómo están: permiso (Android 13+) y si el ahorro de batería los puede cortar */
+        @JavascriptInterface
+        public String avisosEstado() {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            return "{\"permiso\":" + nm.areNotificationsEnabled() + ",\"bateria\":" + pm.isIgnoringBatteryOptimizations(getPackageName()) + ",\"si\":" + ServicioAvisos.encendidos(MainActivity.this) + "}";
+        }
+
+        /* abre los ajustes de Android que hacen falta: "permiso" o "bateria" */
+        @JavascriptInterface
+        public void avisosAjustes(String que) {
+            Intent i = "bateria".equals(que)
+                ? new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))
+                : Build.VERSION.SDK_INT >= 26 ? new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+                : new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+            try {
+                startActivity(i);
+            } catch (Exception e) {
+                /* ese celu no tiene esa pantalla */
+            }
+        }
+
+        /* el chat del aviso que tocaste (una vez) */
+        @JavascriptInterface
+        public String salaPendiente() {
+            String s = salaPendiente;
+            salaPendiente = "";
+            return s;
         }
 
         /* ¿hay algo nuevo? la app lo pregunta cada 5 minutos mientras está abierta */

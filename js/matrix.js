@@ -134,7 +134,7 @@ const Matrix = (() => {
     } catch (e) { return false; }
   }
   async function aprenderDirecciones() {
-    try { const d = await api("GET", "/_alo/direcciones"); if (d.id) Almacen.escribir("direcciones", { id: d.id, direcciones: d.direcciones || [] }); } catch (e) { /* servidor de antes de la 0.7.7 */ }
+    try { const d = await api("GET", "/_alo/direcciones"); if (d.id) { Almacen.escribir("direcciones", { id: d.id, direcciones: d.direcciones || [] }); App.avisosCelu(); } } catch (e) { /* servidor de antes de la 0.7.7 */ }
   }
   async function otraDireccion() {
     const probar = async l => { const r = await Promise.all(l.map(async hs => (await esElMio(hs)) && hs)); return r.find(Boolean); };
@@ -145,7 +145,7 @@ const Matrix = (() => {
       hs = await probar((await Entrada.buscar()).map(x => x.hs).filter(x => x !== actual));
     }
     if (!hs || !ses || ses.hs !== actual) return false;
-    ses.hs = hs; Almacen.escribir("matrix", ses); Almacen.escribir("servidor", hs);
+    ses.hs = hs; Almacen.escribir("matrix", ses); Almacen.escribir("servidor", hs); App.avisosCelu();
     return true;
   }
 
@@ -524,7 +524,9 @@ const Matrix = (() => {
     if (e.type === "m.room.encrypted") return Object.assign(base, { texto: "🔒 Mensaje cifrado: Aló! todavía no descifra salas cifradas." });
     if (e.type === "m.sticker") { const st = medio(c, "sticker"); App.stickerVisto(st); return Object.assign(base, { texto: "", media: st }); }
     if (e.type !== "m.room.message") return null;
-    if (!c.msgtype) return null;
+    if (!c.msgtype || c["cl.alo.oculto"]) return null; /* el enlace que acompaña al mapa en Instagram: aquí ya se ve el mapa */
+    const lla = /^Incoming (?:(\w+) )?call\. Use the WhatsApp app/i.exec(c.body || "");
+    if (lla) return Object.assign(base, { tipo: "sistema", llamada: /video/i.test(lla[1] || "") ? "video" : "voz", texto: (de === "yo" ? "📞 Llamaste" : "📞 " + base.nombre.replace(/^~\s*/, "") + " te llamó") + " por WhatsApp" });
     if (c["cl.alo.zumbido"] || (c.msgtype === "m.text" && ZUMBIDO.test(c.body || ""))) {
       if (base.de !== "yo" && !inicial && Date.now() - base.t < 60000) setTimeout(() => App.zumbidoRecibido(chat, null, base.nombre), 0);
       return Object.assign(base, { tipo: "zumbido", texto: "" });
@@ -540,6 +542,7 @@ const Matrix = (() => {
       m.lugar = Mapa.deEvento(c);
       if (!m.lugar) m.texto = "📍 " + (c.body || "Ubicación");
     } else m.texto = textoDe(c) || (MEDIOS[c.msgtype] ? "📎 " + (c.body || "Archivo") : "");
+    if (c["cl.alo.lugar"]) { const l = c["cl.alo.lugar"]; if (isFinite(l.lat) && isFinite(l.lon)) { m.lugar = { lat: +l.lat, lon: +l.lon, nombre: String(l.nombre || "").slice(0, 120), dir: "" }; m.media = null; m.texto = ""; } }
     if (!m.media && !m.lugar && m.texto) { const l = Mapa.deTexto(m.texto); if (l) { m.lugar = l; if (l.solo) m.texto = ""; } }
     if (c.msgtype === "m.notice") m.aviso = true;
     const resp = rel["m.in_reply_to"] && rel["m.in_reply_to"].event_id;
@@ -555,7 +558,7 @@ const Matrix = (() => {
     const au = c["org.matrix.msc1767.audio"] || {};
     return { tipo, mxc: c.url || "", nombre: c.filename || c.body || "", mime: i.mimetype || "", tam: i.size || 0, w: i.w || 0, h: i.h || 0, dur: i.duration || au.duration || 0,
       mini: (i.thumbnail_url && /^mxc:/.test(i.thumbnail_url)) ? i.thumbnail_url : "",
-      voz: !!c["org.matrix.msc3245.voice"], onda: Array.isArray(au.waveform) ? au.waveform.slice(0, 128).map(n => Math.max(0, Math.min(1024, +n || 0))) : null };
+      copia: !!i["cl.alo.copia"], voz: !!c["org.matrix.msc3245.voice"], gif: !!(i["fi.mau.gif"] || i.mimetype === "image/gif"), onda: Array.isArray(au.waveform) ? au.waveform.slice(0, 128).map(n => Math.max(0, Math.min(1024, +n || 0))) : null };
   }
 
   /* baja un archivo de Matrix (con el token) y devuelve una dirección local (blob) para mostrarlo */
@@ -632,13 +635,19 @@ const Matrix = (() => {
     const info = { mimetype: st.mime || "image/webp", w: st.w || 512, h: st.h || 512, size: st.tam || (st.archivo && st.archivo.size) || 0 };
     /* sticker de Instagram: con esto el puente lo manda como sticker de Instagram de verdad (no como imagen) */
     if (st.puente && st.puente.network) info["fi.mau.bridged_sticker"] = st.puente;
+    if (st.copia) info["cl.alo.copia"] = true; /* convertido para esta app: el bueno ya está en «Mis stickers» */
     txnPropias.add(txn);
     await api("PUT", "/_matrix/client/v3/rooms/" + salaDe(chat) + "/send/m.sticker/" + encodeURIComponent(txn), { body: st.nombre || "Sticker", url, info });
     return { mxc: url, info };
   }
   /* una ubicación: como mapa de verdad en WhatsApp, Telegram y Aló!. Instagram y Messenger no reciben mapas desde afuera: ahí va
-     el enlace, que igual se abre en el mapa */
+     la foto del mapa (con su aguja y el nombre) y debajo el enlace para abrirlo. En Aló! las dos cosas se ven como un solo mapa */
   async function enviarLugar(chat, l, mini, txn) {
+    if ((chat.red === "ig" || chat.red === "fb") && mini) {
+      const url = await subir(new File([mini], "mapa.jpg", { type: "image/jpeg" }));
+      await enviarContenido(chat, { msgtype: "m.image", body: "mapa.jpg", filename: "mapa.jpg", url, info: { mimetype: "image/jpeg", w: 720, h: 480, size: mini.size }, "cl.alo.lugar": { lat: l.lat, lon: l.lon, nombre: l.nombre || "" } }, txn);
+      return enviarContenido(chat, { msgtype: "m.text", body: "📍 " + (l.nombre || "Ubicación") + "\nhttps://maps.google.com/?q=" + l.lat + "," + l.lon, "cl.alo.oculto": true }, uid());
+    }
     if (chat.red === "ig" || chat.red === "fb") return enviarContenido(chat, { msgtype: "m.text", body: "📍 " + (l.nombre || "Ubicación") + "\n" + "https://maps.google.com/?q=" + l.lat + "," + l.lon }, txn);
     const geo = "geo:" + l.lat + "," + l.lon, c = { msgtype: "m.location", body: l.nombre || "Ubicación", geo_uri: geo, "org.matrix.msc3488.location": { uri: geo, description: l.nombre || "" } };
     if (mini) try { c.info = { thumbnail_url: await subir(new File([mini], "mapa.jpg", { type: "image/jpeg" })), thumbnail_info: { mimetype: "image/jpeg", w: 300, h: 180, size: mini.size } }; } catch (e) { /* sin la foto chica igual llega el mapa */ }

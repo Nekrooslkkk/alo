@@ -232,13 +232,14 @@ func (s *Servidor) stickers(w http.ResponseWriter, r *http.Request, ses *Sesion)
 				URL  string `json:"url"`
 				Body string `json:"body"`
 				Info struct {
-					W    int    `json:"w"`
-					H    int    `json:"h"`
-					Mime string `json:"mimetype"`
-					Tam  int    `json:"size"`
+					W     int    `json:"w"`
+					H     int    `json:"h"`
+					Mime  string `json:"mimetype"`
+					Tam   int    `json:"size"`
+					Copia bool   `json:"cl.alo.copia"` // la versión que se convirtió para otra app: el bueno ya está guardado
 				} `json:"info"`
 			}
-			if json.Unmarshal(e.Contenido, &c) != nil || !strings.HasPrefix(c.URL, "mxc://") || vistos[c.URL] {
+			if json.Unmarshal(e.Contenido, &c) != nil || c.Info.Copia || !strings.HasPrefix(c.URL, "mxc://") || vistos[c.URL] {
 				continue
 			}
 			vistos[c.URL] = true

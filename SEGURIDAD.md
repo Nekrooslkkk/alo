@@ -27,6 +27,10 @@ los avisos no dicen quién escribió ni qué. **Equipos con tu cuenta:** se ven 
 - **Cerrar un equipo a distancia** no cortaba la conexión que ya tenía abierta (podía recibir mensajes hasta 30 s más): ahora se corta al tiro.
 - La administración aceptaba pedidos de este PC aunque llegaran con otro nombre (Funnel también llega como 127.0.0.1): ahora exige que sea de verdad local.
 
+- **(0.8.1) La APK dejaba que Android respaldara sus datos en Google**, con tu sesión adentro: ya no.
+- **(0.8.1) Los avisos con la app cerrada** van directo de tu servidor a tu celu. Antes de mandarle tu sesión a otra dirección (cambiaste de red),
+  el servidor tiene que demostrar que es el tuyo. Con candado, el aviso no dice quién ni qué. Si cierras ese equipo a distancia, se corta al tiro.
+
 ## Lo que falta (en orden)
 1. **Llave propia para la APK y ficha firmada.** Hoy la APK se firma con `android/alo-pruebas.jks`, que es pública a propósito, y lo que se
    baja se comprueba con su huella, pero la huella viene del mismo lugar que el archivo: quien entre a la cuenta de GitHub de Vicente podría

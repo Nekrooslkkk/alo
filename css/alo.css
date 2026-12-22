@@ -1852,3 +1852,15 @@ body:has(.cd-pedir) #toasts{visibility:hidden} /* un aviso encima del patrón se
 .btn-actualizar.ancho{display:block;width:100%;min-height:40px;margin:0;border-width:0 0 1px}
 @media (max-width:760px){.btn-actualizar{min-height:38px;margin:0 6px;padding:4px 13px}.mp-zoom button{width:44px;height:44px}}
 @media (prefers-reduced-motion:reduce){.btn-actualizar::after,.cd-patron.mal{animation:none}}
+
+/* ================= 0.8.1 · hablarle a alguien de un grupo, GIF que se mueven, devolver la llamada ================= */
+.g-hablar{padding:0;border:0;background:none;font:inherit;font-weight:700;color:var(--ink2);cursor:pointer}
+.g-hablar:hover,.g-hablar:focus-visible{color:var(--link);text-decoration:underline}
+button.ig-hablar{width:100%;text-align:left;font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:var(--r);cursor:pointer}
+button.ig-hablar .ig-nom{flex:1}
+button.ig-hablar>svg{width:20px;height:20px;opacity:0;flex:none}
+button.ig-hablar:hover,button.ig-hablar:focus-visible{background:var(--hover);border-color:var(--hover-borde)}
+button.ig-hablar:hover>svg,button.ig-hablar:focus-visible>svg{opacity:1}
+@media (hover:none){button.ig-hablar{min-height:44px}button.ig-hablar>svg{opacity:.75}}
+.m-gif{display:block;max-width:100%;border-radius:var(--r);background:var(--cliente2)}
+.sis-llamar{min-height:26px;padding:2px 10px;margin-left:6px}

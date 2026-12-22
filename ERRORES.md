@@ -32,6 +32,17 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.8.1 · 22 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| **«En WhatsApp no puedo llamar ni hacer videollamadas»** | Desde hace un tiempo WhatsApp identifica a la gente con un código (LID: `@whatsapp_lid-…`) y no con su número. Aló! buscaba el número para mostrar 📞 y 🎥, no lo encontraba, y **con cuentas de verdad los botones no salían nunca**. La prueba no lo cazó porque usaba un contacto inventado con número | Los botones y el marcado usan el código. Y las llamadas pasaron **adentro del puente**: usan tu WhatsApp ya conectado, sin un segundo QR, y sirven para cualquier persona del servidor (`scripts/puentes-alo/llamadas/`). La prueba ahora usa contactos como los de verdad |
+| **«Si mandas un GIF no se manda como sticker»** | A WhatsApp: el puente convierte los GIF con un programa (ffmpeg) que en Windows no está, así que fallaban. A Instagram: los stickers iban como foto. Los que se movían llegaban quietos | Aló! convierte solo, en tu equipo: WebP de 512 con movimiento para WhatsApp, GIF transparente para Instagram y Messenger (`js/stickers.js`, `test/prueba_igual.js`) |
+| «La ubicación en Instagram se manda el link y eso» | Instagram no recibe mapas desde afuera | Va la foto del mapa, con la aguja y el nombre, y debajo el enlace. En Aló! se ve como un solo mapa |
+| «Poder hablarle a las personas de los grupos, cliqueándolo» | No existía | Clic en su nombre, en el mensaje o en los participantes: abre el chat, y si no hay, lo crea |
+
+**Los encontró la revisión:** «Crear sticker» con una foto llamaba a una función que no existía (nunca anduvo); el panel de stickers se redibujaba al
+abrirlo y se perdía el primer toque; los GIF que te mandan se veían como un video detenido; la APK dejaba que Google respaldara tu sesión.
+
 ### 0.8.0 · 21 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|

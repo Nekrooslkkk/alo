@@ -254,15 +254,19 @@ async function pruebas07(a, chatAna) {
   revisar(await a.evaluate(() => !/(as|hs)_token["'=: ]+[A-Za-z0-9]{8}/.test(document.querySelector('.registro').textContent) && !/github\.com\/.*issues/.test(document.body.innerHTML)), '0.7.4: sin tokens y sin mandar nada a GitHub');
   await a.screenshot({ path: OUT + 'p20-registro.png' });
   await a.evaluate(() => Ventanas.cerrarTodas());
-  /* 0.7.4: llamadas de WhatsApp dentro de Aló! (alo-llamadas en modo prueba: contesta solo y devuelve tu voz) */
+  /* 0.8.1: las llamadas de WhatsApp van en el puente, con la sesión que ya está conectada (el puente de prueba trae el mismo
+     código en modo de mentira: contesta solo y devuelve tu voz). OJO: los contactos de verdad ya no traen el número, traen
+     un código (@whatsapp_lid-…). Esta prueba usaba un número y por eso no cazó que faltaba el botón de llamar. */
   if (fs.existsSync(path.join(PUENTES, 'alo-llamadas'))) {
     await a.evaluate(() => {
-      App.upsertContacto({ id: 'mx:@whatsapp_56912345678:alo', nombre: 'Juan Pérez', usuario: '@whatsapp_56912345678:alo', red: 'wa' });
-      App.upsertChat({ id: 'mx:!llamada:alo', contacto: 'mx:@whatsapp_56912345678:alo', red: 'wa', con: 'matrix', tipo: 'dm', mensajes: [{ id: '$ll1', de: 'mx:@whatsapp_56912345678:alo', t: Date.now(), texto: 'llámame' }] });
+      App.upsertContacto({ id: 'mx:@whatsapp_lid-198765432109876:alo', nombre: 'Juan Pérez', usuario: '@whatsapp_lid-198765432109876:alo', red: 'wa' });
+      App.upsertChat({ id: 'mx:!llamada:alo', contacto: 'mx:@whatsapp_lid-198765432109876:alo', red: 'wa', con: 'matrix', tipo: 'dm', mensajes: [{ id: '$ll1', de: 'mx:@whatsapp_lid-198765432109876:alo', t: Date.now(), texto: 'llámame' }] });
     });
     await a.click('#items .fila[data-chat="mx:!llamada:alo"]');
+    revisar(await hasta(a, () => !!document.querySelector('#pChat [data-a="llamar"]') && !!document.querySelector('#pChat [data-a="video"]'), null, 4000), '0.8.1: un contacto de WhatsApp como los de hoy (LID, sin número) tiene 📞 y 🎥');
     await a.click('#pChat [data-a="llamar"]');
-    revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || ''), null, 25000), '0.7.4: llamar por WhatsApp DENTRO de Aló! (activa las llamadas, llama y conecta)');
+    revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || ''), null, 25000), '0.8.1: llamar por WhatsApp DENTRO de Aló!, sin activar nada ni otro QR');
+    revisar(await a.evaluate(async () => (await Matrix.alo('GET', '/_alo/llamadas/estado')).llamada.destino) === '198765432109876@lid', '0.8.1: se marca con el código de WhatsApp (…@lid)');
     revisar(await hasta(a, () => { const l = Llamadas.enCurso(); return !!l && l.enviados > 10 && l.recibidos > 10; }, null, 10000), '0.7.4: el audio va y vuelve en tiempo real (micrófono → WhatsApp → parlante)');
     await a.screenshot({ path: OUT + 'p21-llamada.png' });
     await a.click('.ll-mudo');
@@ -286,8 +290,9 @@ async function pruebas07(a, chatAna) {
     await a.click('.llamada [data-ll="colgar"]');
     revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.videoEnCurso(), null, 8000), '0.7.5: colgar apaga la cámara');
     /* una que te llega */
-    await a.evaluate(() => { App.upsertContacto({ id: 'mx:@whatsapp_56911111111:alo', nombre: 'Cami del Barrio', usuario: '@whatsapp_56911111111:alo', red: 'wa' }); return Matrix.alo('POST', '/_alo/llamadas/prueba/entrante', {}); });
+    await a.evaluate(() => { App.upsertContacto({ id: 'mx:@whatsapp_lid-55511122233344:alo', nombre: 'Cami del Barrio', usuario: '@whatsapp_lid-55511122233344:alo', red: 'wa' }); window.tLl = Date.now(); return Matrix.alo('POST', '/_alo/llamadas/prueba/entrante', { a: 'lid-55511122233344' }); });
     revisar(await hasta(a, () => !!document.querySelector('.llamada [data-ll="contestar"]') && /Cami del Barrio/.test(document.querySelector('.ventana[data-id="llamada"]').textContent), null, 8000), '0.7.4: cuando te llaman, Aló! suena y muestra quién es (con su nombre)');
+    revisar(await a.evaluate(() => Date.now() - window.tLl) < 2500, '0.8.1: suena al tiro (antes se preguntaba cada 3 segundos)');
     await a.screenshot({ path: OUT + 'p22-te-llaman.png' });
     await a.click('.llamada [data-ll="contestar"]');
     revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || '') && Llamadas.enCurso() && Llamadas.enCurso().recibidos > 5, null, 10000), '0.7.4: contestar conecta el audio');
@@ -306,6 +311,20 @@ async function pruebas07(a, chatAna) {
     await a.click('.llamada [data-ll="colgar"]');
     revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.enCurso(), null, 8000), '0.7.5: colgar la de Telegram');
   } else revisar(false, '0.7.4: falta alo-llamadas (cd llamadas && go build -o bin/alo-llamadas .)');
+  /* 0.8.1 · hablarle a alguien de un grupo: un clic en su nombre y se abre (o se crea) el chat con esa persona */
+  const conBeto = await chatDe(a, 'Grupo de prueba');
+  await a.evaluate(id => window.aloAbrirChat(id), conBeto);
+  await a.waitForSelector('#pChat .g-hablar[data-nombre^="Beto"]');
+  revisar(await a.evaluate(() => !Object.values(App._S.contactos).some(c => /^Beto/.test(c.nombre) && !c.grupo)), '0.8.1: todavía no hay chat con Beto');
+  await a.screenshot({ path: OUT + 'p24-grupo.png' });
+  await a.click('#pChat .g-hablar[data-nombre^="Beto"]');
+  revisar(await hasta(a, () => { const c = App._S.contactos[(App._S.chats[App._S.actual] || {}).contacto]; return !!c && /^Beto/.test(c.nombre) && !c.grupo; }, null, 15000), '0.8.1: clic en el nombre de Beto en el grupo → se crea y se abre el chat con Beto');
+  revisar(await hasta(a, () => /Me hablaste desde el grupo/.test(document.querySelector('#pChat .c-msjs').textContent), null, 8000), '0.8.1: y se puede conversar con él');
+  await a.evaluate(id => window.aloAbrirChat(id), conBeto);
+  await a.click('#pChat [data-a="perfil"]'); await a.waitForSelector('.v-info .ig-hablar');
+  await a.screenshot({ path: OUT + 'p25-participantes.png' });
+  await a.click('.v-info .ig-hablar[data-nombre^="Beto"]');
+  revisar(await hasta(a, () => { const c = App._S.contactos[(App._S.chats[App._S.actual] || {}).contacto]; return !!c && /^Beto/.test(c.nombre) && !document.querySelector('.v-info'); }, null, 8000), '0.8.1: desde los participantes también (y no crea otro)');
   /* 0.7.5 · llamadas de Instagram: el 📞 de un chat de Instagram abre instagram.com/direct/t/<hilo>/ en la ventana de Aló!
      (en Windows: aloLlamadaInstagram; en la APK: AloAndroid.llamadaInstagram; en un navegador: una ventanita) */
   const chIg = await chatDe(a, 'Ana Prueba');

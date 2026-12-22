@@ -39,6 +39,7 @@ let cuadritos = 0;
     const c = await b.newContext(ctx);
     await c.route('**/alo-config.js*', r => r.fulfill({ contentType: 'text/javascript', body: 'window.ALO_CONFIG=' + JSON.stringify(conf) }));
     const p = await c.newPage(); p.setDefaultTimeout(8000);
+    (global.paginas = global.paginas || []).push(p);
     p.on('pageerror', e => errores.push(q + ' PAGEERROR: ' + e.message));
     p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errores.push(q + ' ' + m.text()); });
     await p.goto(APP);
@@ -62,7 +63,8 @@ let cuadritos = 0;
   /* ---------- candado ---------- */
   const opciones = async p => { await p.click('#orbe'); await p.click('.inicio [data-m="opciones"]'); await hasta(p, () => !!document.querySelector('#opCandado .cd-tipos')); };
   const patron = async (p, sel, claves) => {
-    await espera(350); /* que la ventana termine de abrirse */
+    /* que la ventana termine de abrirse: hasta que los cubos dejen de moverse (con el PC cargado se demora más) */
+    for (let i = 0, antes = null, quieto = 0; i < 60 && quieto < 3; i++) { const b = await p.locator(sel + ' .cd-patron').boundingBox().catch(() => null); quieto = b && antes && Math.abs(b.x - antes.x) + Math.abs(b.y - antes.y) + Math.abs(b.width - antes.width) < .5 ? quieto + 1 : 0; antes = b; await espera(80); }
     const c = await p.locator(sel + ' .cd-patron').boundingBox(), xy = n => [c.x + c.width * (((n - 1) % 3) * 100 + 50) / 300, c.y + c.height * (Math.floor((n - 1) / 3) * 100 + 50) / 300];
     await p.mouse.move(...xy(claves[0])); await p.mouse.down();
     for (const n of claves.slice(1)) await p.mouse.move(...xy(n), { steps: 6 });
@@ -208,4 +210,4 @@ let cuadritos = 0;
   revisar(!errores.length, 'sin errores de JavaScript' + (errores.length ? ':\n  ' + errores.slice(0, 8).join('\n  ') : ''));
   console.log(fallas.length ? '\n' + fallas.length + ' FALLAS' : '\nTODO BIEN');
   process.exit(fallas.length ? 1 : 0);
-})().catch(e => { console.error('SE CAYÓ LA PRUEBA', e); process.exit(2); });
+})().catch(async e => { console.error('SE CAYÓ LA PRUEBA', e); for (const [i, p] of (global.paginas || []).entries()) { console.error(i, await p.evaluate(() => (document.querySelector('.cd-ventana,#candado') || document.body).innerText.slice(0, 300)).catch(() => '')); await p.screenshot({ path: OUT + 'caida-' + i + '.png' }).catch(() => {}); } process.exit(2); });

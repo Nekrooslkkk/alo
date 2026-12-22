@@ -1,11 +1,14 @@
 package main
 
-// Llamadas de WhatsApp dentro de Aló!: el servidor enciende «alo-llamadas» (llamadas/ en el repo), lo vigila y le
-// pasa las órdenes y el audio (WebSocket) de la app. Solo el dueño del servidor lo usa: el programa se vincula a
-// SU WhatsApp como otro dispositivo (QR una vez). Se enciende cuando el dueño lo activa y queda encendido.
+// Llamadas dentro de Aló!.
+//   - WhatsApp (0.8.1): van en el mismo puente, con la sesión de cada persona (scripts/puentes-alo/llamadas). Aquí solo se
+//     pasan las órdenes, el audio y el video (WebSocket).
+//   - Telegram: el servidor enciende «alo-llamadas» (llamadas/ en el repo) cuando se activan, y lo vigila.
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -13,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -138,42 +142,132 @@ func (l *Llamadas) apagar() {
 	}
 }
 
+/*
+las de WhatsApp van en el puente, con la sesión de cada persona (0.8.1): cada una llama con SU WhatsApp y no hay nada que
+
+	activar. La red de prueba tiene el mismo código en modo de mentira
+*/
+func (l *Llamadas) alPuente(que string) http.HandlerFunc {
+	id := "whatsapp"
+	if os.Getenv("ALO_LLAMADAS_PRUEBA") == "1" {
+		id = "prueba"
+	}
+	return l.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		if ses.Puente != "" || l.s.esFantasma(ses.Usuario) {
+			fallo(w, 403, "M_FORBIDDEN", "Solo personas")
+			return
+		}
+		g := l.s.gestor
+		g.mu.Lock()
+		p := g.vivos[id]
+		listo, puerto, secreto := p != nil && p.estado == "listo", 0, ""
+		if p != nil {
+			puerto, secreto = p.puerto, p.tok.Secreto
+		}
+		g.mu.Unlock()
+		apagadas := func(w http.ResponseWriter) { responder(w, 200, map[string]any{"activo": false}) }
+		if !listo {
+			if que == "estado" {
+				apagadas(w)
+			} else {
+				fallo(w, 503, "ALO_LLAMADAS", "WhatsApp se está encendiendo: prueba en unos segundos")
+			}
+			return
+		}
+		q := url.Values{"user_id": {ses.Usuario}}
+		for _, k := range []string{"v", "espera"} {
+			if x := r.URL.Query().Get(k); x != "" {
+				q.Set(k, x)
+			}
+		}
+		px := &httputil.ReverseProxy{
+			Rewrite: func(pr *httputil.ProxyRequest) {
+				pr.Out.URL.Scheme, pr.Out.URL.Host = "http", "127.0.0.1:"+strconv.Itoa(puerto)
+				pr.Out.URL.Path, pr.Out.URL.RawPath, pr.Out.URL.RawQuery = "/_matrix/provision/v3/alo/llamadas-"+que, "", q.Encode()
+				pr.Out.Host = pr.Out.URL.Host
+				pr.Out.Header.Set("Authorization", "Bearer "+secreto) // el token de Aló! no viaja al puente
+				pr.Out.Header.Del("Cookie")
+				pr.Out.Header.Del("Origin")
+			},
+			ModifyResponse: func(resp *http.Response) error {
+				for k := range resp.Header { // los permisos entre sitios los pone el servidor de Aló!, no el puente
+					if strings.HasPrefix(k, "Access-Control-") {
+						resp.Header.Del(k)
+					}
+				}
+				return nil
+			},
+			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+				if r.Context().Err() != nil {
+					return
+				}
+				if que == "estado" {
+					apagadas(w)
+				} else {
+					fallo(w, 503, "ALO_LLAMADAS", "WhatsApp no contestó: prueba en unos segundos")
+				}
+			},
+		}
+		if que == "estado" { // sin WhatsApp conectado el puente contesta un error: para la app es solo «no hay llamadas»
+			px.ModifyResponse = func(resp *http.Response) error {
+				if resp.StatusCode != 200 {
+					resp.Body.Close()
+					b := []byte(`{"activo":false}`)
+					resp.StatusCode, resp.Status, resp.Body, resp.ContentLength = 200, "200 OK", io.NopCloser(bytes.NewReader(b)), int64(len(b))
+					resp.Header = http.Header{"Content-Type": {"application/json"}, "Content-Length": {strconv.Itoa(len(b))}}
+				}
+				for k := range resp.Header {
+					if strings.HasPrefix(k, "Access-Control-") {
+						resp.Header.Del(k)
+					}
+				}
+				return nil
+			}
+		}
+		px.ServeHTTP(w, r)
+	})
+}
+
 func (l *Llamadas) rutas(m *http.ServeMux) {
+	for _, que := range []string{"estado", "audio", "video"} {
+		m.HandleFunc("GET /_alo/llamadas/"+que, l.alPuente(que))
+	}
+	for _, que := range []string{"llamar", "contestar", "colgar", "silencio", "video/camara", "video/aceptar", "prueba/entrante"} {
+		m.HandleFunc("POST /_alo/llamadas/"+que, l.alPuente(strings.ReplaceAll(que, "/", "-")))
+	}
+
+	/* Telegram: su propio programa (alo-llamadas), con una sesión de Telegram aparte. Solo del dueño (es SU Telegram) */
 	soloDueno := func(h http.HandlerFunc) http.HandlerFunc {
 		return l.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 			l.s.mu.Lock()
 			de := l.s.cfg.LlamadasDe
 			l.s.mu.Unlock()
-			/* el dueño (desde cualquier equipo con su cuenta: el PC o el celu) o quien las activó */
 			if !l.s.esDueno(ses, r) && (de == "" || ses.Usuario != de || ses.Puente != "") {
-				fallo(w, 403, "M_FORBIDDEN", "Las llamadas de WhatsApp en Aló! son del dueño del servidor (su WhatsApp)")
+				fallo(w, 403, "M_FORBIDDEN", "Las llamadas de Telegram se activan desde el PC del servidor")
 				return
 			}
 			h(w, r)
 		})
 	}
-	/* el estado se pregunta cada 3 s: apagadas o encendiéndose contesta 200 (no 503), para no llenar de errores la consola */
-	estado := func(ruta string) http.HandlerFunc {
-		return soloDueno(func(w http.ResponseWriter, r *http.Request) {
-			l.mu.Lock()
-			activo := l.activo
-			l.mu.Unlock()
-			if !activo {
-				responder(w, 200, map[string]any{"activo": false})
-				return
-			}
-			r.URL.Path = ruta
-			p := *l.proxy
-			p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-				responder(w, 200, map[string]any{"activo": true, "encendiendo": true})
-			}
-			p.ServeHTTP(w, r)
-		})
-	}
-	m.HandleFunc("GET /_alo/llamadas/estado", estado("/estado"))
+	/* el estado se pregunta seguido: apagadas o encendiéndose contesta 200 (no 503), para no llenar de errores la consola */
+	m.HandleFunc("GET /_alo/llamadas/tg/estado", soloDueno(func(w http.ResponseWriter, r *http.Request) {
+		l.mu.Lock()
+		activo := l.activo
+		l.mu.Unlock()
+		if !activo {
+			responder(w, 200, map[string]any{"activo": false})
+			return
+		}
+		r.URL.Path = "/tg/estado"
+		p := *l.proxy
+		p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+			responder(w, 200, map[string]any{"activo": true, "encendiendo": true})
+		}
+		p.ServeHTTP(w, r)
+	}))
 	m.HandleFunc("POST /_alo/llamadas/activar", l.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		if !l.s.esDueno(ses, r) {
-			fallo(w, 403, "M_FORBIDDEN", "Las llamadas las activa el dueño del servidor")
+			fallo(w, 403, "M_FORBIDDEN", "Las llamadas de Telegram se activan desde el PC del servidor")
 			return
 		}
 		l.s.mu.Lock()
@@ -186,24 +280,10 @@ func (l *Llamadas) rutas(m *http.ServeMux) {
 		l.activar()
 		responder(w, 200, map[string]any{"activo": true})
 	}))
-	m.HandleFunc("GET /_alo/llamadas/tg/estado", estado("/tg/estado"))
-	for _, a := range []string{"llamar", "contestar", "colgar", "silencio", "desvincular", "prueba/entrante", "video/camara", "video/aceptar",
-		"tg/llamar", "tg/contestar", "tg/colgar", "tg/clave", "tg/prueba/entrante"} {
-		a := a
-		m.HandleFunc("POST /_alo/llamadas/"+a, soloDueno(func(w http.ResponseWriter, r *http.Request) {
-			r.URL.Path = "/" + a
-			l.proxy.ServeHTTP(w, r)
-		}))
-	}
-	/* el audio: un WebSocket (el token de Aló! viene en ?access_token=, como pide el navegador) */
-	m.HandleFunc("GET /_alo/llamadas/audio", soloDueno(func(w http.ResponseWriter, r *http.Request) {
-		r.URL.Path = "/audio"
-		l.proxy.ServeHTTP(w, r)
-	}))
-	for _, ws := range []string{"video", "tg/audio", "tg/video"} {
-		ws := ws
-		m.HandleFunc("GET /_alo/llamadas/"+ws, soloDueno(func(w http.ResponseWriter, r *http.Request) {
-			r.URL.Path = "/" + ws
+	for _, a := range []string{"POST tg/llamar", "POST tg/contestar", "POST tg/colgar", "POST tg/clave", "POST tg/prueba/entrante", "GET tg/audio", "GET tg/video"} {
+		metodo, ruta, _ := strings.Cut(a, " ")
+		m.HandleFunc(metodo+" /_alo/llamadas/"+ruta, soloDueno(func(w http.ResponseWriter, r *http.Request) {
+			r.URL.Path = "/" + ruta
 			l.proxy.ServeHTTP(w, r)
 		}))
 	}

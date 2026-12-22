@@ -63,7 +63,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 ## Reglas técnicas
 - Vanilla JS (ES6), **sin build, sin npm, sin frameworks**. Se abre con `python3 -m http.server`.
 - Identificadores y comentarios en español, `"use strict"`, funciones cortas, `const` de primer nivel.
-- Orden de carga fijo en `index.html`: `alo-config → util → qr → emoji → fondo-hilo → fondo → ventanas → redes → demo → mapa → matrix → puentes → musica → reproductor → medios → visor → llamadas → personalizar → candado → entrada → actualizar → app`.
+- Orden de carga fijo en `index.html`: `alo-config → util → qr → emoji → fondo-hilo → fondo → ventanas → redes → demo → mapa → stickers → matrix → puentes → musica → reproductor → medios → visor → llamadas → personalizar → candado → entrada → actualizar → app`.
 - **0.7:** `js/medios.js` (Ogg/Opus, WAV, notas de voz), `js/visor.js` (fotos estilo Vista, video estilo WMP11),
   `aviso.html` (el globito de Windows; `scripts/empaquetar.sh` lo copia), `escritorio/marco.go` (ventana sin barra de
   Windows, globito y bandeja; se prueba en Wine con `GOOS=windows go test -c` y `marco.test.exe -test.v`),
@@ -88,10 +88,19 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   archiva/fija en el celu). El servidor reenvía esos datos de sala a los puentes (`servidor/puentes.go ▸ pendientes`).
   Si al subir de versión un parche no calza, el script falla fuerte: hay que ajustar el texto del parche.
 - **0.7.4:** errores solos a `errores.jsonl` (`servidor/extras.go`: `anotarErrorEn`, `vigiaLog`, `vigilarErroresPuentes`);
-  correo en `servidor/correo.go` (prueba con IMAP/SMTP de mentira en `correo_test.go` y `test/correo-prueba/`); llamadas
-  en `llamadas/` (módulo aparte, Go 1.26, `ALO_LLAMADAS_PRUEBA=1` = llamada de mentira con eco) y `servidor/llamadas.go`;
+  correo en `servidor/correo.go` (prueba con IMAP/SMTP de mentira en `correo_test.go` y `test/correo-prueba/`); llamadas de
+  Telegram en `llamadas/` (módulo aparte, Go 1.26, `ALO_LLAMADAS_PRUEBA=1` = llamada de mentira con eco) y `servidor/llamadas.go`;
   código para otro equipo en `/_alo/vincular`. AloServidor.exe va con `-H=windowsgui` (sin consola: los comandos sueltos
   la piden con `consolaParaComandos`).
+- **0.8.1 (llamadas en el puente, stickers iguales, avisos con la app cerrada):**
+  - *Las pruebas usan datos con la forma de los de verdad.* Los contactos de WhatsApp son `@whatsapp_lid-<código>`, casi nunca el número: una
+    prueba con un contacto inventado con número tapó durante semanas que nadie podía llamar.
+  - *Llamadas de WhatsApp:* `scripts/puentes-alo/llamadas/llamadas.go` (paquete `aloll`) + `waconnector/alo_llamadas.go`; `parchar_puentes.py`
+    copia el motor (meowcaller) dentro del puente. El servidor solo pasa las cosas (`servidor/llamadas.go ▸ alPuente`). `llamadas/` quedó
+    solo para Telegram. El puente de prueba trae el mismo `aloll` en modo de mentira. Si tocas algo de esto, sube `VERSION_WHATSAPP`.
+  - *Stickers:* todo pasa por `js/stickers.js` (`Stickers.para(red, blob)`); lo convertido lleva `cl.alo.copia` y no se guarda en el panel.
+  - *Avisos con la app cerrada:* `servidor/avisos.go` (qué suena: las mismas reglas de la app) + `Avisos.java` (la conexión, Java puro) +
+    `ServicioAvisos.java` (Android). Pruebas: `avisos_test.go`, `test/prueba_avisos.sh`, `test/prueba_igual.js`.
 - **0.8 (no se cae, se actualiza sola, candado, mapas):**
   - *Conexión:* los puentes piden **un puerto libre cada vez** (`servidor/gestor.go ▸ puertoLibre`; nada de números fijos) y cada
     `cuidar` tiene **su propio** canal `parar` (el error de la 0.7.7: dos WhatsApp peleando). `huerfanos.go` cierra lo que quedó de antes;
@@ -139,7 +148,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 1. `node --check js/*.js sw.js`
 2. `python3 -m http.server 8731 &` y `node test/prueba_ui.js` → tiene que decir **Todo verde** (sale con código 1 si no).
    Si agregas algo a la interfaz, **agrega su chequeo** a `test/prueba_ui.js`.
-2b. `node test/prueba_ocho.js` (candado, mapas, actualizarse sola, conexión).
+2b. `node test/prueba_ocho.js` (candado, mapas, actualizarse sola, conexión) y `node test/prueba_igual.js` (stickers, GIF y ubicaciones en cada app).
 3. `node test/prueba_musica.js` (el cerebro del reproductor: nombres de canciones y Tu año en Aló!).
 4. Si tocas `js/matrix.js` o `servidor/`: `bash scripts/empaquetar.sh servidor` y `node test/prueba_servidor.js`
    (3 personas: PC, celu y APK simulada). La prueba Matrix de siempre también corre contra el servidor de Aló!:

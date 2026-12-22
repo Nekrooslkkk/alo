@@ -11,6 +11,9 @@ VM="$(go list -m -f '{{.Version}}' maunium.net/go/mautrix)"
 cp -r "$(go mod download -json "maunium.net/go/mautrix@$VM" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Dir"])')" "$M"; chmod -R u+w "$M"
 python3 "$RAIZ/scripts/parchar_puentes.py" mautrix-go "$M"
 cp go.mod go.mod.orig; cp go.sum go.sum.orig
+# las llamadas de WhatsApp de verdad (scripts/puentes-alo/llamadas), aquí en modo de mentira: contestan solas y devuelven tu voz
+mkdir -p aloll; cp "$RAIZ/scripts/puentes-alo/llamadas/llamadas.go" aloll/
+go get github.com/purpshell/meowcaller@v0.0.0-20261208073839-59cb69003f2b
 go mod edit -replace "maunium.net/go/mautrix=$M"
 go build -trimpath -tags goolm -ldflags "-s -w" -o bin/puente-prueba . || { mv go.mod.orig go.mod; mv go.sum.orig go.sum; exit 1; }
 mv go.mod.orig go.mod; mv go.sum.orig go.sum
