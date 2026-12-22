@@ -50,7 +50,9 @@ func init() {
 	alListo = correrGuion
 	if f, err := os.Create(filepath.Join(carpetaPruebas, "paso.txt")); err == nil {
 		cero := time.Now()
-		espia = func(t string, a ...any) { fmt.Fprintf(f, "%6d "+t+"\n", append([]any{time.Since(cero).Milliseconds()}, a...)...) }
+		espia = func(t string, a ...any) {
+			fmt.Fprintf(f, "%6d "+t+"\n", append([]any{time.Since(cero).Milliseconds()}, a...)...)
+		}
 	}
 	go func() { // pase lo que pase, no queda abierto
 		time.Sleep(70 * time.Second)

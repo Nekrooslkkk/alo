@@ -2613,7 +2613,7 @@ const App = (() => {
     };
     const subir = async rs => {
       const malas = await Publicar.mandar(h, rs, pintar, archivo); malas.forEach(r => anotarError("estado " + red(r).nombre + ": " + h.envio[r].msj));
-      if (!redes.some(r => h.envio[r].e !== "listo")) { Sonido.tocar("conectar"); if (cuerpo.isConnected) setTimeout(() => { if ($(".ev", cuerpo)) Ventanas.cerrar("nuevo-estado"); }, 2200); else toast({ titulo: "Aló!", texto: "Tu estado ya está en " + redes.map(r => red(r).corto).join(", ") + " ✓", dura: 3500 }); }
+      if (!redes.some(r => h.envio[r].e !== "listo")) { Sonido.tocar("conectar"); if (cuerpo.isConnected) setTimeout(() => { if (cuerpo.isConnected && $(".ev", cuerpo)) Ventanas.cerrar("nuevo-estado"); }, 2200); /* esta ventana, no otra que hayas abierto después */ else toast({ titulo: "Aló!", texto: "Tu estado ya está en " + redes.map(r => red(r).corto).join(", ") + " ✓", dura: 3500 }); }
       else if (!cuerpo.isConnected && malas.length) toast({ titulo: "No se pudo publicar en " + malas.map(r => red(r).nombre).join(" y "), texto: h.envio[malas[0]].msj + " Tócame para reintentar.", dura: 9000, alClick: () => abrirVisor(["yo"], 0, true) });
     };
     return subir(redes);

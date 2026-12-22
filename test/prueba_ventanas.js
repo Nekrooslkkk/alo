@@ -10,7 +10,8 @@ const hasta = async (f, s = 8) => { const z = Date.now() + s * 1000; while (Date
   await ctx.addInitScript(() => { if (window.opener) return; window.pedidos = []; window.ALO_CONFIG = { nativo: 'windows', marco: 'propio', ventana: { marco: 'propio', bandeja: true, avisos: true }, afuera: { vidrio: true } }; window.aloVentana = async () => 'normal'; window.aloConfigVentana = async () => '{}'; window.aloAfuera = async (a, id, d) => { window.pedidos.push([a, id, d]); return a === 'cerrar' ? 'no' : 'si'; }; });
   const p = await ctx.newPage(); ctx.on('page', x => x.on('pageerror', e => errores.push('afuera: ' + e.message))); p.on('pageerror', e => errores.push(e.message));
   await p.goto(APP); await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); await p.waitForSelector('#app .fila'); await p.waitForTimeout(1200);
-  const abre = async fn => { const [w] = await Promise.all([ctx.waitForEvent('page', { timeout: 8000 }), p.evaluate(fn)]); await w.waitForSelector('.ventana.afuera', { timeout: 6000 }); await w.setViewportSize({ width: 560, height: 520 }); return w; };
+  /* puede ser una ventana nueva o la que ya estaba lista: se busca la que tenga adentro lo que se abrió */
+  const abre = async fn => { await p.evaluate(fn); const id = await p.evaluate(() => Ventanas.lista().slice(-1)[0].id); const w = await hasta(async () => { for (const x of ctx.pages()) if (x !== p && await x.evaluate(i => [...document.querySelectorAll('.ventana.afuera')].some(v => v.dataset.id === i), id).catch(() => false)) return x; return null; }); if (w) await w.setViewportSize({ width: 560, height: 520 }); return w; };
   /* un chat aparte */
   const id = await p.evaluate(() => Object.values(App._S.chats).find(c => /juanito/i.test((App._S.contactos[c.contacto] || {}).nombre || '')).id);
   const w = await abre(`window.aloAparte('${id}')`).catch(() => null);

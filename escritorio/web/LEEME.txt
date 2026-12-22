@@ -1,0 +1,1 @@
+Aquí va la app web al empaquetar (scripts/empaquetar.sh). No se edita a mano.
