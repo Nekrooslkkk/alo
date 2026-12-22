@@ -392,7 +392,12 @@ func procPrincipal(hwnd, msg, wp, lp uintptr) uintptr {
 			return r
 		}
 	case wmSize:
-		r, _, _ := pCallWindowProc.Call(procOriginal, hwnd, msg, wp, lp)
+		var r uintptr
+		if wp == sizeMinimized { // sin achicar la página a cero: no se rehace todo el dibujo al minimizar y al volver
+			r, _, _ = pDefWindowProc.Call(hwnd, msg, wp, lp)
+		} else {
+			r, _, _ = pCallWindowProc.Call(procOriginal, hwnd, msg, wp, lp)
+		}
 		max := 0
 		if wp == sizeMaximized {
 			max = 1
@@ -868,11 +873,18 @@ func mostrarAviso(datos string) {
 	}
 	x, y, w, h := lugarAviso(alto)
 	pSetWindowPos.Call(hwndAviso, hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpNoActivate|swpShowWindow)
+	if m := motorDe(avisoW); m != nil { // nació escondido: hasta que se le dice, el motor lo cree tapado y sale negro
+		_ = m.Show()
+		_ = m.NotifyParentWindowPositionChanged()
+	}
 }
 
 func ocultarAviso() {
 	tecladoAviso(false)
 	if hwndAviso != 0 {
+		if m := motorDe(avisoW); m != nil {
+			_ = m.Hide()
+		}
 		pMostrar.Call(hwndAviso, swHide)
 	}
 }

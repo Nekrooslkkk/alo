@@ -563,6 +563,9 @@ func crearAviso(datos, base string) {
 		}
 	})
 	avisoW = a
+	if m := motorDe(a); m != nil {
+		_ = m.Hide() // hasta el primer aviso
+	}
 	a.Navigate(base + "/aviso.html")
 	anotar("globito listo")
 }

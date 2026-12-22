@@ -132,6 +132,21 @@ func opcionesDelMotor(datos string) {
 	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-background-timer-throttling --disable-renderer-backgrounding")
 }
 
+/* el motor que hay dentro de una ventana de go-webview2 (la librería lo guarda para ella) */
+func motorDe(w webview2.WebView) (m *edge.Chromium) {
+	defer func() {
+		if recover() != nil {
+			m = nil
+		}
+	}()
+	if w == nil {
+		return nil
+	}
+	c := reflect.ValueOf(w).Elem().FieldByName("browser")
+	m, _ = reflect.NewAt(c.Type(), unsafe.Pointer(c.UnsafeAddr())).Elem().Interface().(*edge.Chromium)
+	return m
+}
+
 /* después de crear la principal: desde aquí, las ventanas que pida la app las ponemos nosotros */
 func prepararAfuera(w webview2.WebView) {
 	defer func() {
@@ -140,8 +155,10 @@ func prepararAfuera(w webview2.WebView) {
 			anotar("ventanas afuera: no se pudo (%v); quedan adentro de la app", r)
 		}
 	}()
-	c := reflect.ValueOf(w).Elem().FieldByName("browser")
-	ch := reflect.NewAt(c.Type(), unsafe.Pointer(c.UnsafeAddr())).Elem().Interface().(*edge.Chromium)
+	ch := motorDe(w)
+	if ch == nil {
+		panic("sin motor")
+	}
 	entornoWeb = uintptr(unsafe.Pointer(ch.Environment()))
 	web := reflect.ValueOf(ch).Elem().FieldByName("webview").Pointer()
 	if entornoWeb == 0 || web == 0 {
