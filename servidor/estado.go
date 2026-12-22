@@ -137,6 +137,8 @@ type Servidor struct {
 	gestor      *Gestor                                // enciende y apaga los puentes (gestor.go)
 	correo      *Correo                                // las cuentas de correo de cada persona (correo.go)
 	llamadas    *Llamadas                              // las llamadas de WhatsApp dentro de Aló! (llamadas.go)
+	tunel       *Tunel                                 // iPhones y navegadores conectados directo, desde cualquier lado (tunel.go)
+	push        *Push                                  // avisos con la app cerrada en el iPhone (push.go)
 	enlace      *Enlace                                // el PC al que este celu le sigue los chats de Aló! (enlace.go)
 	web         *WebActual                             // la app web que se sirve (actualizar.go)
 	afuera      string                                 // la dirección de Tailscale Funnel, si está encendido (afuera.go)

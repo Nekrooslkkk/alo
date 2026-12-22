@@ -4,12 +4,17 @@
 //               Las tuyas vienen marcadas con «mia» (0.9): van en «Mi estado», no como si fueras otra persona.
 //   sesion    → las cookies de tu sesión, para que la ventana de llamadas no te pida entrar de nuevo (0.9). El Servidor de
 //               Aló! NO la deja pasar a la app: solo se la entrega a Aló!.exe o a la APK con la clave de administración.
+//   publicar  → tu «Mi estado» como historia de Instagram (0.9.1): instameow/alo_publicar.go.
 // Guarda la respuesta 10 minutos: pedirle a Instagram cada rato es la forma más rápida de que te miren raro.
 
 package igconnector
 
 import (
+	"bytes"
 	"context"
+	"image"
+	_ "image/jpeg"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -36,6 +41,23 @@ func (ic *IGClient) AloPedir(ctx context.Context, que string, r *http.Request) (
 	switch que {
 	case "historias":
 		return ic.aloHistorias(ctx, r.URL.Query().Get("fresco") == "1")
+	case "publicar":
+		foto, err := io.ReadAll(io.LimitReader(r.Body, 12<<20))
+		if err != nil {
+			return nil, err
+		}
+		med, tipo, err := image.DecodeConfig(bytes.NewReader(foto))
+		if err != nil || tipo != "jpeg" {
+			return nil, mautrix.MInvalidParam.WithMessage("Instagram solo recibe fotos JPEG")
+		}
+		id, err := ic.Client.AloPublicarHistoria(ctx, foto, med.Width, med.Height)
+		if err != nil {
+			return nil, err
+		}
+		aloMu.Lock()
+		delete(aloHistorias, ic.UserLogin.ID) // que la próxima vez se vea la nueva
+		aloMu.Unlock()
+		return map[string]any{"id": id}, nil
 	case "sesion":
 		c := ic.LoginMeta.Cookies
 		if c == nil {

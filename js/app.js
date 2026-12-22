@@ -40,7 +40,7 @@ const App = (() => {
   const CFG = window.ALO_CONFIG || {};
   const servidorActual = () => (CFG.servidorFijo ? CFG.servidor || "" : (Almacen.leer("servidor", null) ?? CFG.servidor ?? "") || "");
   const enServidor = () => !!(S.cuenta && S.cuenta.modo === "servidor");
-  const mostrarServidor = hs => String(hs || "").replace(/^https?:\/\//, "");
+  const mostrarServidor = hs => (typeof Tunel !== "undefined" && hs === Tunel.BASE ? "tu PC (conexión directa)" : String(hs || "").replace(/^https?:\/\//, ""));
   /* en Aló! para Windows con el servidor en el mismo PC: van juntos, no hay nada que cambiar */
   const esteServidor = hs => !!(CFG.servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|$)/.test(hs || ""));
   const DESCARGAS = "https://nekrooslkkk.github.io/alo/descargas/";
@@ -180,7 +180,7 @@ const App = (() => {
     const pide = !pruebaServidor || !pruebaServidor.ok || !pruebaServidor.alo || pruebaServidor.alo.pide_invitacion;
     const pista = hs ? (crear ? "Elige un nombre de usuario (sin espacios) y una contraseña de 6 caracteres o más." : "") :
       (c && c.modo !== "servidor" ? "" : "Primera vez: elige un nombre y una contraseña y tu cuenta se crea en este equipo.");
-    const facil = modoLogin === "pc" || modoLogin === "buscar";
+    const facil = modoLogin === "pc" || modoLogin === "buscar" || modoLogin === "iphone";
     L.innerHTML = `<div class="lg-caja">
       <div class="lg-tile"><div class="lg-logo"><img src="img/logo.svg" alt="Logo de Aló!: un celular antiguo de ojo, un auricular de sonrisa y el disco de un teléfono de rueda"></div></div>
       <h1 class="marca letras"><img src="img/alo-letras.svg" alt="Aló!"></h1>
@@ -205,7 +205,7 @@ const App = (() => {
         <button class="btn" type="submit">Usar</button>${hs ? '<button class="btn" type="button" id="lgSrvQuitar">Sin servidor</button>' : ""}</form>
       <div class="lg-srv-msj" id="lgSrvMsj"></div>
       ${hs ? "" : `<div class="lg-redes">${["ig", "wa", "tg"].map(r => `<div><button type="button" class="lg-red" data-red="${r}" aria-pressed="${S.prefs.redesDemo[r] !== false}" title="${esc(red(r).nombre)}: mostrar sus chats de muestra">${icoRed(r, false)}</button><div class="lg-red-txt">${esc(red(r).corto)}</div></div>`).join("")}</div>`}
-      ${Entrada.enPC() || Entrada.enCelu() ? `<button type="button" class="lg-modo" id="lgFacilVolver">${Entrada.enPC() ? "Entrar sin contraseña (estás en tu PC)" : "Buscar mi Aló! en el WiFi"}</button>` : ""}
+      ${Entrada.enPC() || Entrada.enCelu() || Entrada.conTunel() ? `<button type="button" class="lg-modo" id="lgFacilVolver">${Entrada.enPC() ? "Entrar sin contraseña (estás en tu PC)" : Entrada.enCelu() ? "Buscar mi Aló! en el WiFi" : "Conectar con mi PC (código de 12 letras)"}</button>` : ""}
     </div>`}
     <div class="lg-pie"><button class="cromo" data-tema-btn>${glifo("g-tema", "")}</button>
       <span class="lg-centro"><span class="lg-edicion"></span>${CFG.nativo ? "" : `<span class="lg-descargas">Aló! para <a href="${DESCARGAS}Alo-Instalador.exe" data-descarga="windows">Windows</a> · <a href="${DESCARGAS}Alo.apk" data-descarga="android">Android</a></span>`}</span>
@@ -217,7 +217,7 @@ const App = (() => {
       entrarCon: async (servidor, datos) => { Sonido.despertar(); Almacen.escribir("servidor", servidor); terminarEntrada(await Matrix.entrarConDatos(servidor, datos), { recordar: true }); } });
     if (Entrada.ventanaVieja()) { const v = nodo('<div class="lg-facil"></div>'); $(".lg-form", L).before(v); Entrada.avisarVentanaVieja(v); }
     $(".lg-form", L).addEventListener("submit", e => { e.preventDefault(); entrar(); });
-    if ($("#lgFacilVolver")) $("#lgFacilVolver").addEventListener("click", () => { modoLogin = Entrada.modoInicial(); pintarLogin(); });
+    if ($("#lgFacilVolver")) $("#lgFacilVolver").addEventListener("click", () => { const m = Entrada.modoInicial(); modoLogin = m === "entrar" ? "iphone" : m; pintarLogin(); });
     if ($("#lgOlvide")) $("#lgOlvide").addEventListener("click", olvideClave);
     if ($("#lgModo")) $("#lgModo").addEventListener("click", () => { modoLogin = modoLogin === "entrar" ? "crear" : "entrar"; pintarLogin(); });
     /* entrar con un código de otro equipo (el celu: sin escribir usuario ni contraseña) */
@@ -3156,7 +3156,17 @@ const App = (() => {
   function abrirVincular() {
     Ventanas.abrir({ id: "vincular", titulo: "Conectar mi celu", icono: glifo("g-cuentas", ""), ancho: 480, alto: 640, sinMax: true,
       contenido: cuerpo => {
-        let reloj = 0;
+        let reloj = 0, dejar = () => {};
+        /* Android o iPhone: cada uno se conecta a su manera */
+        const pestanas = cual => {
+          cuerpo.firstElementChild.insertAdjacentHTML("afterbegin", `<div class="pestanas-v vc-cual" role="tablist">${[["android", "Android"], ["iphone", "iPhone"]].map(([k, t]) => `<button type="button" role="tab" data-cual="${k}" aria-selected="${k === cual}">${t}</button>`).join("")}</div>`);
+          $(".vc-cual", cuerpo).onclick = e => {
+            const b = e.target.closest("[data-cual]"); if (!b || b.dataset.cual === cual) return;
+            dejar(); dejar = () => {}; clearInterval(reloj);
+            if (b.dataset.cual === "android") return pedir();
+            cuerpo.innerHTML = '<div class="v-scroll vincular"><div class="ip-zona"></div></div>'; pestanas("iphone"); dejar = Entrada.guiaIphone($(".ip-zona", cuerpo));
+          };
+        };
         const pedir = async () => {
           clearInterval(reloj);
           cuerpo.innerHTML = '<div class="v-scroll vincular"><p class="nota">Pidiendo un código…</p></div>';
@@ -3173,6 +3183,7 @@ const App = (() => {
             <div class="pt-acciones"><button type="button" class="btn" id="vcOtro">Otro código</button></div></div>`;
           $("#vcOtro", cuerpo).onclick = pedir;
           if (Entrada.enPC()) Entrada.guiaCelu($(".vincular", cuerpo));
+          pestanas("android");
           const i = $(".vista-progreso i", cuerpo), q = $("#vcQueda", cuerpo);
           const tic = () => {
             const s = Math.max(0, Math.round((fin - Date.now()) / 1000));
@@ -3455,7 +3466,8 @@ const App = (() => {
       ${op("opDespierto", !CFG.ventana.duerme, "Que el PC no se suspenda solo mientras Aló! está abierto", "Si el PC se duerme, se cortan WhatsApp, Instagram y tu celu. Solo cuando está enchufado; la pantalla sí se apaga.")}
       <div class="op-act"><button class="btn" id="opReabrir" type="button" hidden>Reabrir Aló! ahora</button><button class="btn" id="opProbarGlobo" type="button">Probar el globito</button><small id="opGloboRes"></small></div>` : ""}
       ${Matrix.sesion() && Puentes.hay() && Puentes.deRed("wa") && (Puentes.deRed("wa").cuentas || []).length ? `<h2 class="sec">WhatsApp</h2><div class="op-act"><div><b>Ordenar como en el celu</b><small>Vuelve a traer del celu qué chats están archivados, fijados y silenciados.</small></div><button class="btn" id="opOrdenarWa" type="button">Ordenar ahora</button></div>` : ""}
-      ${!CFG.nativo && "Notification" in window && Notification.permission !== "granted" ? `<h2 class="sec">Avisos</h2><div class="op-act"><div><b>Avisos del navegador</b><small>${Notification.permission === "denied" ? "Este navegador tiene bloqueados los avisos de Aló!: se cambia en el candado de la barra de direcciones." : "Para que te avise aunque estés en otra pestaña."}</small></div>${Notification.permission === "denied" ? "" : '<button class="btn" id="opNotif" type="button">Permitir avisos</button>'}</div>` : ""}
+      ${AvisosWeb.puede() ? `<h2 class="sec">Avisos con Aló! cerrado</h2>${op("opAvisosWeb", Almacen.leer("avisosWeb", false), "Avisarme aunque Aló! esté cerrado", "Los avisos van cifrados de tu PC a este equipo. En el iPhone funciona en la app de la pantalla de inicio.")}<p class="nota" id="opAvisosWebMsj"></p>` : ""}
+      ${!CFG.nativo && !AvisosWeb.puede() && "Notification" in window && Notification.permission !== "granted" ? `<h2 class="sec">Avisos</h2><div class="op-act"><div><b>Avisos del navegador</b><small>${Notification.permission === "denied" ? "Este navegador tiene bloqueados los avisos de Aló!: se cambia en el candado de la barra de direcciones." : "Para que te avise aunque estés en otra pestaña."}</small></div>${Notification.permission === "denied" ? "" : '<button class="btn" id="opNotif" type="button">Permitir avisos</button>'}</div>` : ""}
       ${window.AloAndroid && window.AloAndroid.avisos ? `<h2 class="sec">Avisos con Aló! cerrado</h2>
       ${op("opAvisosCelu", p.avisosCelu !== false, "Avisarme aunque Aló! esté cerrado", "Tu celu queda conectado a tu servidor, sin pasar por Google. Por eso Android muestra una línea fija que dice «Aló! está atento».")}<div class="op-act" id="opAvisosFalta"></div>` : ""}
       ${enServidor() && Matrix.sesion() ? '<h2 class="sec" id="opSeguridad">Seguridad: tu candado, tu contraseña y tus equipos</h2><div id="opCandado"><p class="nota">Preguntándole al servidor…</p></div>' : ""}
@@ -3471,6 +3483,11 @@ const App = (() => {
     if ($("#opCandado", cuerpo)) Candado.pintarOpciones($("#opCandado", cuerpo));
     if ($("#opSola", cuerpo)) $("#opSola", cuerpo).onclick = () => Actualizar.pedirPermiso();
     if ($("#opMotor", cuerpo)) $("#opMotor", cuerpo).onclick = () => { Ventanas.cerrar("opciones"); Motor.abrir(); };
+    if ($("#opAvisosWeb", cuerpo)) $("#opAvisosWeb", cuerpo).onchange = async e => {
+      const x = e.target, m = $("#opAvisosWebMsj", cuerpo); x.disabled = true; m.textContent = "";
+      try { if (x.checked) { await AvisosWeb.activar(); m.textContent = "Listo: te va a avisar aunque Aló! esté cerrado."; } else await AvisosWeb.apagar(); } catch (er) { x.checked = !x.checked; m.textContent = er.message; }
+      x.disabled = false;
+    };
     if ($("#opAvisosCelu", cuerpo)) {
       const falta = $("#opAvisosFalta", cuerpo), ver = () => {
         let e = {}; try { e = JSON.parse(window.AloAndroid.avisosEstado()); } catch (er) { /* sin datos */ }
@@ -4001,11 +4018,13 @@ const App = (() => {
       guardarPrefs();
     }), 1200);
     setInterval(() => { if (S.pestana === "estados") pintarLista(); }, 60000);
+    if (typeof Tunel !== "undefined") Tunel.iniciar(); /* iPhone y navegador: la conexión directa con el PC, antes que nada */
     if (S.cuenta && Almacen.leer("sesion", false)) mostrarApp();
     else pintarLogin();
     window.AloAtras = atras;
     Actualizar.iniciar(); /* versiones nuevas: se ponen solas (js/actualizar.js) */
     Candado.iniciar();
+    AvisosWeb.iniciar();
     /* el menú de la bandeja de Windows (la flechita al lado del reloj) le pide cosas a la app */
     window.AloBandeja = accion => {
       const [qué, arg] = String(accion).split(":");

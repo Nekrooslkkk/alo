@@ -9,7 +9,11 @@ const Entrada = (() => {
   const enCelu = () => !!(window.AloAndroid && typeof window.AloAndroid.buscarServidor === "function");
   const espera = ms => new Promise(ok => setTimeout(ok, ms));
   /* con qué pantalla parte el login en este equipo */
-  const modoInicial = () => (enPC() ? "pc" : enCelu() ? "buscar" : "entrar");
+  const modoInicial = () => (enPC() ? "pc" : enCelu() ? "buscar" : enIphone() ? "iphone" : "entrar");
+  /* 0.9.1 · la app web (iPhone y navegadores): se conecta directo al PC con un código (js/tunel.js) */
+  const conTunel = () => !CFG.nativo && !CFG.servidorFijo && typeof Tunel !== "undefined" && Tunel.puede();
+  const codigoDeUrl = () => { const g = /[#&?]t=([A-Za-z0-9-]{12,16})/.exec(location.hash + location.search); return g ? Tunel.limpiar(g[1]) : ""; };
+  const enIphone = () => conTunel() && (Tunel.esIphone() || !!codigoDeUrl());
   /* la app ya es nueva pero la ventana (Aló!.exe) todavía es la vieja: esa no sabe prender el servidor. Hay que reabrirla. */
   const ventanaVieja = () => CFG.nativo === "windows" && typeof window.aloServidor !== "function" && typeof window.aloReiniciar === "function";
   let exeListo = false, repintarVieja = () => false;
@@ -243,5 +247,87 @@ const Entrada = (() => {
     window.aloCeluPuede();
   }
 
-  return { enPC, enCelu, modoInicial, ventanaVieja, avisarVentanaVieja, llegoExe, buscar, pintar: (modo, o) => (modo === "pc" ? pintarPC(o) : pintarBuscar(o)), vigilarPedidos, guiaCelu };
+  /* ---------- el iPhone (0.9.1) ----------
+     1. en Safari: se explica cómo dejarla como app (Apple no permite que la instale un botón). El código viaja en la dirección, así la app
+        ya abre conectándose;  2. adentro de la app: el código de 12 letras que sale en el PC, y listo. */
+  const COMPARTIR = '<svg class="ip-ico" viewBox="0 0 24 24" aria-label="Compartir"><path d="M12 3v12M8 6.500 12 2.700l4 3.800M7.500 10H6a1.500 1.500 0 0 0-1.500 1.500v8A1.500 1.500 0 0 0 6 21h12a1.500 1.500 0 0 0 1.500-1.500v-8A1.500 1.500 0 0 0 18 10h-1.500" fill="none" stroke="#2f8cff" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const AGREGAR = '<svg class="ip-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="3.500" width="17" height="17" rx="4" fill="none" stroke="#fff" stroke-width="1.800"/><path d="M12 8v8M8 12h8" stroke="#fff" stroke-width="1.900" stroke-linecap="round"/></svg>';
+  function pintarIphone(o) {
+    const p = o.panel, deUrl = codigoDeUrl(), otras = `<details class="le-otras"><summary>Otras formas de entrar</summary><div class="le-enlaces">${enlace("clave", "Entrar con usuario y contraseña")}</div></details>`;
+    const guardarEnLaDireccion = c => { /* para que la app de la pantalla de inicio abra con el código puesto */
+      const abs = new URL("./?t=" + c, location.href).href, m = $('link[rel="manifest"]');
+      history.replaceState(null, "", "?t=" + c);
+      if (m) fetch(new URL("manifest.webmanifest", location.href)).then(r => r.json()).then(j => { const base = new URL("./", location.href).href; j.start_url = abs; j.scope = base; j.id = base; j.icons.forEach(i => { i.src = new URL(i.src, base).href; }); m.href = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(j)); }).catch(() => {});
+    };
+    const instalar = () => {
+      if (deUrl) guardarEnLaDireccion(deUrl);
+      $("#login").classList.add("lg-iphone");
+      p.innerHTML = `<div class="ip-guia"><div class="ip-tel" aria-hidden="true"><span class="ip-pant"><i class="ip-app"><img src="img/iconos/alo-ios-180.png" alt=""><b>Aló!</b></i>${Array.from({ length: 7 }, (_, i) => `<i class="ip-otra" style="--i:${i}"></i>`).join("")}</span></div>
+        <b class="le-tit">Deja Aló! como app en tu iPhone</b>
+        <ol class="ip-pasos"><li><span>1</span><div>Toca <b>Compartir</b> ${COMPARTIR}<small>Abajo en Safari. Si no lo ves, está en los tres puntitos.</small></div></li>
+          <li><span>2</span><div>Baja y toca <b>Agregar a inicio</b> ${AGREGAR}<small>Si pregunta «Abrir como app», déjalo prendido.</small></div></li>
+          <li><span>3</span><div>Abre <b>Aló!</b> desde tu pantalla de inicio<small>${deUrl ? "Se conecta sola con tu PC." : "Ahí pones el código que sale en tu PC."}</small></div></li></ol></div>
+        <details class="le-otras"><summary>Prefiero usarla aquí en Safari</summary><p class="le-chica">Funciona igual, pero sin avisos y con las barras de Safari.</p><div class="le-enlaces">${enlace("aqui", "Seguir aquí")}${enlace("clave", "Entrar con usuario y contraseña")}</div></details>`;
+      oir(p, { aqui: () => (deUrl.length === 12 ? ir(deUrl) : pedirCodigo()), clave: () => o.modo("entrar") });
+    };
+    const pedirCodigo = (c = "", mal = "") => {
+      $("#login").classList.remove("lg-iphone");
+      const v = Tunel.limpiar(c).replace(/(.{4})(?=.)/g, "$1-");
+      p.innerHTML = `<form class="le-caja ip-cod"><b class="le-tit">Conecta con tu PC</b><p>En el PC: orbe de Aló! ▸ <b>Conectar mi celu</b> ▸ <b>iPhone</b>. Escribe el código que sale:</p>
+        <input id="ipCodigo" class="ip-input" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="14" placeholder="XXXX-XXXX-XXXX" aria-label="Código del PC" value="${esc(v)}">
+        <div class="le-error" role="alert">${esc(mal)}</div><div class="le-botones"><button class="btn-aero">Conectar</button></div></form>${otras}`;
+      const i = $("#ipCodigo", p), f = $("form", p);
+      i.oninput = () => { const fin = i.selectionStart === i.value.length, x = Tunel.limpiar(i.value).slice(0, 12).replace(/(.{4})(?=.)/g, "$1-"); if (i.value !== x) { i.value = x; if (fin) i.setSelectionRange(x.length, x.length); } if (Tunel.limpiar(x).length === 12) { i.blur(); ir(x); } };
+      f.onsubmit = e => { e.preventDefault(); ir(i.value); };
+      oir(p, { clave: () => o.modo("entrar") });
+      if (!Tunel.esIphone()) i.focus(); /* iOS no abre el teclado solo */
+    };
+    let andando = false;
+    const ir = async c => {
+      if (andando) return; andando = true;
+      const k = Cargas.crear({ de: "celu", a: "pc", vuelan: ["alo"], titulo: "Buscando tu PC", nota: "Se conectan directo, sin pasar por nadie." });
+      p.innerHTML = ""; p.appendChild(k.el);
+      try {
+        const r = await Tunel.vincular(c, t => k.poner({ titulo: t }));
+        history.replaceState(null, "", location.pathname); k.listo("¡Conectado!"); await espera(700); await o.entrarCon(Tunel.BASE, r);
+        setTimeout(ofrecerAvisos, 2500);
+      } catch (e) { pedirCodigo(c, e.message); } finally { andando = false; }
+    };
+    if (Tunel.esIphone() && !Tunel.instalada()) instalar(); else { pedirCodigo(deUrl); if (deUrl.length === 12) ir(deUrl); }
+  }
+  /* recién conectada: los avisos se piden con un toque (iOS no deja de otra forma) */
+  async function ofrecerAvisos() {
+    if (!AvisosWeb.puede() || Notification.permission !== "default") return;
+    while ($("#escritorio .ventana, .ps-capa")) await espera(1500); /* de a una cosa: primero lo que esté abierto */
+    if (!Matrix.sesion()) return;
+    Ventanas.abrir({ id: "avisos-web", titulo: "Que te avise", icono: glifo("g-info", ""), ancho: 380, alto: 330, sinMax: true, redimensionable: false, contenido: c => {
+      c.innerHTML = `<div class="mt"><div class="ip-campana" aria-hidden="true"><img src="img/iconos/alo-ios-180.png" alt=""><span><b>Cami</b><small>¿Llegaste bien?</small></span></div><p class="mt-intro">Para que te lleguen los mensajes con Aló! cerrado. Van cifrados: nadie más los puede leer.</p><div class="le-error" role="alert"></div><div class="le-botones"><button type="button" class="btn-aero">Sí, avísame</button><button type="button" class="btn">Ahora no</button></div></div>`;
+      const [si, no] = $$("button", c); no.onclick = () => Ventanas.cerrar("avisos-web");
+      si.onclick = async () => { si.disabled = true; try { await AvisosWeb.activar(); si.textContent = "Listo ✓"; setTimeout(() => Ventanas.cerrar("avisos-web"), 900); } catch (e) { $(".le-error", c).textContent = e.message; si.disabled = false; } };
+    } });
+  }
+  /* en el PC: el código para el iPhone, con su QR y avisando cuando ya entró */
+  function guiaIphone(cuerpo) {
+    let vivo = true;
+    const pedir = async () => {
+      cuerpo.innerHTML = '<p class="nota">Pidiendo un código…</p>';
+      let r; try { r = await Matrix.alo("POST", "/_alo/tunel/parear", {}); } catch (e) { cuerpo.innerHTML = `<p class="nota">No se pudo: ${esc(e.message)}</p>`; return; }
+      const dir = "https://nekrooslkkk.github.io/alo/#t=" + r.codigo.replace(/-/g, ""); let qr = ""; try { qr = QR.svg(dir, { nivel: "L", tam: 190, etiqueta: "Código QR para el iPhone" }); } catch (e) { /* queda el código escrito */ }
+      cuerpo.innerHTML = `<div class="ip-pc"><div class="ip-qr">${qr}</div><ol class="le-pasos"><li>Apunta la <b>cámara del iPhone</b> a este código y abre el enlace.</li><li>Sigue los dos toques que salen ahí para dejarla <b>como app</b>.</li><li>Ábrela: se conecta sola. Si pide el código, es este:</li></ol></div>
+        <div class="vc-codigo ip-largo" aria-label="Código">${r.codigo.split("-").map(esc).join("<span></span>")}</div>
+        <p class="nota" id="ipEstado">Esperando al iPhone… El código dura 10 minutos y sirve una vez.</p>
+        <p class="nota">Funciona <b>desde cualquier lado</b> mientras este PC esté prendido, no solo en tu WiFi. Los dos se conectan directo y cifrado, sin cuentas ni pagar nada.</p>
+        <div class="pt-acciones"><button type="button" class="btn" data-otro>Otro código</button></div>`;
+      $("[data-otro]", cuerpo).onclick = pedir;
+      while (vivo && cuerpo.isConnected) {
+        let e; try { e = await Matrix.alo("GET", "/_alo/tunel/parear?codigo=" + r.codigo); } catch (er) { await espera(3000); continue; }
+        const x = $("#ipEstado", cuerpo); if (!x || !cuerpo.innerHTML.includes(esc(r.codigo.split("-")[0]))) return;
+        if (e.estado === "listo") { Sonido.tocar("conectar"); cuerpo.innerHTML = `<div class="ip-ok"><img src="img/iconos/alo-ios-180.png" alt=""><h2>¡${esc(e.equipo.replace(" · app", ""))} conectado!</h2><p>Ya puedes guardar el celu en el bolsillo: tus chats van contigo.</p></div>`; return; }
+        if (e.estado === "vencio") { x.innerHTML = "<b>El código venció.</b> Pide otro."; return; }
+      }
+    };
+    pedir(); return () => { vivo = false; };
+  }
+
+  return { conTunel, guiaIphone, ofrecerAvisos, enPC, enCelu, modoInicial, ventanaVieja, avisarVentanaVieja, llegoExe, buscar, pintar: (modo, o) => (modo === "pc" ? pintarPC(o) : modo === "iphone" ? pintarIphone(o) : pintarBuscar(o)), vigilarPedidos, guiaCelu };
 })();

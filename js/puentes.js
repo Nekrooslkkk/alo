@@ -102,7 +102,7 @@ const Puentes = (() => {
     if (el.isConnected) tarjetas($("#ptTarjetas", el));
   }
 
-  const servidorBonito = () => { const s = Matrix.sesion(); return s ? s.hs.replace(/^https?:\/\//, "") : "tu PC"; };
+  const servidorBonito = () => { const s = Matrix.sesion(); return s && !(typeof Tunel !== "undefined" && s.hs === Tunel.BASE) ? s.hs.replace(/^https?:\/\//, "") : "tu PC"; };
 
   /* la primera vez que alguien entra con cuenta del servidor: se ofrece conectar sus apps (una vez por equipo) */
   async function bienvenida(usuario) {

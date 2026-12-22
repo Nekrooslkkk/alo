@@ -39,6 +39,10 @@ func limiteFiltro(f string) int {
 
 func (s *Servidor) sincro(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	q := r.URL.Query()
+	if s.push != nil && q.Get("enlace") == "" { // mientras está mirando Aló! en ese equipo, no se le manda aviso (push.go)
+		s.push.usando(ses.Token, true)
+		defer s.push.usando(ses.Token, false)
+	}
 	desde := leerDesde(q.Get("since"))
 	espera, _ := strconv.Atoi(q.Get("timeout"))
 	if espera > 30000 {

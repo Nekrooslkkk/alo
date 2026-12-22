@@ -67,5 +67,8 @@ func (wa *WhatsAppClient) AloPedir(ctx context.Context, que string, r *http.Requ
 		}
 		return wa.aloQuien(jid), nil
 	}
+	if que == "publicar" {
+		return wa.aloPublicar(ctx, r)
+	}
 	return nil, mautrix.MUnrecognized.WithMessage("WhatsApp no tiene " + que)
 }

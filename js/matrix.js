@@ -200,6 +200,8 @@ const Matrix = (() => {
     if (ctrl) ctrl.abort();
     if (ses && ses.token) { try { await api("POST", "/_matrix/client/v3/logout", {}); } catch (e) { /* ya no importa */ } }
     ses = null; since = null;
+    if (typeof Tunel !== "undefined" && Tunel.enUso()) Tunel.olvidar(); /* la llave de la conexión directa era de esta sesión */
+    Almacen.escribir("avisosWeb", false);
     Almacen.escribir("matrix", null);
     fotos.forEach(u => { if (u) URL.revokeObjectURL(u); }); fotos.clear();
     Object.keys(salas).forEach(k => delete salas[k]);

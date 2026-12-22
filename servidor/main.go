@@ -270,9 +270,15 @@ func main() {
 	s.gestor = nuevoGestor(s, filepath.Join(*datos, "puentes"), *dirPuentes)
 	s.correo = nuevoCorreo(s, *datos)
 	s.llamadas = nuevasLlamadas(s, filepath.Join(*datos, "puentes"))
+	s.tunel = nuevoTunel(s, *datos)
+	s.push = nuevoPush(s, *datos)
 	s.enlace = nuevoEnlace(s, *datos)
 	cartel(s.cfg, *datos)
-	p.abrir(s.rutas(s.manejadorWeb()))
+	rutas := s.rutas(s.manejadorWeb())
+	s.tunel.api = rutas
+	s.tunel.andar()
+	go s.push.andar()
+	p.abrir(rutas)
 	log.Printf("servidor %s listo en %s", VERSION, time.Since(inicio).Round(time.Millisecond))
 	var reiniciar func(ruta string)
 	reiniciarEste = func() {

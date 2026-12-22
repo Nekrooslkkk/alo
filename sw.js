@@ -2,15 +2,53 @@
 "use strict";
 const CACHE = "alo-0.9.0";
 const ARCHIVOS = ["./", "index.html", "alo-config.js?v=0.9.0", "css/alo.css?v=0.9.0", "img/logo.svg", "img/logo-chico.svg", "img/logo-chico.webp", "img/alo-letras.svg", "manifest.webmanifest",
-  "js/util.js?v=0.9.0", "js/qr.js?v=0.9.0", "js/emoji.js?v=0.9.0", "js/fondo-hilo.js?v=0.9.0", "js/fondo.js?v=0.9.0", "js/ventanas.js?v=0.9.0", "js/redes.js?v=0.9.0",
+  "js/util.js?v=0.9.0", "js/tunel.js?v=0.9.0", "js/avisos-web.js?v=0.9.0", "img/iconos/alo-ios-180.png", "js/qr.js?v=0.9.0", "js/emoji.js?v=0.9.0", "js/fondo-hilo.js?v=0.9.0", "js/fondo.js?v=0.9.0", "js/ventanas.js?v=0.9.0", "js/redes.js?v=0.9.0",
   "js/cargas.js?v=0.9.0", "js/demo.js?v=0.9.0", "js/mapa.js?v=0.9.0", "js/rutas.js?v=0.9.0", "css/rutas.css?v=0.9.0", "js/mapa/guardado.js?v=0.9.0", "js/mapa/estilo.js?v=0.9.0", "js/mapa/hilo.js?v=0.9.0", "js/mapa/autos.js", "js/mapa/calles.js", "js/mapa/motor.js", "js/mapa/guardado.js", "js/mapa/lib/maplibre-gl.js?v=0.9.0", "js/mapa/lib/maplibre-gl.css?v=0.9.0", "js/mapa/lib/pmtiles.js?v=0.9.0", "js/mapa/lib/basemaps.js?v=0.9.0", "js/stickers.js?v=0.9.0", "js/avisos-red.js?v=0.9.0", "js/matrix.js?v=0.9.0", "js/puentes.js?v=0.9.0", "js/musica.js?v=0.9.0", "js/estudio.js?v=0.9.0", "js/reproductor.js?v=0.9.0", "js/anual.js?v=0.9.0", "js/medios.js?v=0.9.0", "js/visor.js?v=0.9.0", "js/llamadas.js?v=0.9.0", "js/personalizar.js?v=0.9.0", "js/candado.js?v=0.9.0", "js/entrada.js?v=0.9.0", "js/motor.js?v=0.9.0", "js/actualizar.js?v=0.9.0", "js/app.js?v=0.9.0",
   "fonts/alo-sans.woff2", "fonts/alo-sans-bold.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("alo-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+/* 0.9.1 · lo que va para tu PC por la conexión directa (js/tunel.js): las fotos y los videos los pide el navegador, así que se le pasan a
+   la ventana de Aló!, que tiene el cable, y ella los devuelve de a pedazos */
+const TUNEL = new URL("pc/", self.registration.scope).href;
+async function porElTunel(e) {
+  const r = e.request, l = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const v = l.find(c => c.id === e.clientId) || l.find(c => c.visibilityState === "visible") || l[0];
+  if (!v) return new Response("", { status: 503 });
+  const h = {}; r.headers.forEach((x, k) => { h[k] = x; });
+  const cuerpo = r.method === "GET" || r.method === "HEAD" ? null : await r.arrayBuffer(), m = new MessageChannel();
+  return new Promise(ok => {
+    let c = null, listo = false; const t = setTimeout(() => { if (!listo) ok(new Response("", { status: 504 })); }, 45000);
+    const s = new ReadableStream({ start(x) { c = x; }, cancel() { m.port1.postMessage("cortar"); } });
+    m.port1.onmessage = ({ data }) => {
+      if (data instanceof Uint8Array) { try { c.enqueue(data); } catch (er) { /* ya nadie lo mira */ } }
+      else if (data === "fin") { try { c.close(); } catch (er) { /* ya */ } m.port1.close(); }
+      else if (data === "mal") { try { c.error(new Error("se cortó")); } catch (er) { /* ya */ } }
+      else { listo = true; clearTimeout(t); const cab = new Headers(); Object.entries(data.h).forEach(([k, x]) => { try { cab.set(k, x); } catch (er) { /* rara */ } }); ok(new Response([204, 205, 304].includes(data.s) ? null : s, { status: data.s, headers: cab })); }
+    };
+    v.postMessage({ tunel: 1, m: r.method, u: r.url.slice(TUNEL.length - 1), h, c: cuerpo }, [m.port2]);
+  });
+}
+/* 0.9.1 · avisos con Aló! cerrado (servidor/push.go): llegan cifrados y se abren aquí, en tu equipo */
+self.addEventListener("push", e => {
+  let d = {}; try { d = e.data.json(); } catch (er) { d = { t: "Aló!", x: "Tienes mensajes nuevos" }; }
+  e.waitUntil((async () => {
+    if (self.navigator.setAppBadge) try { await self.navigator.setAppBadge(); } catch (er) { /* sin globito */ }
+    await self.registration.showNotification((d.t || "Aló!") + (d.n > 1 ? " (" + d.n + ")" : ""), { body: d.x || "", tag: d.s || "alo", renotify: true, data: { sala: d.s || "" }, icon: "img/iconos/alo-ios-180.png", badge: "img/iconos/alo-96.png" });
+  })());
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close(); const sala = (e.notification.data || {}).sala || "";
+  e.waitUntil((async () => {
+    const l = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (l[0]) { try { await l[0].focus(); } catch (er) { /* igual se avisa */ } return l[0].postMessage({ abrirSala: sala }); }
+    return self.clients.openWindow("./" + (sala ? "?sala=" + encodeURIComponent(sala) : ""));
+  })());
+});
 self.addEventListener("fetch", e => {
   const r = e.request, u = new URL(r.url);
+  if (u.href.startsWith(TUNEL)) return e.respondWith(porElTunel(e));
   /* lo del servidor y las descargas (el instalador pesa varios MB) no se guardan */
   if (r.method !== "GET" || u.pathname.includes("/_matrix/") || u.pathname.includes("/_alo/") || u.pathname.includes("/descargas/") || (u.pathname.includes("/mapa/") && !u.pathname.includes("/js/"))) return; /* los datos del mapa los guarda js/mapa/guardado.js */
   const fuente = u.hostname === "fonts.googleapis.com" || u.hostname === "fonts.gstatic.com";

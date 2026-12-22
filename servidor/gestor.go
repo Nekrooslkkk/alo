@@ -779,7 +779,11 @@ func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	u := "http://127.0.0.1:" + strconv.Itoa(puerto) + "/_matrix/provision/v3/" + resto + "?" + q.Encode()
 	var cuerpo io.Reader
 	if r.Body != nil {
-		b, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		tope := int64(64 << 10)
+		if resto == "alo/publicar" { // la foto de tu estado
+			tope = 12 << 20
+		}
+		b, _ := io.ReadAll(io.LimitReader(r.Body, tope))
 		cuerpo = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, u, cuerpo)

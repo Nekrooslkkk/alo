@@ -132,6 +132,7 @@ def whatsapp(d, meowcaller):
 		var err error""")
     copiar("msgconv/alo_portada.go", f"{d}/pkg/msgconv/alo_portada.go")
     copiar("waconnector/alo_estados.go", f"{d}/pkg/connector/alo_estados.go")
+    copiar("waconnector/alo_publicar.go", f"{d}/pkg/connector/alo_publicar.go")
     cambiar(f"{d}/pkg/connector/backfill.go", """			Msg("Ignoring history sync")
 		return nil""", """			Msg("Ignoring history sync")
 		wa.aloEstadosGuardados(ctx, evt.GetStatusV3Messages()) // Aló!
@@ -141,8 +142,14 @@ def whatsapp(d, meowcaller):
 def instagram(d):
     copiar("instameow/alo_historias.go", f"{d}/pkg/instameow/alo_historias.go")
     copiar("igconnector/alo.go", f"{d}/pkg/igconnector/alo.go")
+    copiar("instameow/alo_publicar.go", f"{d}/pkg/instameow/alo_publicar.go")
+    copiar("instameow/alo_publicar_test.go", f"{d}/pkg/instameow/alo_publicar_test.go")
+
+
+def telegram(d):
+    copiar("tgconnector/alo_publicar.go", f"{d}/pkg/connector/alo_publicar.go")
 
 
 if __name__ == "__main__":
-    {"mautrix-go": mautrix_go, "whatsapp": whatsapp, "instagram": instagram}[sys.argv[1]](*sys.argv[2:])
+    {"mautrix-go": mautrix_go, "whatsapp": whatsapp, "instagram": instagram, "telegram": telegram}[sys.argv[1]](*sys.argv[2:])
     print("parchado:", sys.argv[1])
