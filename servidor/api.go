@@ -75,6 +75,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	m.HandleFunc("PUT "+cv3+"/profile/{usuario}/{campo}", s.auth(s.ponerPerfil))
 	m.HandleFunc("PUT "+cv3+"/presence/{usuario}/status", s.auth(s.ponerPresencia))
 	m.HandleFunc("GET "+cv3+"/presence/{usuario}/status", s.auth(s.verPresencia))
+	m.HandleFunc("PUT /_alo/historias/mias", s.auth(s.ponerHistorias))
 	m.HandleFunc("POST "+cv3+"/user_directory/search", s.auth(s.buscar))
 	m.HandleFunc("GET "+cv3+"/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		responder(w, 200, map[string]any{"capabilities": map[string]any{"m.change_password": map[string]bool{"enabled": true},
@@ -1108,8 +1109,55 @@ func (s *Servidor) ponerPresencia(w http.ResponseWriter, r *http.Request, ses *S
 		}
 		return t
 	}
+	var hist json.RawMessage
+	if p := s.presencia[ses.Usuario]; p != nil {
+		hist = p.Hist
+	}
 	s.guardar(&Registro{K: "presencia", Usr: ses.Usuario, Pres: &Presencia{Elegida: c.Presencia, Mensaje: recortar(c.Mensaje, 140),
-		Alo: recortar(c.Alo, 20), Emoji: recortar(c.Emoji, 8), Fondo: recortar(c.Fondo, 4)}})
+		Alo: recortar(c.Alo, 20), Emoji: recortar(c.Emoji, 8), Fondo: recortar(c.Fondo, 4), Hist: hist}})
+	s.presencia[ses.Usuario].Activo = ahoraMs()
+	s.visto[ses.Usuario] = ahoraMs()
+	s.mu.Unlock()
+	responder(w, 200, map[string]any{})
+}
+
+/*
+PUT /_alo/historias/mias {historias:[{id,t,mxc,texto,fondo,emoji}]}: tus estados de Aló!. Viajan con tu presencia, así que los ven
+
+	solo las personas con las que tienes un chat, y se borran solos a las 24 horas
+*/
+func (s *Servidor) ponerHistorias(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+	type hist struct {
+		ID    string `json:"id"`
+		T     int64  `json:"t"`
+		Mxc   string `json:"mxc,omitempty"`
+		Texto string `json:"texto,omitempty"`
+		Fondo string `json:"fondo,omitempty"`
+		Emoji string `json:"emoji,omitempty"`
+	}
+	var c struct{ Historias []hist }
+	if leerJSON(r, &c) != nil || len(c.Historias) > 30 {
+		fallo(w, 400, "M_BAD_JSON", "Esos estados no se entienden")
+		return
+	}
+	l := []hist{}
+	for _, h := range c.Historias {
+		if h.ID == "" || len(h.ID) > 80 || len([]rune(h.Texto)) > 300 || len(h.Fondo) > 4 || len([]rune(h.Emoji)) > 12 || (h.Mxc != "" && !strings.HasPrefix(h.Mxc, "mxc://")) || len(h.Mxc) > 200 {
+			fallo(w, 400, "M_INVALID_PARAM", "Uno de los estados viene malo")
+			return
+		}
+		if h.T > ahoraMs()-24*3600*1000 && h.T < ahoraMs()+600000 {
+			l = append(l, h)
+		}
+	}
+	b, _ := json.Marshal(l)
+	s.mu.Lock()
+	p := Presencia{Elegida: "online", Alo: "en_linea"}
+	if v := s.presencia[ses.Usuario]; v != nil {
+		p = Presencia{Elegida: v.Elegida, Mensaje: v.Mensaje, Alo: v.Alo, Emoji: v.Emoji, Fondo: v.Fondo}
+	}
+	p.Hist = b
+	s.guardar(&Registro{K: "presencia", Usr: ses.Usuario, Pres: &p})
 	s.presencia[ses.Usuario].Activo = ahoraMs()
 	s.visto[ses.Usuario] = ahoraMs()
 	s.mu.Unlock()

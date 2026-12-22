@@ -103,6 +103,7 @@ const App = (() => {
     if (!m) return "";
     if (m.borrado) return "🚫 Mensaje eliminado";
     if (m.lugar && !m.texto) return "📍 " + (m.lugar.nombre || "Ubicación");
+    if (m.comp && Compartido.corto(m)) return Compartido.corto(m);
     if (m.media) return (PREVIA_MEDIO[m.media.gif ? "gif" : m.media.tipo] || "📎 " + (m.media.nombre || "Archivo")) + (m.texto ? " " + m.texto : "");
     return m.texto || "";
   }
@@ -1740,12 +1741,13 @@ const App = (() => {
       g.t = m.t;
       const ci = m.cita;
       const cita = ci ? `<span class="cita-est">${ci.red ? icoRed(ci.red) : ""}<span>${m.de === "yo" ? "Respondiste a su estado" : "Respondió a tu estado"}: ${previaHtml(((ci.foto ? "📷 Foto " : "") + (ci.emoji || "") + " " + (ci.texto || "")).trim(), false)}</span></span>` : "";
+      const pegado = m.comp && !m.borrado ? Compartido.html(m, icoRed(ch.red), id => (S.misHistorias.find(h => h.id === ch.red + ":" + id || (h.enRed || {})[ch.red] === ch.red + ":" + id) || {}).foto || "") : "";
       const estado = m.error ? " · ⚠ no se envió" : m.pendiente ? " · enviando…" : "";
       const cuerpo = m.borrado ? '<span class="borrado">🚫 Se eliminó este mensaje</span>'
         : m.avisoRed ? AvisosRed.html(m.avisoRed, m.id) : (m.lugar ? Mapa.tarjeta(m) : "") + medioHtml(m) + (m.texto ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
       const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Opciones del mensaje" title="Reaccionar, responder, editar, borrar…">${glifo("g-engranaje", "")}</button>` : "";
-      const clases = (!ci && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.avisoRed ? " aviso-red" : m.aviso ? " aviso-puente" : "") + (m.media || m.lugar ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
-      g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}">${acc}<span class="txt">${cita}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}</span><span class="hora">${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
+      const clases = (!ci && !m.comp && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.avisoRed ? " aviso-red" : m.aviso ? " aviso-puente" : "") + (m.media || m.lugar ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
+      g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}">${acc}<span class="txt">${cita}${m.comp && m.comp.que === "enlace" ? "" : pegado}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}${m.comp && m.comp.que === "enlace" ? pegado : ""}</span><span class="hora">${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
     });
     cerrar();
     if (!ch.mensajes.length) html = real && ch.red !== "alo" && cargaActiva()
@@ -1928,6 +1930,8 @@ const App = (() => {
     if (lug) { if (t.closest(".mp-credito")) return; const m = ch.mensajes.find(x => x.id === lug.dataset.lugar); return m && Mapa.ver(m.lugar, m.de === "yo" ? "" : nombreAutor(m, S.contactos[ch.contacto])); }
     const vig = t.closest("[data-ver-ig]");
     if (vig) return llamarIg(v.chatId, false, true); /* la ventana de Instagram de Aló!, en ese chat */
+    const cp = t.closest("[data-cmp]");
+    if (cp) { const m = ch.mensajes.find(x => x.id === cp.dataset.cmp), i = $("img", cp); return m && Visor.fotos([{ nombre: m.comp.frase, mime: "image/jpeg", url: i ? i.src : "", traer: () => Matrix.bajarMedio(m.comp.foto) }], 0); }
     const vid = t.closest("[data-video]");
     if (vid) return abrirMedioDe(v.chatId, vid.dataset.video);
     const vz = t.closest("[data-voz]");
@@ -2473,7 +2477,7 @@ const App = (() => {
       Matrix.bajarMedio(h.mxc).then(u => { if (!u) return; if (cual.tipoMedio === "video") cual.video = u; else cual.foto = u; if (visor && listaVisor()[visor.i] === cual) mostrarHistoria(); });
     }
     const de = v.propias ? `Tu estado · ${(h.redes || ["alo"]).map(r => icoRed(r)).join("")}` : `${icoRed(c.red)} ${esc(red(c.red).nombre)}`;
-    const pie = v.propias ? `<div class="h-por">${(h.redes || ["alo"]).map(r => icoRed(r) + " " + esc(red(r).corto) + ((h.vistas || {})[r] ? ` <b>· 👁 ${h.vistas[r]}</b>` : "")).join(" &nbsp; ")}</div>` :
+    const pie = v.propias ? pieEnvio(h) :
       `<form class="h-resp"><input type="text" placeholder="Responder a ${esc(c.nombre)}…" aria-label="Responder al estado" maxlength="500"><button class="orbe-enviar" type="submit" aria-label="Enviar">${glifo("g-enviar", "")}</button></form>
        <div class="h-por">Se responde por ${icoRed(c.red)} <b>${esc(red(c.red).nombre)}</b></div>`;
     v.el.innerHTML = `<div class="h-card ${esc(h.foto ? "f10" : h.fondo || "f2")}">${h.foto ? `<img class="h-foto" src="${esc(h.foto)}" alt="">` : ""}
@@ -2491,7 +2495,12 @@ const App = (() => {
       if (a === "cerrar") cerrarVisor();
       else if (a === "sig") siguienteHistoria();
       else if (a === "ant") anteriorHistoria();
-      else if (a === "borrar") { S.misHistorias = S.misHistorias.filter(x => x.id !== h.id); guardarDatos(); mostrarHistoria(); pintarLista(); }
+      else if (a === "borrar") {
+        S.misHistorias = S.misHistorias.filter(x => x.id !== h.id); guardarDatos(); mostrarHistoria(); pintarLista();
+        if (Matrix.sesion()) Matrix.historiasMias(misHistoriasAlo()).catch(() => {});
+        const otras = (h.redes || []).filter(r => r !== "alo" && (h.envio || {})[r] && h.envio[r].e === "listo"); if (otras.length) toast({ titulo: "Borrado de Aló!", texto: "En " + otras.map(r => red(r).nombre).join(" y ") + " sigue arriba: ahí se borra desde su app.", dura: 6000 });
+      }
+      else if (a === "reintentar") { const malas = Object.keys(h.envio || {}).filter(r => h.envio[r].e === "mal"); pausar(true); Publicar.mandar(h, malas, () => { guardarDatos(); pintarEnvioVisor(h); }); }
     });
     const cuerpo = $(".h-cuerpo", v.el);
     cuerpo.addEventListener("pointerdown", () => pausar(true));
@@ -2518,6 +2527,15 @@ const App = (() => {
     cancelAnimationFrame(v.raf);
     v.raf = requestAnimationFrame(avanzarVisor);
     pintarLista();
+  }
+  const pieEnvio = h => `<div class="h-por" data-envio="${esc(h.id)}">${(h.redes || ["alo"]).map(r => { const x = (h.envio || {})[r]; return icoRed(r) + " " + esc(red(r).corto) + (x && x.e === "mal" ? ' <b class="h-mal">no se publicó</b>' : x && x.e === "va" ? " <i>subiendo…</i>" : "") + ((h.vistas || {})[r] ? ` <b>· 👁 ${h.vistas[r]}</b>` : ""); }).join(" &nbsp; ")}${Object.values(h.envio || {}).some(x => x.e === "mal") ? ' <button type="button" class="btn" data-h="reintentar">Reintentar</button>' : ""}</div>`;
+  function pintarEnvioVisor(h) { const p = visor && $(`[data-envio="${CSS.escape(h.id)}"]`, visor.el); if (p) p.outerHTML = pieEnvio(h); }
+  /* las mías de Aló! que siguen vivas (y la que se está subiendo) */
+  const misHistoriasAlo = extra => misVivas().filter(h => !h.deRed && (h.redes || ["alo"]).includes("alo") && (h === extra || !h.foto || h.mxcAlo));
+  function historiasAlo(info, lista) {
+    const k = S.contactos[info.contacto], ids = new Set(lista.map(h => h.id));
+    if (k && k.historias && k.historias.some(h => h.red === "alo" && !ids.has(h.id))) { k.historias = k.historias.filter(h => h.red !== "alo" || ids.has(h.id)); repintar(); }
+    lista.forEach(h => historiaRecibida(info, h));
   }
   function pausar(on) {
     const v = visor;
@@ -2579,6 +2597,25 @@ const App = (() => {
       img.src = url;
     });
   }
+  /* 0.9.1 · cómo va en cada app: barra mientras sube, ✓ cuando la app confirmó, o el motivo y «Reintentar» */
+  function seguirEnvio(cuerpo, h, redes, archivo) {
+    const pintar = () => {
+      guardarDatos(); if (visor && visor.propias) pintarEnvioVisor(h); if (S.pestana === "estados") pintarLista();
+      if (!cuerpo.isConnected) return;
+      const l = redes.map(r => [r, h.envio[r]]), van = l.some(([, x]) => x.e === "va"), malas = l.filter(([, x]) => x.e === "mal");
+      cuerpo.innerHTML = `<div class="v-scroll ev"><h2 class="ev-tit">${van ? "Publicando tu estado…" : malas.length ? (malas.length === l.length ? "No se pudo publicar" : "Publicado, menos en " + esc(malas.map(([r]) => red(r).nombre).join(" y "))) : "¡Tu estado ya está arriba!"}</h2>
+        ${l.map(([r, x]) => `<div class="ev-red ${x.e}" data-red="${r}" style="--rc:${red(r).rc}">${icoRed(r)}<div><b>${esc(red(r).nombre)}</b>${x.e === "va" ? '<span class="vista-progreso"><i></i></span>' : `<small>${x.e === "listo" ? (r === "alo" ? "Lo ven tus contactos de Aló!" : "Publicado") : esc(x.msj)}</small>`}</div>${x.e === "listo" ? '<span class="ev-ok" aria-label="Listo">✓</span>' : x.e === "mal" ? `<button type="button" class="btn" data-otra="${r}">Reintentar</button>` : ""}</div>`).join("")}
+        ${van ? '<p class="nota">Puedes cerrar esta ventana: sigue subiendo igual.</p>' : `<div class="pt-acciones"><button type="button" class="btn-aero" data-listo>Listo</button></div>`}</div>`;
+      $$("[data-otra]", cuerpo).forEach(b => { b.onclick = () => subir([b.dataset.otra]); });
+      const f = $("[data-listo]", cuerpo); if (f) f.onclick = () => Ventanas.cerrar("nuevo-estado");
+    };
+    const subir = async rs => {
+      const malas = await Publicar.mandar(h, rs, pintar, archivo); malas.forEach(r => anotarError("estado " + red(r).nombre + ": " + h.envio[r].msj));
+      if (!redes.some(r => h.envio[r].e !== "listo")) { Sonido.tocar("conectar"); if (cuerpo.isConnected) setTimeout(() => { if ($(".ev", cuerpo)) Ventanas.cerrar("nuevo-estado"); }, 2200); else toast({ titulo: "Aló!", texto: "Tu estado ya está en " + redes.map(r => red(r).corto).join(", ") + " ✓", dura: 3500 }); }
+      else if (!cuerpo.isConnected && malas.length) toast({ titulo: "No se pudo publicar en " + malas.map(r => red(r).nombre).join(" y "), texto: h.envio[malas[0]].msj + " Tócame para reintentar.", dura: 9000, alClick: () => abrirVisor(["yo"], 0, true) });
+    };
+    return subir(redes);
+  }
   function abrirNuevoEstado() {
     const FONDOS_H = ["f2", "f1", "f3", "f4", "f5", "f6", "f7", "f8", "f9"], EMOS = ["✨", "🔥", "😎", "🎵", "☕", "📚", "⚽", "🌅", "🍕", "💚", "🥳", "🫠"];
     const sel = { modo: "texto", fondo: "f9", emoji: "🔥", foto: null };
@@ -2602,8 +2639,8 @@ const App = (() => {
               </div>
             </div>
             <h2 class="sec">Publicar en</h2>
-            <div class="redes-elegir" id="neRedes"><label><input type="checkbox" data-todas checked> <b>Todas</b></label>${REDES_ESTADO.map(r => `<label><input type="checkbox" data-r="${r}" checked> ${icoRed(r)} ${esc(red(r).nombre)}</label>`).join("")}</div>
-            <p class="nota">Se publica en Aló! y, si tienes WhatsApp conectado, también en tus estados de WhatsApp. Instagram y Telegram todavía no dejan publicar desde otro equipo. Dura 24 horas.</p>
+            <div class="redes-elegir" id="neRedes"><label><input type="checkbox" data-todas checked> <b>Todas</b></label>${REDES_ESTADO.map(r => { const si = Publicar.conectada(r); return `<label${si ? "" : ' class="sin" title="Conéctala en Cuentas conectadas"'}><input type="checkbox" data-r="${r}"${si ? " checked" : " disabled"}> ${icoRed(r)} ${esc(red(r).nombre)}${si ? "" : " <small>(sin conectar)</small>"}</label>`; }).join("")}</div>
+            <p class="nota">Se publica de verdad en cada app y dura 24 horas. En Telegram, publicar historias depende de lo que Telegram le permita a tu cuenta.</p>
             <button class="btn-aero" id="nePublicar" type="button">${glifo("g-estados")} Publicar estado</button>
           </div></div></div>`;
         const q = s => $(s, cuerpo), vista = q("#neVista"), txt = q("#neTexto"), ley = q("#neLeyenda");
@@ -2633,12 +2670,12 @@ const App = (() => {
           const f = e.target.files && e.target.files[0];
           q("#neError").textContent = "";
           if (!f) return;
-          try { sel.foto = await achicarFoto(f); refrescar(); } catch (err) { q("#neError").textContent = err.message; }
+          try { sel.foto = await achicarFoto(f); sel.archivo = f; refrescar(); } catch (err) { q("#neError").textContent = err.message; }
         });
         /* "Todas" marca o desmarca todo; si se desmarca una, "Todas" se apaga */
         const cajas = $$("#neRedes [data-r]", cuerpo), todas = q("[data-todas]");
-        todas.addEventListener("change", () => cajas.forEach(x => { x.checked = todas.checked; }));
-        cajas.forEach(x => x.addEventListener("change", () => { todas.checked = cajas.every(y => y.checked); }));
+        todas.addEventListener("change", () => cajas.forEach(x => { x.checked = todas.checked && !x.disabled; }));
+        cajas.forEach(x => x.addEventListener("change", () => { todas.checked = cajas.every(y => y.checked || y.disabled); }));
         q("#nePublicar").addEventListener("click", () => {
           const redes = cajas.filter(x => x.checked).map(x => x.dataset.r);
           if (!redes.length) { todas.focus(); return; }
@@ -2657,13 +2694,8 @@ const App = (() => {
             toast({ titulo: "No cupo", texto: "El navegador se quedó sin espacio para guardar la foto. Borra estados viejos o usa una foto más chica." });
             return;
           }
-          Ventanas.cerrar("nuevo-estado");
           irA("estados");
-          toast({ titulo: "Aló!", texto: "Publicaste tu estado en " + redes.map(r => red(r).corto).join(", ") + (h.emoji ? " " + h.emoji : " 📷"), contacto: yo() });
-          /* en WhatsApp de verdad (si está conectado) */
-          if (redes.includes("wa") && Matrix.sesion() && Puentes.deRed("wa") && (Puentes.deRed("wa").cuentas || []).length)
-            Matrix.publicarEstadoWa(h).then(() => toast({ titulo: "Aló! · WhatsApp", red: "wa", texto: "Tu estado ya está en WhatsApp ✓", dura: 3500 }))
-              .catch(err => { anotarError("estado WhatsApp: " + err.message); toast({ titulo: "No se pudo subir a WhatsApp", red: "wa", texto: err.message || "Revisa la conexión." }); });
+          seguirEnvio(cuerpo, h, redes, sel.modo === "foto" ? sel.archivo : null);
         });
       }
     });
@@ -3808,6 +3840,7 @@ const App = (() => {
     let ya = m.find(x => x.id === h.id);
     /* ¿es una que mandé desde aquí? (la misma red, con pocos minutos de diferencia): se queda la de Aló!, que ya se ve */
     if (!ya) ya = m.find(x => !x.deRed && (x.redes || []).includes(h.red) && Math.abs(x.t - h.t) < 4 * 60000 && !(x.enRed || {})[h.red]);
+    if (ya && ya.id === h.id && h.red === "alo") return; /* la misma, de vuelta */
     if (ya) { if (ya.deRed) Object.assign(ya, { foto: h.foto || ya.foto, video: h.video || ya.video, miniatura: h.miniatura || ya.miniatura }); else (ya.enRed = ya.enRed || {})[h.red] = h.id; if (h.vistas) (ya.vistas = ya.vistas || {})[h.red] = h.vistas; return repintar(); }
     const n = Object.assign({}, h, { deRed: true, redes: [h.red], vistas: h.vistas ? { [h.red]: h.vistas } : {} });
     if (n.tipoMedio === "video" && !n.texto) n.emoji = "🎬";
@@ -4058,5 +4091,5 @@ const App = (() => {
   document.addEventListener("DOMContentLoaded", iniciar);
 
   return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
-    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
+    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

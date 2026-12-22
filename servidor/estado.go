@@ -77,14 +77,15 @@ type Dato struct {
 }
 
 type Presencia struct {
-	Elegida string `json:"elegida"` // lo que la persona eligió: online, unavailable, offline
-	Mensaje string `json:"mensaje,omitempty"`
-	Alo     string `json:"alo,omitempty"` // el estado de Aló!: en_linea, ocupado, ausente, desconectado
-	Emoji   string `json:"emoji,omitempty"`
-	Fondo   string `json:"fondo,omitempty"`
-	Activo  int64  `json:"-"`
-	Pos     int64  `json:"-"`
-	Ahora   string `json:"-"` // lo que se muestra: la elegida, u offline si el equipo no da señales
+	Elegida string          `json:"elegida"` // lo que la persona eligió: online, unavailable, offline
+	Mensaje string          `json:"mensaje,omitempty"`
+	Alo     string          `json:"alo,omitempty"` // el estado de Aló!: en_linea, ocupado, ausente, desconectado
+	Emoji   string          `json:"emoji,omitempty"`
+	Fondo   string          `json:"fondo,omitempty"`
+	Hist    json.RawMessage `json:"hist,omitempty"` // tus estados de Aló! de las últimas 24 horas (0.9.1)
+	Activo  int64           `json:"-"`
+	Pos     int64           `json:"-"`
+	Ahora   string          `json:"-"` // lo que se muestra: la elegida, u offline si el equipo no da señales
 }
 
 /* un renglón del registro */

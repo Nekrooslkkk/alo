@@ -2190,3 +2190,43 @@ button.ig-hablar:hover>svg,button.ig-hablar:focus-visible>svg{opacity:1}
 @media (max-width:760px){.lg-iphone .lg-caja{padding-bottom:70px}}
 .ip-pc .le-pasos{text-align:left;margin:0;padding-left:20px;display:grid;gap:9px}
 .ip-pc .le-pasos li{text-align:left}
+
+/* ---------- 0.9.1 · respondió tu historia, te mencionó, te mandó un reel (js/compartido.js) ---------- */
+.cmp{display:block;white-space:normal;margin:1px 0 5px}
+.cmp-frase{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:12px;color:var(--ink2)}
+.cmp-frase .red-ico{width:15px;height:15px;flex:none}
+.cmp-barra{display:block;padding-left:9px;border-left:4px solid rgba(var(--ac),.75)}
+.cmp-foto{display:block;width:var(--an);height:var(--al);padding:0;border:0;border-radius:var(--r);overflow:hidden;cursor:pointer;background:rgba(127,137,148,.2);box-shadow:0 0 0 1px rgba(0,0,0,.65),0 0 0 2px rgba(255,255,255,.16),0 4px 12px rgba(0,0,0,.4);position:relative}
+.cmp-foto::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.04) 38%,transparent 39%);pointer-events:none}
+.cmp-foto:hover{box-shadow:0 0 0 1px rgba(0,0,0,.65),0 0 0 2px rgb(var(--ac)),0 0 14px rgba(var(--ac),.5)}
+.cmp-foto:focus-visible{outline:2px solid rgb(var(--ac));outline-offset:3px}
+.cmp-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.cmp-foto img:not([src]){visibility:hidden}
+.cmp-sin{display:inline-block;padding:9px 11px;font-size:12px;color:var(--ink3);background:rgba(127,137,148,.14);border-radius:var(--r)}
+.cmp-ver{display:inline-block;margin:6px 0 0 13px;font-size:12px}
+.cmp-tarjeta{display:flex;gap:10px;align-items:stretch;max-width:360px;margin-top:6px;white-space:normal;text-decoration:none;color:var(--ink);border-radius:var(--r);overflow:hidden;background:rgba(127,137,148,.13);box-shadow:inset 0 0 0 1px rgba(127,137,148,.35)}
+.cmp-tarjeta:hover{background:rgba(var(--ac),.16);box-shadow:inset 0 0 0 1px rgba(var(--ac),.6)}
+.cmp-tarjeta img{width:84px;min-height:72px;object-fit:cover;flex:none}
+.cmp-tarjeta img:not([src]){visibility:hidden}
+.cmp-tarjeta>span{display:block;padding:8px 10px 8px 0;min-width:0}
+.cmp-tarjeta>span:first-child{padding-left:10px}
+.cmp-tarjeta b,.cmp-tarjeta i{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-style:normal}
+.cmp-tarjeta b{font-size:13px}
+.cmp-tarjeta i{font-size:12px;color:var(--ink2);margin-top:2px}
+.cmp-tarjeta small{display:block;margin-top:3px;font-size:11px;color:var(--ink3)}
+
+/* ---------- 0.9.1 · publicando tu estado en cada app (js/publicar.js) ---------- */
+.redes-elegir label.sin{opacity:.55;cursor:default}
+.redes-elegir label.sin small{font-size:11px}
+.ev{display:grid;align-content:start;gap:9px}
+.ev-tit{margin:4px 2px 8px;font:400 21px/1.25 var(--f-t);color:var(--ink)}
+.ev-red{display:flex;align-items:center;gap:13px;min-height:62px;padding:10px 14px;border-radius:var(--r);border:1px solid var(--linea);border-left:4px solid var(--rc);background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.02) 50%,transparent 51%),var(--cliente2)}
+.ev-red .red-ico{width:32px;height:32px;flex:none}
+.ev-red>div{flex:1;min-width:0}
+.ev-red b{display:block;font-size:14px}
+.ev-red small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink2);overflow-wrap:anywhere}
+.ev-red.mal small{color:#ff8d7d}
+[data-tema="claro"] .ev-red.mal small{color:#a31508}
+.ev-red .vista-progreso{margin-top:7px}
+.ev-ok{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#fff;font-weight:700;background:radial-gradient(circle at 35% 28%,#c5f7a5,#43b81c 58%,#1c6b06);box-shadow:0 0 0 1px #0b3a00,0 0 12px rgba(90,220,60,.5);animation:late .5s}
+.h-mal{color:#ffb0a4}

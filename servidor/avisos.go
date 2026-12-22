@@ -37,6 +37,9 @@ type Aviso struct {
 	Llamada bool   `json:"llamada,omitempty"`
 }
 
+/* «[https://…](https://…?…)»: así manda el puente de Instagram lo que alguien comparte. En un aviso no dice nada */
+var reEnlaceDoble = regexp.MustCompile(`\[https?://[^\]\s]+\]\(https?://[^)\s]+\)`)
+
 var reLlamadaWa = regexp.MustCompile(`(?i)^Incoming (\w+ )?call\. Use the WhatsApp app`)
 
 /* el resumen de un mensaje, como en la lista de chats */
@@ -49,7 +52,11 @@ func resumenAviso(e *Evento) (texto string, llamada bool) {
 		Oculto bool            `json:"cl.alo.oculto"`
 		Voz    json.RawMessage `json:"org.matrix.msc3245.voice"`
 		Lugar  json.RawMessage `json:"cl.alo.lugar"`
-		Info   struct {
+		Fuera  string          `json:"external_url"`
+		Ig     struct {
+			Tipo string `json:"tipo"`
+		} `json:"cl.alo.ig"`
+		Info struct {
 			Gif bool `json:"fi.mau.gif"`
 		} `json:"info"`
 	}
@@ -58,6 +65,13 @@ func resumenAviso(e *Evento) (texto string, llamada bool) {
 	}
 	if e.Tipo == "m.sticker" {
 		return "🏷️ Sticker", false
+	}
+	c.Body = strings.TrimSpace(reEnlaceDoble.ReplaceAllString(c.Body, ""))
+	switch {
+	case strings.Contains(c.Ig.Tipo, "mention") || strings.Contains(c.Fuera, "reel_mention"):
+		return "📷 Te mencionó en su historia", false
+	case c.Ig.Tipo == "xma_reel_share" && c.Tipo == "m.text":
+		return "Respondió a tu historia: " + c.Body, false
 	}
 	pie := ""
 	if c.Nombre != "" && c.Body != c.Nombre {

@@ -154,6 +154,9 @@ func (s *Servidor) armarSincro(ses *Sesion, desde int64, lim int) (map[string]an
 		if p.Fondo != "" {
 			c["cl.alo.fondo"] = p.Fondo
 		}
+		if len(p.Hist) > 2 {
+			c["cl.alo.historias"] = p.Hist
+		}
 		pres = append(pres, map[string]any{"type": "m.presence", "sender": v, "content": c})
 		if v != u {
 			hay = true

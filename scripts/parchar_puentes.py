@@ -144,6 +144,13 @@ def instagram(d):
     copiar("igconnector/alo.go", f"{d}/pkg/igconnector/alo.go")
     copiar("instameow/alo_publicar.go", f"{d}/pkg/instameow/alo_publicar.go")
     copiar("instameow/alo_publicar_test.go", f"{d}/pkg/instameow/alo_publicar_test.go")
+    # respondieron tu historia, te mencionaron, te compartieron algo: que se sepa qué es y que venga la foto
+    copiar("igconv/alo_historia.go", f"{d}/pkg/msgconv/igconv/alo_historia.go")
+    copiar("igconv/alo_historia_test.go", f"{d}/pkg/msgconv/igconv/alo_historia_test.go")
+    cambiar(f"{d}/pkg/msgconv/igconv/from-instagram.go", """	if msg.IGItemID != "" {
+		for _, part := range cm.Parts {""", """	mc.aloHistoria(ctx, cm, msg) // Aló!
+	if msg.IGItemID != "" {
+		for _, part := range cm.Parts {""")
 
 
 def telegram(d):

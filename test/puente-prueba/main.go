@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	_ "image/jpeg"
 	"image/png"
+	"io"
 	"math"
 	"net/http"
 	"strings"
@@ -445,6 +447,14 @@ func (c *Cliente) ResolveIdentifier(ctx context.Context, id string, crear bool) 
 func (c *Cliente) AloPedir(ctx context.Context, que string, r *http.Request) (any, error) {
 	if que == "persona" {
 		return map[string]any{"con": r.URL.Query().Get("id"), "telefono": "56912345678", "nombre": "Ana Prueba"}, nil
+	}
+	if que == "publicar" { // 0.9.1: como Instagram: solo JPEG de 1080×1920, y contesta con el número de la historia
+		foto, _ := io.ReadAll(r.Body)
+		m, tipo, err := image.DecodeConfig(bytes.NewReader(foto))
+		if err != nil || tipo != "jpeg" || m.Width != 1080 || m.Height != 1920 {
+			return nil, fmt.Errorf("la foto no sirve (%s, %d×%d)", tipo, m.Width, m.Height)
+		}
+		return map[string]any{"id": fmt.Sprintf("mia%d", len(foto))}, nil
 	}
 	if que != "historias" {
 		return nil, fmt.Errorf("la red de prueba no tiene %s", que)

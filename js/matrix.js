@@ -266,7 +266,7 @@ const Matrix = (() => {
     }
     const ig = cuenta.find(e => e.type === "m.ignored_user_list");
     if (ig) ignorados = (ig.content && ig.content.ignored_users) || {};
-    (d.presence && d.presence.events || []).forEach(e => { presencias[e.sender] = e.content || {}; });
+    (d.presence && d.presence.events || []).forEach(e => { presencias[e.sender] = e.content || {}; historiasAlo(e.sender); });
     const unidas = (d.rooms && d.rooms.join) || {};
     let salasNuevas = 0, mensajes = 0;
     const deEstados = []; /* los estados van al final: primero hay que conocer los chats, para calzar cada estado con su persona */
@@ -393,6 +393,20 @@ const Matrix = (() => {
     App.historiaRecibida({ contacto: dm ? "mx:" + dm.id : "mxp:" + e.sender, persona: "mx:" + e.sender, nombre, red: "wa", foto: null }, h);
   }
 
+  /* 0.9.1 · los estados de Aló!: viajan en la presencia de cada persona (servidor/api.go ▸ ponerHistorias) */
+  function historiasAlo(quien) {
+    const l = (presencias[quien] || {})["cl.alo.historias"], lista = (Array.isArray(l) ? l : []).filter(h => h && h.id && h.t && Date.now() - h.t < 86400000)
+      .map(h => ({ id: String(h.id), t: +h.t, red: "alo", redes: ["alo"], texto: String(h.texto || ""), fondo: FONDO_OK.test(h.fondo || "") ? h.fondo : "f9", emoji: String(h.emoji || "").slice(0, 16), mxc: /^mxc:/.test(h.mxc || "") ? h.mxc : "", tipoMedio: h.mxc ? "imagen" : "" }));
+    if (quien === ses.usuario) return lista.forEach(h => App.miHistoriaRecibida(h));
+    const dm = Object.values(salas).find(x => x.otro === quien && !x.estados && !x.oculta && tipoSala(x) === "dm");
+    if (dm || lista.length) App.historiasAlo({ contacto: dm ? "mx:" + dm.id : "mxp:" + quien, persona: "mx:" + quien, nombre: dm ? nombreSala(dm) : quien.replace(/^@/, "").split(":")[0], usuario: "", red: "alo", foto: "" }, lista);
+  }
+  async function publicarEstadoAlo(h) {
+    if (h.foto && !h.mxcAlo) h.mxcAlo = await subir(new File([await (await fetch(h.foto)).blob()], "estado.jpg", { type: "image/jpeg" }));
+    await historiasMias(App.misHistoriasAlo(h)); return "";
+  }
+  const historiasMias = l => api("PUT", "/_alo/historias/mias", { historias: l.map(h => ({ id: h.id, t: h.t, mxc: h.mxcAlo || "", texto: h.texto || "", fondo: h.fondo || "", emoji: h.emoji || "" })) });
+
   /* 0.7.5 · historias de Instagram (las trae el puente, ver servidor/historias.go): cada persona se calza con su chat por su
      usuario de Matrix; las fotos y videos pasan por tu servidor (la app nunca le habla directo a Instagram) */
   function historiasDeRed(red, lista) {
@@ -517,7 +531,7 @@ const Matrix = (() => {
   const textoDe = c => {
     if (!c) return "";
     if (c.msgtype === "m.emote") return "* " + (c.body || "");
-    return sinCita(c.body);
+    return Compartido.limpiar(sinCita(c.body));
   };
 
   function aMensaje(s, e, inicial) {
@@ -555,7 +569,7 @@ const Matrix = (() => {
     if (MEDIOS[c.msgtype] && c.url) {
       m.media = medio(c, MEDIOS[c.msgtype]);
       /* el texto que acompaña la foto (si el nombre del archivo va aparte, el body es el texto) */
-      m.texto = c.filename && c.body && c.body !== c.filename && !(m.media.tipo === "audio" && /^(nota de voz|voice message|audio)$/i.test(c.body)) ? c.body : "";
+      m.texto = c.filename && c.body && c.body !== c.filename && !(m.media.tipo === "audio" && /^(nota de voz|voice message|audio)$/i.test(c.body)) ? Compartido.limpiar(sinCita(c.body)) : "";
       if (m.media.voz) m.texto = "";
     } else if (c.msgtype === "m.location") {
       m.lugar = Mapa.deEvento(c);
@@ -566,6 +580,8 @@ const Matrix = (() => {
     if (c.msgtype === "m.notice") { m.aviso = true; const a = AvisosRed.leer(m.texto, c, s.red); if (a) { m.avisoRed = a; m.texto = a.texto; } }
     const resp = rel["m.in_reply_to"] && rel["m.in_reply_to"].event_id;
     if (resp) m.responde = resp;
+    const cp = Compartido.leer(c, de); /* respondió tu historia, te mencionó, te mandó un reel… */
+    if (cp) { m.comp = cp; const ti = cp.autor || (m.media ? "" : cp.titulo); if (ti && cp.que === "publicacion" && m.texto.replace(/^@/, "").startsWith(ti)) m.texto = m.texto.replace(/^@/, "").slice(ti.length).trim(); }
     const ci = c["cl.alo.cita"];
     if (ci && typeof ci === "object") m.cita = { emoji: String(ci.emoji || ""), texto: String(ci.texto || ""), foto: !!ci.foto, red: REDES[ci.red] ? ci.red : s.red };
     return m;
@@ -813,7 +829,7 @@ const Matrix = (() => {
   /* publicar tu estado en WhatsApp (va a la sala «status@broadcast»; existe desde que llega el primer estado) */
   async function publicarEstadoWa(h) {
     const s = Object.values(salas).find(x => x.estados && x.red === "wa");
-    if (!s) throw new Error("Todavía no llega ningún estado de WhatsApp a Aló! (la sala de estados se crea con el primero que veas). Vuelve a intentar en un rato.");
+    if (!s) throw Object.assign(new Error("Todavía no existe la sala de estados de WhatsApp."), { sinSala: true });
     const chat = { id: "mx:" + s.id };
     if (h.foto) {
       const b = await (await fetch(h.foto)).blob();
@@ -885,5 +901,5 @@ const Matrix = (() => {
   const canalPuente = chat => { const s = salaChat(chat); return (s && s.puente && s.puente.canal) || ""; };
   return { mudar, enviarLugar, entrarConDatos, pedirEntrar, esperarEntrar, esElMio, subir, fotoDe, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
     reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, direccionMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
-    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
+    archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, publicarEstadoAlo, historiasMias, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();
