@@ -3675,6 +3675,10 @@ const App = (() => {
     setTimeout(fuera, o.dura || 6500);
   }
 
+  /* 0.9.3 · ¿estás mirando Aló!? Windows dice «visible» aunque esté minimizada: lo que vale es tener el teclado, y que no esté abajo en la barra */
+  let minimizada = false;
+  const mirandoDoc = d => (d === document ? !minimizada && document.visibilityState === "visible" : !d.hidden) && d.hasFocus();
+  const avisoDeWindows = () => typeof window.aloAviso === "function" && CFG.ventana && CFG.ventana.avisos !== false;
   const rafaga = { n: 0, chats: new Set(), t: 0, sonido: 0, timer: 0 };
   function avisar(ch, m) {
     if (!cuenta(ch) || ch.bloqueado || !visibleChat(ch)) return;
@@ -3683,13 +3687,14 @@ const App = (() => {
     if (ahora - rafaga.t > 5000) { rafaga.n = 0; rafaga.chats.clear(); }
     rafaga.t = ahora; rafaga.n++; rafaga.chats.add(ch.id);
     if (m.tipo !== "zumbido" && ahora - rafaga.sonido > 1500) { Sonido.tocar("mensaje"); rafaga.sonido = ahora; }
-    if (typeof window.aloParpadear === "function" && !document.hasFocus()) try { window.aloParpadear(); } catch (e) { /* sin parpadeo */ }
+    const afuera = !mirandoDoc(document);
+    if (typeof window.aloParpadear === "function" && afuera) try { window.aloParpadear(); } catch (e) { /* sin parpadeo */ }
     /* si llegan muchos de golpe: un solo globito que dice cuántos (nada de lluvia de avisos) */
     if (rafaga.n > 3) {
       clearTimeout(rafaga.timer);
       rafaga.timer = setTimeout(() => {
         const o = { mini: true, id: "rafaga", titulo: "Aló!", texto: rafaga.n + " mensajes nuevos en " + rafaga.chats.size + (rafaga.chats.size === 1 ? " chat" : " chats"), alClick: () => irA("chats") };
-        toast(o); avisoAfuera(o);
+        repartir(o);
       }, 500);
       return;
     }
@@ -3700,13 +3705,17 @@ const App = (() => {
       texto: m.tipo === "zumbido" ? "🔔 ¡Te envió un zumbido!" : textoCorto(m),
       alClick: () => { if (S.pestana !== "chats") irA("chats"); S.carpeta = null; abrirChat(ch.id); }
     };
-    toast(o);
-    avisoAfuera(o);
+    repartir(o);
+  }
+  /* uno solo: adentro si estás mirando la app, afuera si no. (Antes salían los dos, y el de adentro quedaba esperándote cuando la abrías) */
+  function repartir(o) {
+    const afuera = !mirandoDoc(document);
+    if (!afuera || !avisoDeWindows()) toast(o);
+    if (afuera) avisoAfuera(o);
   }
   /* el aviso afuera de la app: en Windows, el globito de Aló! (abajo a la derecha, como el de MSN);
      en el navegador, el aviso del sistema. Solo cuando no estás mirando la app. */
   async function avisoAfuera(o) {
-    if (document.hasFocus() && document.visibilityState === "visible") return;
     /* con el candado puesto, el aviso no cuenta quién ni qué */
     if (Candado.puesto()) o = { titulo: "Aló!", texto: "Tienes mensajes nuevos.", id: "candado", alClick: o.alClick };
     const foto = o.contacto && o.contacto.foto ? await fotoChica(o.contacto.foto).catch(() => "") : "";
@@ -3725,7 +3734,9 @@ const App = (() => {
   function fotoChica(url) {
     return new Promise((ok, no) => {
       const i = new Image();
-      i.onload = () => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); const k = Math.max(64 / i.naturalWidth, 64 / i.naturalHeight); const w = i.naturalWidth * k, h = i.naturalHeight * k; x.drawImage(i, (64 - w) / 2, (64 - h) / 2, w, h); ok(c.toDataURL("image/jpeg", 0.85)); };
+      setTimeout(() => no(new Error("tope")), 700); /* el aviso no espera a una foto lenta */
+      i.crossOrigin = "anonymous"; /* las de Instagram vienen del servidor (otra dirección): sin esto no se pueden copiar, y el aviso se quedaba esperando para siempre */
+      i.onload = () => { try { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); const k = Math.max(64 / i.naturalWidth, 64 / i.naturalHeight); const w = i.naturalWidth * k, h = i.naturalHeight * k; x.drawImage(i, (64 - w) / 2, (64 - h) / 2, w, h); ok(c.toDataURL("image/jpeg", 0.85)); } catch (e) { no(e); } };
       i.onerror = no;
       i.src = url;
     });
@@ -3812,13 +3823,16 @@ const App = (() => {
     if (!opc.sinPintar) actualizar(chatId);
   }
   function estaViendo(chatId) {
-    if (document.visibilityState !== "visible") return false;
+    if (document.visibilityState !== "visible" && !DOCS.size) return false;
     return vistasDe(chatId).some(v => {
+      if (!esMovil() && !mirandoDoc(docDe(v.cont))) return false; /* minimizada o en otro programa: todavía no lo lees */
       if (v.enVentana) { const w = v.cont.closest(".ventana"); return !!w && !w.hidden; }
       const A = app();
       return !!A && !A.hidden && S.actual === chatId && (!esMovil() || A.classList.contains("en-chat"));
     });
   }
+  /* volviste a mirar: el chat que tenías abierto queda leído recién ahora */
+  function alMirar() { Object.values(S.chats).forEach(ch => { if (ch.noLeidos && estaViendo(ch.id)) { marcarLeido(ch); pintarLista(); } }); }
   function escribiendo(chatId, on, nombre) {
     const ch = S.chats[chatId];
     if (!ch) return;
@@ -4034,7 +4048,7 @@ const App = (() => {
     document.addEventListener("pointerdown", e => { if (e.button === 0 && e.detail < 2 && esZona(e.target)) pedir("arrastrar"); });
     document.addEventListener("dblclick", e => { if (esZona(e.target)) pedir("max"); });
     document.addEventListener("contextmenu", e => { if (esZona(e.target)) { e.preventDefault(); pedir("menu"); } });
-    window.AloVentana = est => document.documentElement.classList.toggle("maximizada", !!(est && est.max));
+    window.AloVentana = est => { if (est && "min" in est) { minimizada = !!est.min; if (!minimizada) alMirar(); } if (est && "max" in est) document.documentElement.classList.toggle("maximizada", !!est.max); };
     pedir("");
   }
 
@@ -4060,6 +4074,7 @@ const App = (() => {
       let t = 0; const mira = () => { clearTimeout(t); if ([document, ...DOCS].some(d => d.hasFocus())) Fondo.mirar(true); else t = setTimeout(() => Fondo.mirar([document, ...DOCS].some(d => d.hasFocus())), 2500); };
       const oir = (d, w) => { w.addEventListener("focus", mira); w.addEventListener("blur", mira); d.addEventListener("pointermove", () => { if (Fondo.quieto()) Fondo.mirar(true); }, { passive: true }); d.addEventListener("pointerleave", mira); };
       oir(document, window); Afuera.alNacer(oir);
+      const leer = (d, w) => w.addEventListener("focus", () => setTimeout(alMirar, 60)); leer(document, window); Afuera.alNacer(leer);
     }
     probarFuenteEmoji();
     cargarDatos();

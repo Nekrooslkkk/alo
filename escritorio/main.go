@@ -498,6 +498,7 @@ func main() {
 	w.Navigate(base + "/index.html")
 	listaVentana = true
 	if enPrueba {
+		crearAviso(datos, base)
 		w.Run()
 		return
 	}

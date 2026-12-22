@@ -354,6 +354,7 @@ var (
 	marcoPropio      bool // la barra la dibuja la app
 	saliendo         bool // "Salir" de verdad (no esconder en la bandeja)
 	ultimoMax        = -1
+	principalMin     bool
 	msgTaskbarCreado uintptr
 	escondidaAlNacer bool
 )
@@ -395,6 +396,16 @@ func procPrincipal(hwnd, msg, wp, lp uintptr) uintptr {
 		max := 0
 		if wp == sizeMaximized {
 			max = 1
+		}
+		/* la página no se entera de que la minimizaron: hay que contarle (si no, da por leídos los mensajes) */
+		if m := wp == sizeMinimized; m != principalMin && ventanaLista() {
+			principalMin = m
+			if w := ventanaActual(); w != nil {
+				w.Eval(fmt.Sprintf("window.AloVentana&&AloVentana({min:%v})", m))
+			}
+		}
+		if wp == sizeMinimized {
+			return r
 		}
 		if max != ultimoMax && ventanaLista() {
 			ultimoMax = max

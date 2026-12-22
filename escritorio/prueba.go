@@ -25,6 +25,9 @@ import (
 //go:embed prueba_guion.js
 var guion string
 
+//go:embed prueba_avisos.js
+var guionAvisos string
+
 var (
 	gdi32          = windows.NewLazySystemDLL("gdi32.dll")
 	pPrintWindow   = user32.NewProc("PrintWindow")
@@ -64,6 +67,9 @@ func init() {
 }
 
 func correrGuion(w webview2.WebView) {
+	if os.Getenv("ALO_PRUEBA_DE") == "avisos" {
+		guion = guionAvisos
+	}
 	_ = w.Bind("aloPrueba", func(que, dato string) string {
 		switch que {
 		case "foto": // id de la ventana, o "" para la principal
@@ -90,6 +96,16 @@ func correrGuion(w webview2.WebView) {
 				pSetWindowPos.Call(h, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 			}
 			pSetWindowPos.Call(hwndPrincipal, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+		case "aviso": // el globito de afuera: ¿se ve?, dónde, y su foto
+			var r rect
+			pGetWindowRect.Call(hwndAviso, uintptr(unsafe.Pointer(&r)))
+			s, _, _ := pIsWindowVisible.Call(hwndAviso)
+			f := ""
+			if s != 0 && dato != "" {
+				f = fotoDe(hwndAviso, filepath.Join(carpetaPruebas, "aviso-"+dato+".png"))
+			}
+			b, _ := json.Marshal(map[string]any{"visible": s != 0, "x": r.Left, "y": r.Top, "an": r.Right - r.Left, "al": r.Bottom - r.Top, "foto": f})
+			return string(b)
 		case "medidas":
 			v := afueraID[dato]
 			if v == nil {
