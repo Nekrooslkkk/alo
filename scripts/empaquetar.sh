@@ -35,7 +35,7 @@ servidor() {
   if [ -z "${ALO_SIN_CELU:-}" ]; then
     . scripts/ndk.sh
     for a in arm64 ${ALO_CELU_PRUEBA:+x86_64}; do
-      (cd servidor && para_android $a go build -trimpath -ldflags "-s -w -X main.VERSION=$VERSION" -o "../dist/AloServidor-android-${a/x86_64/amd64}" .)
+      (cd servidor && para_android $a go build -trimpath -ldflags "-checklinkname=0 -s -w -X main.VERSION=$VERSION" -o "../dist/AloServidor-android-${a/x86_64/amd64}" .)
     done
   fi
   echo "servidor $VERSION listo: servidor/AloServidor (Linux), dist/AloServidor.exe y dist/AloServidor-android-arm64"

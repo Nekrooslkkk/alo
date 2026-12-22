@@ -1,7 +1,8 @@
 ; ALÓ! · instalador/alo.nsi — el instalador "de la época" (asistente clásico de NSIS, como los de XP y 7).
 ; Lo arma scripts/instalador.sh:  makensis -INPUTCHARSET UTF8 -DVERSION=0.5.0 instalador/alo.nsi
-; Páginas: bienvenida · términos · componentes · carpeta · avisos (Cuidandroga y Futbolini) · instalación · fin.
-; Honesto: los avisos son solo enlaces a otras páginas del autor. No se instala nada extra.
+; Páginas (0.9.1): bienvenida · términos · tipo (típica o personalizada; solo la personalizada pregunta componentes y carpeta) ·
+; Cuidandroga en su ventana · instalando · fin, que solo abre Aló!. Futbolini va como botón. Las pantallas las dibuja
+; scripts/imagenes-instalador.js. Honesto: los avisos son enlaces a otras páginas del autor. No se instala nada extra.
 
 Unicode True
 !include "MUI2.nsh"
@@ -27,7 +28,9 @@ InstallDirRegKey HKLM "Software\Alo" "Ruta"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "Aló! ${VERSION} · Nekrodeinas"
-ShowInstDetails show
+ShowInstDetails nevershow
+AutoCloseWindow true
+ManifestDPIAware true
 ShowUninstDetails show
 
 VIProductVersion "${VERSION}.0"
@@ -43,35 +46,43 @@ VIAddVersionKey /LANG=0 "ProductVersion" "${VERSION}"
 !define MUI_UNICON "recursos\alo.ico"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
-!define MUI_HEADERIMAGE_BITMAP "recursos\cabecera.bmp"
-!define MUI_HEADERIMAGE_UNBITMAP "recursos\cabecera.bmp"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "recursos\costado.bmp"
-!define MUI_UNWELCOMEFINISHPAGE_BITMAP "recursos\costado.bmp"
-!define MUI_ABORTWARNING
-!define MUI_ABORTWARNING_TEXT "¿Seguro que quieres dejar de instalar Aló!?"
+!define MUI_HEADERIMAGE_BITMAP "recursos\arte\cabecera-100.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "recursos\arte\cabecera-100.bmp"
+!define MUI_CUSTOMFUNCTION_GUIINIT AlMostrar
+!define MUI_CUSTOMFUNCTION_ABORT AlSalir
 !define MUI_COMPONENTSPAGE_SMALLDESC
 
+Var Personal  ; 1 = instalación personalizada
+Var Termino   ; 1 = ya se instaló (salir no pregunta nada)
+Var Escala    ; 100, 125, 150 o 200: el tamaño de los dibujos según la pantalla
+Var Pagina
+Var Arte
+Var ArteBmp
+Var Boton
+Var BotonBmp
+Var Radio1
+Var Radio2
+
 ; ---------- páginas ----------
-!define MUI_WELCOMEPAGE_TITLE "Bienvenido a Aló! ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Este asistente instalará Aló! en tu PC.$\r$\n$\r$\nAló! junta tus chats en un solo lugar, con el vidrio de Windows 7 y el alma de Messenger: zumbidos, estados y «Fulano dice:».$\r$\n$\r$\nSi quieres, también instala el Servidor de Aló!: así este PC es el servidor de tu red y tu celu se conecta a él.$\r$\n$\r$\nCierra Aló! si lo tienes abierto y haz clic en Siguiente."
-!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INIT
+!define MUI_WELCOMEPAGE
+!insertmacro MUI_PAGE_FUNCTION_FULLWINDOW
+Page custom PaginaBienvenida DejarPagina
 !define MUI_LICENSEPAGE_TEXT_TOP "Son cortos. Léelos (en serio: dicen qué se instala y qué no)."
+!define MUI_PAGE_HEADER_TEXT "Los términos"
+!define MUI_PAGE_HEADER_SUBTEXT "Qué se instala, qué no, y dónde quedan tus cosas."
 !insertmacro MUI_PAGE_LICENSE "recursos\licencia.txt"
+Page custom PaginaTipo DejarTipo
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SoloPersonalizada
 !insertmacro MUI_PAGE_COMPONENTS
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SoloPersonalizada
 !insertmacro MUI_PAGE_DIRECTORY
-Page custom PaginaAvisos
+Page custom PaginaCuidandroga DejarPagina
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW MostrarInstalando
+!define MUI_PAGE_HEADER_TEXT "Instalando Aló!"
+!define MUI_PAGE_HEADER_SUBTEXT "Es un ratito. No cierres esta ventana."
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "¡Aló! quedó instalado!"
-!define MUI_FINISHPAGE_TEXT "Aló! ${VERSION} está listo en tu PC.$\r$\n$\r$\nSi instalaste el servidor, en el menú Inicio, carpeta Aló!, está «Cómo conectar el celu», paso a paso."
-!define MUI_FINISHPAGE_RUN "$INSTDIR\Alo.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Abrir Aló! ahora"
-!define MUI_FINISHPAGE_SHOWREADME ""
-!define MUI_FINISHPAGE_SHOWREADME_TEXT "Visitar Futbolini (conduce un club chileno)"
-!define MUI_FINISHPAGE_SHOWREADME_FUNCTION AbrirFutbolini
-!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
-!define MUI_FINISHPAGE_LINK "Pasa por Cuidandroga, el foro"
-!define MUI_FINISHPAGE_LINK_LOCATION "${CUIDANDROGA}"
-!insertmacro MUI_PAGE_FINISH
+Page custom PaginaFin DejarFin
 
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -176,38 +187,210 @@ Function .onInit
   ${EndIf}
   SetRegView 64
   InitPluginsDir
-  File "/oname=$PLUGINSDIR\aviso-cuidandroga.bmp" "recursos\aviso-cuidandroga.bmp"
-  File "/oname=$PLUGINSDIR\aviso-futbolini.bmp" "recursos\aviso-futbolini.bmp"
+  Call ElegirEscala
+  StrCpy $Personal 0
+  StrCpy $Termino 0
 FunctionEnd
 
-; los avisos "de la época": dos imágenes que llevan a las otras páginas del autor
-Var Avisos
-Var Img1
-Var Img2
-Var Bmp1
-Var Bmp2
-Function PaginaAvisos
-  !insertmacro MUI_HEADER_TEXT "Mientras tanto…" "Conoce otros proyectos de Nekrodeinas (no se instala nada extra)"
+; ---------- las pantallas de Aló! (0.9.1) ----------
+!macro EXTRAER_ARTE E
+  ${If} $Escala == ${E}
+    File "/oname=$PLUGINSDIR\bienvenida.bmp" "recursos\arte\bienvenida-${E}.bmp"
+    File "/oname=$PLUGINSDIR\cuidandroga.bmp" "recursos\arte\cuidandroga-${E}.bmp"
+    File "/oname=$PLUGINSDIR\fin.bmp" "recursos\arte\fin-${E}.bmp"
+    File "/oname=$PLUGINSDIR\instalando.bmp" "recursos\arte\instalando-${E}.bmp"
+    File "/oname=$PLUGINSDIR\cabecera.bmp" "recursos\arte\cabecera-${E}.bmp"
+    File "/oname=$PLUGINSDIR\futbolini.bmp" "recursos\arte\futbolini-${E}.bmp"
+  ${EndIf}
+!macroend
+
+Function ElegirEscala
+  System::Call 'user32::GetDC(p 0)p.r0'
+  System::Call 'gdi32::GetDeviceCaps(p r0, i 88)i.r1'
+  System::Call 'user32::ReleaseDC(p 0, p r0)'
+  StrCpy $Escala 200
+  ${If} $1 < 108
+    StrCpy $Escala 100
+  ${ElseIf} $1 < 132
+    StrCpy $Escala 125
+  ${ElseIf} $1 < 170
+    StrCpy $Escala 150
+  ${EndIf}
+  !insertmacro EXTRAER_ARTE 100
+  !insertmacro EXTRAER_ARTE 125
+  !insertmacro EXTRAER_ARTE 150
+  !insertmacro EXTRAER_ARTE 200
+FunctionEnd
+
+; la cabecera de las páginas de siempre, del tamaño justo para esta pantalla
+Function AlMostrar
+  System::Call 'user32::LoadImage(p 0, t "$PLUGINSDIR\cabecera.bmp", i 0, i 0, i 0, i 0x10)p.r0'
+  SendMessage $mui.Header.Image 0x172 0 $0
+FunctionEnd
+
+; la página completa, sin la cabecera de siempre
+Function AbrirPagina
+  Call muiPageLoadFullWindow
+  nsDialogs::Create 1044
+  Pop $Pagina
+  SetCtlColors $Pagina "" "0x1A0206"
+FunctionEnd
+Function DejarPagina
+  Call muiPageUnloadFullWindow
+FunctionEnd
+
+; el dibujo va al final (queda detrás de los botones) y centrado, sin estirarlo: así las letras salen nítidas. $R9 = el archivo
+Function PonerArte
+  ${NSD_CreateBitmap} 0 0 100% 100% ""
+  Pop $Arte
+  ${NSD_SetImage} $Arte "$PLUGINSDIR\$R9" $ArteBmp
+  System::Call '*(i,i,i,i)p.r5'
+  System::Call 'user32::GetClientRect(p $Pagina, p r5)'
+  System::Call '*$5(i,i,i.r1,i.r2)'
+  System::Free $5
+  IntOp $3 517 * $Escala
+  IntOp $3 $3 / 100
+  IntOp $4 334 * $Escala
+  IntOp $4 $4 / 100
+  IntOp $1 $1 - $3
+  IntOp $1 $1 / 2
+  IntOp $2 $2 - $4
+  IntOp $2 $2 / 2
+  System::Call 'user32::SetWindowPos(p $Arte, p 1, i r1, i r2, i r3, i r4, i 0x10)'
+FunctionEnd
+
+; Futbolini, como botón de verdad (con su dibujo). En la pila: x, y (unidades de diálogo)
+Function BotonFutbolini
+  Pop $R2
+  Pop $R1
+  nsDialogs::CreateControl "BUTTON" "${WS_CHILD}|${WS_VISIBLE}|${WS_CLIPSIBLINGS}|${WS_TABSTOP}|${BS_BITMAP}" 0 $R1 $R2 104u 25u "Jugar Futbolini"
+  Pop $Boton
+  System::Call 'user32::LoadImage(p 0, t "$PLUGINSDIR\futbolini.bmp", i 0, i 0, i 0, i 0x10)p.r0'
+  StrCpy $BotonBmp $0
+  SendMessage $Boton ${BM_SETIMAGE} 0 $BotonBmp
+  ${NSD_OnClick} $Boton AbrirFutbolini
+FunctionEnd
+
+Function TextoSiguiente ; $R9 = lo que dice el botón
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:$R9"
+FunctionEnd
+
+Function PaginaBienvenida
+  Call AbrirPagina
+  Push 217u
+  Push 162u
+  Call BotonFutbolini
+  StrCpy $R9 "bienvenida.bmp"
+  Call PonerArte
+  StrCpy $R9 "&Empezar"
+  Call TextoSiguiente
+  nsDialogs::Show
+  ${NSD_FreeImage} $ArteBmp
+  ${NSD_FreeImage} $BotonBmp
+FunctionEnd
+
+Function PaginaTipo
+  !insertmacro MUI_HEADER_TEXT "¿Cómo lo instalamos?" "Si no sabes, deja la típica: queda todo listo."
   nsDialogs::Create 1018
-  Pop $Avisos
-  ${If} $Avisos == error
+  Pop $Pagina
+  ${NSD_CreateRadioButton} 10u 6u 280u 13u "&Típica (recomendada)"
+  Pop $Radio1
+  ${NSD_CreateLabel} 23u 21u 268u 26u "Aló!, su servidor (queda en este PC, escondido, y se enciende solo con Windows) y un acceso en el escritorio."
+  Pop $0
+  ${NSD_CreateRadioButton} 10u 58u 280u 13u "&Personalizada"
+  Pop $Radio2
+  ${NSD_CreateLabel} 23u 73u 268u 26u "Eliges qué partes instalar y en qué carpeta."
+  Pop $0
+  ${NSD_CreateHLine} 10u 104u 280u 1u ""
+  Pop $0
+  ${NSD_CreateLabel} 10u 110u 285u 26u "No se instala nada de otras empresas ni se cambia tu navegador. Para sacarlo después: Configuración > Aplicaciones > Aló!."
+  Pop $0
+  CreateFont $1 "$(^Font)" "9" "700"
+  SendMessage $Radio1 ${WM_SETFONT} $1 1
+  SendMessage $Radio2 ${WM_SETFONT} $1 1
+  ${If} $Personal == 1
+    ${NSD_Check} $Radio2
+  ${Else}
+    ${NSD_Check} $Radio1
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+Function DejarTipo
+  ${NSD_GetState} $Radio2 $0
+  StrCpy $Personal 0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $Personal 1
+  ${Else}
+    SetCurInstType 0
+  ${EndIf}
+FunctionEnd
+Function SoloPersonalizada
+  ${If} $Personal == 0
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 18u "Haz clic en una imagen para abrirla en tu navegador. Aló! se instala igual, toques o no. Cuando quieras, dale a Instalar."
+FunctionEnd
+
+Function PaginaCuidandroga
+  Call AbrirPagina
+  ${NSD_CreateButton} 118u 124u 95u 17u "&Visitar el foro"
   Pop $0
-  ${NSD_CreateBitmap} 0 22u 144u 112u ""
-  Pop $Img1
-  ${NSD_SetImage} $Img1 "$PLUGINSDIR\aviso-cuidandroga.bmp" $Bmp1
-  ${NSD_OnClick} $Img1 AbrirCuidandroga
-  ${NSD_CreateBitmap} 154u 22u 144u 112u ""
-  Pop $Img2
-  ${NSD_SetImage} $Img2 "$PLUGINSDIR\aviso-futbolini.bmp" $Bmp2
-  ${NSD_OnClick} $Img2 AbrirFutbolini
-  GetDlgItem $0 $HWNDPARENT 1
-  SendMessage $0 ${WM_SETTEXT} 0 "STR:&Instalar"
+  CreateFont $1 "$(^Font)" "9" "700"
+  SendMessage $0 ${WM_SETFONT} $1 1
+  ${NSD_OnClick} $0 AbrirCuidandroga
+  StrCpy $R9 "cuidandroga.bmp"
+  Call PonerArte
+  ${NSD_OnClick} $Arte AbrirCuidandroga
+  StrCpy $R9 "&Instalar"
+  Call TextoSiguiente
   nsDialogs::Show
-  ${NSD_FreeImage} $Bmp1
-  ${NSD_FreeImage} $Bmp2
+  ${NSD_FreeImage} $ArteBmp
+FunctionEnd
+
+; mientras copia: un dibujo debajo de la barra (donde irían los detalles)
+Function MostrarInstalando
+  FindWindow $0 "#32770" "" $HWNDPARENT
+  System::Call '*(i,i,i,i)p.r5'
+  System::Call 'user32::GetClientRect(p r0, p r5)'
+  System::Call '*$5(i,i,i.r1,i.r2)'
+  System::Free $5
+  IntOp $3 450 * $Escala
+  IntOp $3 $3 / 100
+  IntOp $4 128 * $Escala
+  IntOp $4 $4 / 100
+  IntOp $1 $1 - $3
+  IntOp $1 $1 / 2
+  IntOp $2 $2 - $4
+  System::Call 'user32::CreateWindowEx(i 0, t "STATIC", t "", i 0x5000000E, i r1, i r2, i r3, i r4, p r0, p 0, p 0, p 0)p.r6'
+  System::Call 'user32::LoadImage(p 0, t "$PLUGINSDIR\instalando.bmp", i 0, i 0, i 0, i 0x10)p.r7'
+  SendMessage $6 0x172 0 $7
+FunctionEnd
+
+Function PaginaFin
+  StrCpy $Termino 1
+  Call AbrirPagina
+  StrCpy $R9 "fin.bmp"
+  Call PonerArte
+  StrCpy $R9 "&Abrir Aló!"
+  Call TextoSiguiente
+  GetDlgItem $0 $HWNDPARENT 3
+  ShowWindow $0 ${SW_HIDE}
+  GetDlgItem $0 $HWNDPARENT 2 ; se esconde, pero la X de la ventana sigue sirviendo para cerrar sin abrir
+  EnableWindow $0 1
+  ShowWindow $0 ${SW_HIDE}
+  nsDialogs::Show
+  ${NSD_FreeImage} $ArteBmp
+FunctionEnd
+; el instalador corre como administrador; Aló! no tiene que hacerlo: lo abre el escritorio, como si le hicieras doble clic
+Function DejarFin
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\Alo.exe"'
+FunctionEnd
+
+Function AlSalir
+  ${If} $Termino != 1
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "¿Seguro que quieres dejar de instalar Aló!?" IDYES +2
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Function AbrirCuidandroga

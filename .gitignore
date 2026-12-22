@@ -11,6 +11,7 @@ node_modules/
 /android/assets/app/
 /servidor/*.syso
 /instalador/recursos/*.bmp
+/instalador/recursos/arte/
 /instalador/recursos/alo.ico
 /instalador/recursos/MicrosoftEdgeWebview2Setup.exe
 /test/puente-prueba/bin/

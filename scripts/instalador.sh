@@ -6,7 +6,7 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
 VERSION="${1:?falta la versión}"
 R=instalador/recursos
 [ -f dist/Alo.exe ] && [ -f dist/AloServidor.exe ] || bash scripts/escritorio.sh "$VERSION"
-[ -f "$R/costado.png" ] || node scripts/imagenes-instalador.js
+node scripts/imagenes-instalador.js "$VERSION"
 # el instalador de WebView2 de Microsoft (se puede redistribuir; si a un PC le falta, el instalador lo usa)
 [ -f "$R/MicrosoftEdgeWebview2Setup.exe" ] || curl -sSL -o "$R/MicrosoftEdgeWebview2Setup.exe" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 # NSIS entiende BMP de 24 bits e íconos .ico
@@ -14,8 +14,9 @@ python3 - "$R" <<'PY'
 import sys
 from PIL import Image
 r = sys.argv[1]
-for n in ("costado", "cabecera", "aviso-cuidandroga", "aviso-futbolini"):
-    Image.open(f"{r}/{n}.png").convert("RGB").save(f"{r}/{n}.bmp")
+import pathlib
+for f in pathlib.Path(r, "arte").glob("*.png"):
+    Image.open(f).convert("RGB").save(f.with_suffix(".bmp"))
 iconos = [Image.open(f"img/iconos/alo-{t}.png").convert("RGBA") for t in (256, 128, 64, 48, 32, 24, 16)]
 iconos[0].save(f"{r}/alo.ico", sizes=[(i.width, i.height) for i in iconos], append_images=iconos[1:])
 PY
