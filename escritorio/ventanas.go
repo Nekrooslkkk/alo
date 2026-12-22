@@ -15,6 +15,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -102,6 +104,33 @@ var (
 )
 
 const prefijoAfuera = "about:blank#alo:"
+
+/*
+la principal puede quedar tapada o minimizada mientras usas las de afuera, y el código de todas corre en ella. Chromium le raciona los relojes a una página
+que no se ve (hasta dejarla con el 1 % del procesador), y las demás se pondrían lentas. Con esto no la raciona; lo que no se ve sigue sin dibujarse.
+
+Ojo: WebView2 no deja abrir los mismos datos con otras opciones mientras el motor anterior siga vivo (justo después de actualizarse). Se espera a que
+suelte su candado, y si no lo suelta se parte sin la opción: mejor un poco más lenta esta vez que no abrir.
+*/
+func opcionesDelMotor(datos string) {
+	candado := filepath.Join(datos, "WebView2", "EBWebView", "lockfile")
+	for i := 0; ; i++ {
+		f, err := os.OpenFile(candado, os.O_RDWR, 0)
+		if err == nil {
+			f.Close()
+			break
+		}
+		if os.IsNotExist(err) {
+			break
+		}
+		if i >= 40 {
+			anotar("motor: el anterior no soltó sus datos en 8 s; se parte sin opciones (%v)", err)
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-background-timer-throttling --disable-renderer-backgrounding")
+}
 
 /* después de crear la principal: desde aquí, las ventanas que pida la app las ponemos nosotros */
 func prepararAfuera(w webview2.WebView) {

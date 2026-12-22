@@ -1,15 +1,15 @@
 /* ALÓ! · sw.js — guarda la app para que abra sin internet (se degrada, no se rompe). */
 "use strict";
-const CACHE = "alo-0.9.1";
-const ARCHIVOS = ["./", "index.html", "alo-config.js?v=0.9.1", "css/alo.css?v=0.9.1", "img/logo.svg", "img/logo-chico.svg", "img/logo-chico.webp", "img/alo-letras.svg", "manifest.webmanifest",
-  "js/util.js?v=0.9.1", "js/tunel.js?v=0.9.1", "js/afuera.js?v=0.9.1", "js/compartido.js?v=0.9.1", "js/publicar.js?v=0.9.1", "js/avisos-web.js?v=0.9.1", "img/iconos/alo-ios-180.png", "js/qr.js?v=0.9.1", "js/emoji.js?v=0.9.1", "js/fondo-hilo.js?v=0.9.1", "js/fondo.js?v=0.9.1", "js/ventanas.js?v=0.9.1", "js/redes.js?v=0.9.1",
-  "js/cargas.js?v=0.9.1", "js/demo.js?v=0.9.1", "js/mapa.js?v=0.9.1", "js/rutas.js?v=0.9.1", "css/rutas.css?v=0.9.1", "js/mapa/guardado.js?v=0.9.1", "js/mapa/estilo.js?v=0.9.1", "js/mapa/hilo.js?v=0.9.1", "js/mapa/autos.js", "js/mapa/calles.js", "js/mapa/motor.js", "js/mapa/guardado.js", "js/mapa/lib/maplibre-gl.js?v=0.9.1", "js/mapa/lib/maplibre-gl.css?v=0.9.1", "js/mapa/lib/pmtiles.js?v=0.9.1", "js/mapa/lib/basemaps.js?v=0.9.1", "js/stickers.js?v=0.9.1", "js/avisos-red.js?v=0.9.1", "js/matrix.js?v=0.9.1", "js/puentes.js?v=0.9.1", "js/musica.js?v=0.9.1", "js/estudio.js?v=0.9.1", "js/reproductor.js?v=0.9.1", "js/anual.js?v=0.9.1", "js/medios.js?v=0.9.1", "js/visor.js?v=0.9.1", "js/llamadas.js?v=0.9.1", "js/personalizar.js?v=0.9.1", "js/candado.js?v=0.9.1", "js/entrada.js?v=0.9.1", "js/motor.js?v=0.9.1", "js/actualizar.js?v=0.9.1", "js/app.js?v=0.9.1",
+const CACHE = "alo-0.9.2";
+const ARCHIVOS = ["./", "index.html", "alo-config.js?v=0.9.2", "css/alo.css?v=0.9.2", "img/logo.svg", "img/logo-chico.svg", "img/logo-chico.webp", "img/alo-letras.svg", "manifest.webmanifest",
+  "js/util.js?v=0.9.2", "js/tunel.js?v=0.9.2", "js/afuera.js?v=0.9.2", "js/compartido.js?v=0.9.2", "js/publicar.js?v=0.9.2", "js/avisos-web.js?v=0.9.2", "img/iconos/alo-ios-180.png", "js/qr.js?v=0.9.2", "js/emoji.js?v=0.9.2", "js/fondo-hilo.js?v=0.9.2", "js/fondo.js?v=0.9.2", "js/ventanas.js?v=0.9.2", "js/redes.js?v=0.9.2",
+  "js/cargas.js?v=0.9.2", "js/demo.js?v=0.9.2", "js/mapa.js?v=0.9.2", "js/rutas.js?v=0.9.2", "css/rutas.css?v=0.9.2", "js/mapa/guardado.js?v=0.9.2", "js/mapa/estilo.js?v=0.9.2", "js/mapa/hilo.js?v=0.9.2", "js/mapa/autos.js", "js/mapa/calles.js", "js/mapa/motor.js", "js/mapa/guardado.js", "js/mapa/lib/maplibre-gl.js?v=0.9.2", "js/mapa/lib/maplibre-gl.css?v=0.9.2", "js/mapa/lib/pmtiles.js?v=0.9.2", "js/mapa/lib/basemaps.js?v=0.9.2", "js/stickers.js?v=0.9.2", "js/avisos-red.js?v=0.9.2", "js/matrix.js?v=0.9.2", "js/puentes.js?v=0.9.2", "js/musica.js?v=0.9.2", "js/estudio.js?v=0.9.2", "js/reproductor.js?v=0.9.2", "js/anual.js?v=0.9.2", "js/medios.js?v=0.9.2", "js/visor.js?v=0.9.2", "js/llamadas.js?v=0.9.2", "js/personalizar.js?v=0.9.2", "js/candado.js?v=0.9.2", "js/entrada.js?v=0.9.2", "js/motor.js?v=0.9.2", "js/actualizar.js?v=0.9.2", "js/app.js?v=0.9.2",
   "fonts/alo-sans.woff2", "fonts/alo-sans-bold.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("alo-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-/* 0.9.1 · lo que va para tu PC por la conexión directa (js/tunel.js): las fotos y los videos los pide el navegador, así que se le pasan a
+/* 0.9.2 · lo que va para tu PC por la conexión directa (js/tunel.js): las fotos y los videos los pide el navegador, así que se le pasan a
    la ventana de Aló!, que tiene el cable, y ella los devuelve de a pedazos */
 const TUNEL = new URL("pc/", self.registration.scope).href;
 async function porElTunel(e) {
@@ -30,7 +30,7 @@ async function porElTunel(e) {
     v.postMessage({ tunel: 1, m: r.method, u: r.url.slice(TUNEL.length - 1), h, c: cuerpo }, [m.port2]);
   });
 }
-/* 0.9.1 · avisos con Aló! cerrado (servidor/push.go): llegan cifrados y se abren aquí, en tu equipo */
+/* 0.9.2 · avisos con Aló! cerrado (servidor/push.go): llegan cifrados y se abren aquí, en tu equipo */
 self.addEventListener("push", e => {
   let d = {}; try { d = e.data.json(); } catch (er) { d = { t: "Aló!", x: "Tienes mensajes nuevos" }; }
   e.waitUntil((async () => {

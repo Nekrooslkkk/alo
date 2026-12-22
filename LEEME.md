@@ -48,6 +48,12 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.2: ventanas de verdad
+- **En Windows, las ventanas de Aló! salen de la app:** un chat aparte, Opciones, el mapa, el reproductor… se mueven por todo el PC (y a la otra pantalla), se
+  achican, se maximizan, se minimizan y tienen su botón en la barra de tareas. Recuerdan dónde las dejaste. En Windows 11, con **vidrio de verdad**: se ve
+  borroso lo que hay detrás, como en Windows 7. Todas comparten el mismo motor, así que casi no pesan.
+- **Más liviana:** si estás en otro programa, el fondo animado descansa y vuelve apenas la tocas. Y un botón en el orbe: **Bajar los gráficos**.
+
 ## Lo nuevo de la 0.9.1: el iPhone, estados de verdad e instalador nuevo
 - **iPhone, sin pagar y sin App Store.** En el PC: orbe ▸ *Conectar mi celu* ▸ *iPhone*. Apuntas la cámara al código, y en Safari *Compartir ▸ Agregar a
   inicio*. Queda con su ícono, sin las barras de Safari, y se conecta **directo a tu PC desde cualquier lado** (WebRTC, cifrado, sin cuentas ni programas

@@ -2,7 +2,7 @@
 
 // Aló! para Windows · prueba.go — SOLO para probar (no va en el Aló!.exe que se publica: hay que armarlo con -tags prueba).
 // Abre un Aló! aparte, con sus datos en una carpeta temporal y sin tocar el que esté instalado, corre el guion de escritorio/prueba_guion.js, saca una
-// foto de cada ventana SUYA (nunca de la pantalla) y deja todo en la carpeta ALO_PRUEBA. Uso: scripts/prueba-windows.md
+// foto de cada ventana SUYA (nunca de la pantalla) y deja todo en la carpeta ALO_PRUEBA. Uso: CLAUDE.md ▸ 0.9.2
 package main
 
 import (

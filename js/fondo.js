@@ -8,7 +8,7 @@
    Los cubos, globos y destellos son CSS que solo mueve la tarjeta de video (transform y opacity). */
 "use strict";
 const Fondo = (() => {
-  let cv = null, hilo = null, pintor = null, raf = 0, ultimo = 0, quieto = false;
+  let cv = null, hilo = null, pintor = null, raf = 0, ultimo = 0, quieto = false, sinMirar = false;
   const raiz = document.documentElement;
   const movil = () => window.matchMedia("(max-width: 760px)").matches;
   const poco = () => movil() || (navigator.hardwareConcurrency || 4) <= 4;
@@ -71,7 +71,7 @@ const Fondo = (() => {
     pintor.dibujar(performance.now());
   }
 
-  const puede = () => !document.hidden && !liviano() && !quieto;
+  const puede = () => !document.hidden && !liviano() && !quieto && !sinMirar;
   /* sin hilo aparte (navegadores viejos): se dibuja aquí, más espaciado */
   function bucle(t) {
     raf = 0;
@@ -89,9 +89,12 @@ const Fondo = (() => {
   /* congelar: el celular no gasta batería animando lo que la app tapa */
   function congelar(on) {
     quieto = !!on;
-    raiz.classList.toggle("fondo-quieto", quieto);
+    raiz.classList.toggle("fondo-quieto", quieto || sinMirar);
     actualizar();
   }
+  /* 0.9.2 · estás en otro programa: el fondo se queda quieto donde iba, y sigue apenas vuelves. Medido en el PC de Vicente: se gastaba 2/3 de un
+     núcleo dibujando algo que nadie miraba */
+  function mirar(on) { if (sinMirar === !on) return; sinMirar = !on; raiz.classList.toggle("fondo-quieto", quieto || sinMirar); actualizar(); }
   /* ¿el equipo aguanta la animación? cuenta los cuadros por segundo un par de segundos */
   function medirFluidez(cb, ms = 2400) {
     if (document.hidden || liviano() || quieto) return cb(60);
@@ -100,5 +103,5 @@ const Fondo = (() => {
     const paso = t => { n++; if (t - ini < ms) requestAnimationFrame(paso); else cb(n / ((t - ini) / 1000)); };
     requestAnimationFrame(paso);
   }
-  return { montar, congelar, medirFluidez, enHilo: () => !!hilo, _CINTAS: Pintor.CINTAS, _MALLAS: Pintor.MALLAS, dibujar: () => (hilo ? enviar({ tipo: "tema", oscuro: oscuro(), poco: poco() }) : pintor && pintor.dibujar(performance.now())) };
+  return { montar, congelar, mirar, quieto: () => !puede(), medirFluidez, enHilo: () => !!hilo, _CINTAS: Pintor.CINTAS, _MALLAS: Pintor.MALLAS, dibujar: () => (hilo ? enviar({ tipo: "tema", oscuro: oscuro(), poco: poco() }) : pintor && pintor.dibujar(performance.now())) };
 })();

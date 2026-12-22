@@ -32,6 +32,15 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.2 · 22 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| **«Las ventanas no son externas… debería moverse por todo el PC»** | Eran dibujos dentro de la app | `escritorio/ventanas.go` y `js/afuera.js`: cada una es una ventana de Windows |
+| «Que esté súper optimizada» | Medido en su PC (Ryzen 5 3500U): el fondo animado gastaba dos tercios de un núcleo aunque estuviera en otro programa | Descansa cuando no tiene el teclado (`Fondo.mirar`), y «Bajar los gráficos» está a un clic |
+
+**Los encontró la prueba en su Windows** (`escritorio/prueba.go`): la primera ventana quedaba en blanco hasta cambiarle el tamaño (nacía escondida y el motor la
+creía tapada), y con vidrio Windows 11 dibujaba sus propios botones detrás de los nuestros.
+
 ### 0.9.1 · 22 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|

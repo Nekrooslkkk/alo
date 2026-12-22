@@ -154,6 +154,16 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.2: las ventanas viven en otros documentos
+- `Ventanas.abrir()` en Windows saca la ventana a un `window.open` del mismo proceso (`js/afuera.js`). El código sigue corriendo en la principal, así que:
+  menús y paneles van en `docActivo().body` (nunca `document.body`), las medidas son `docActivo().defaultView.innerWidth`, un `IntersectionObserver` se crea
+  con `vistaDe(elemento)`, y lo que escucha en `document` se registra también con `Afuera.alNacer(doc => …)`. `$()` y `$$()` sin contexto ya buscan en todas.
+- El CSS se copia sin las reglas de celular (una ventana angosta no es un celular). Siempre queda una vestida de repuesto (`calentar`).
+- `escritorio/ventanas.go` le habla a WebView2 por sus tablas COM: los números son el lugar de cada función en `WebView2.h`. La ventana nace con
+  `put_IsVisible(0)` y pasa a 1 al mostrarse, o no se dibuja. Sin `WS_SYSMENU`, o Windows 11 dibuja sus botones detrás.
+- **Probar en un Windows de verdad:** `GOOS=windows go build -tags prueba` en `escritorio/` arma un Aló! aislado (datos en `%ALO_PRUEBA%`) que corre
+  `prueba_guion.js`, saca fotos **solo de sus ventanas** y deja `resultado.json`. No es para la gente.
+
 ### 0.9.1
 - **Versiones:** se suben decimales (0.9.1, 0.9.2 … 0.9.10, 0.9.11…) **hasta que Vicente diga que llegó la 1.0**. Se comparan por número en JS, Go y Java.
 - **iPhone** = app de la pantalla de inicio (PWA) + **túnel**: `servidor/tunel.go` ↔ `js/tunel.js`. La app cree que el servidor es `…/alo/pc` (`Tunel.BASE`): lo
@@ -174,7 +184,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 1. `node --check js/*.js sw.js`
 2. `python3 -m http.server 8731 &` y `node test/prueba_ui.js` → tiene que decir **Todo verde** (sale con código 1 si no).
    Si agregas algo a la interfaz, **agrega su chequeo** a `test/prueba_ui.js`.
-2a. `node test/prueba_tunel.js` (iPhone), `node test/prueba_publicar.js` (estados) y `node test/prueba_compartido.js` (historias respondidas).
+2a. `node test/prueba_ventanas.js` (ventanas de Windows), `node test/prueba_tunel.js` (iPhone), `node test/prueba_publicar.js` (estados) y `node test/prueba_compartido.js` (historias respondidas).
 2b. `node test/prueba_nueve.js` (portadas, grupos, avisos chicos, tus historias), `node test/prueba_ocho.js` (candado, mapas, actualizarse sola, conexión) y `node test/prueba_igual.js` (stickers, GIF y ubicaciones en cada app).
 3. `node test/prueba_musica.js` (el cerebro del reproductor: nombres de canciones y Tu año en Aló!).
 4. Si tocas `js/matrix.js` o `servidor/`: `bash scripts/empaquetar.sh servidor` y `node test/prueba_servidor.js`

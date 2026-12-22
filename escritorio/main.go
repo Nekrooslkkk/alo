@@ -39,7 +39,7 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-var VERSION = "0.9.1"
+var VERSION = "0.9.2"
 
 var (
 	puertoFijo = "47120"
@@ -419,6 +419,7 @@ func main() {
 
 	/* la barra de Aló! (o la de Windows, si así lo eligió): el gancho le pone nuestro procedimiento a la ventana al nacer */
 	marcoPropio = config().Marco == "propio"
+	opcionesDelMotor(datos)
 	esperarVentana("principal")
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		AutoFocus:     true,

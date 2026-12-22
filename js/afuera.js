@@ -77,6 +77,13 @@ const Afuera = (() => {
     else if (m.que === "lugar") { const l = lugares(), k = m.id; l[k] = { x: m.x, y: m.y, w: m.w, h: m.h }; l[familia(k)] = { w: m.w, h: m.h }; const ks = Object.keys(l); if (ks.length > 40) delete l[ks[0]]; Almacen.escribir("lugaresVentanas", l); }
   };
   window.addEventListener("focus", () => ponerDocActivo(document));
+  /* lo que se dibuja cuadro a cuadro (el visualizador del reproductor…) corre con el reloj de la principal, que se detiene si está tapada: ahí usa el de una
+     ventana que sí se vea */
+  if (CFG.afuera) {
+    const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), ajenos = new Map(); let n = 0;
+    window.requestAnimationFrame = fn => { if (document.hidden) for (const d of DOCS) if (!d.hidden && d.defaultView) { const k = --n, v = d.defaultView; ajenos.set(k, [v, v.requestAnimationFrame(t => { ajenos.delete(k); fn(t); })]); return k; } return raf(fn); };
+    window.cancelAnimationFrame = k => { const x = ajenos.get(k); if (x) { ajenos.delete(k); try { x[0].cancelAnimationFrame(x[1]); } catch (e) { /* esa ventana ya no está */ } } else caf(k); };
+  }
   window.addEventListener("pagehide", () => { vivas.forEach((f, id) => pedir("cerrar", id)); if (libre) pedir("cerrar", libre.id); }); /* se recargó la app: que no queden huérfanas */
 
   return { preparar, calentar, puede, abrir, lista, barra, cerrar, pedir, tiene: id => vivas.has(id), alNacer: fn => alNacer.push(fn), hay: () => !!CFG.afuera };

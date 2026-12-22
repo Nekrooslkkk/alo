@@ -60,6 +60,14 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 22 dic 2026 · Claude · v0.9.2: ventanas de verdad en Windows
+- **Comprobado en el Windows 11 de Vicente** con una versión de prueba aislada: abrir (122 a 211 ms), mover, maximizar, minimizar, escribir, siete a la vez,
+  cerrar desde la barra de tareas; sin errores. En el navegador: `test/prueba_ventanas.js`.
+- **Falta mirar con el PC desocupado:** en esa prueba estaba al 100 % (otro programa y Aló! juntando repetidos) y la primera ventana demoró segundos en pintarse.
+  Una de las vueltas de la prueba no alcanzó a terminar y no se supo por qué; la siguiente, con registro paso a paso, terminó completa.
+- `descargas/prueba/AloPrueba.zip` es esa versión de prueba: se puede borrar.
+- **Lo que sigue (0.9.3):** el Paseo por Aló! (con énfasis, pedido de Vicente) y el acabado de vidrio del logo en todo el diseño. Después: menú de gráficos con
+  cada cosa por separado, y memoria (el motor ocupaba 700 MB con todos sus chats).
 ### 22 dic 2026 · Claude · v0.9.1: iPhone sin pagar, estados que se publican, historias respondidas e instalador nuevo
 Causas en `ERRORES.md ▸ 0.9.1`; cómo funciona, en `CLAUDE.md ▸ 0.9.1`.
 - **Comprobado:** el iPhone completo contra el servidor de verdad y WebRTC de verdad, en Chromium haciéndose pasar por iPhone (`test/prueba_tunel.js`); el
