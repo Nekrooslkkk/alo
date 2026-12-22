@@ -24,7 +24,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -52,6 +51,7 @@ type Config struct {
 	SinActualizar   bool            `json:"sin_actualizar,omitempty"`   // true: no buscar versiones nuevas
 	DireccionAfuera string          `json:"direccion_afuera,omitempty"` // la dirección para entrar desde internet (Tailscale Funnel)
 	ID              string          `json:"id,omitempty"`               // para que la app reconozca SU servidor cuando cambia de dirección
+	SoloAqui        bool            `json:"solo_aqui,omitempty"`        // en el celu: solo contesta a este mismo equipo
 	LlamadasDe      string          `json:"llamadas_de,omitempty"`      // quién activó las llamadas (las usa desde el PC y desde el celu)
 }
 
@@ -115,6 +115,7 @@ func main() {
 	dirPuentes := flag.String("puentes", os.Getenv("ALO_PUENTES"), "carpeta con los programas de los puentes (si no, se bajan solos)")
 	sinActualizar := flag.Bool("sin-actualizar", false, "no buscar versiones nuevas")
 	esperarPuerto := flag.Bool("esperar-puerto", false, "si el puerto está ocupado, esperar hasta 60 s a que se libere")
+	soloAqui := flag.Bool("solo-aqui", false, "contesta solo a este mismo equipo (el servidor del celu)")
 	afuera := flag.String("direccion-afuera", "", "la dirección para entrar desde internet (https://…); \"no\" la borra")
 	flag.BoolVar(&sinPausa, "sin-pausa", false, "no esperar Enter al terminar (para los atajos del menú Inicio)")
 	flag.Parse()
@@ -177,6 +178,7 @@ func main() {
 	if *puerto > 0 {
 		cfg.Puerto = *puerto
 	}
+	cfg.SoloAqui = cfg.SoloAqui || *soloAqui
 	servir := !*lista && *cambiar == ""
 	var ln net.Listener
 	var p *puerta
@@ -192,13 +194,14 @@ func main() {
 		}
 		/* el puerto primero: contesta «encendiendo» mientras lee los chats, y nunca hay dos servidores a la vez */
 		var err error
-		if ln, err = escuchar(cfg.Puerto, *esperarPuerto); err != nil {
+		if ln, err = escuchar(cfg.Puerto, *esperarPuerto, cfg.SoloAqui); err != nil {
 			fmt.Printf("No se pudo usar el puerto %d: ¿ya hay un servidor de Aló! abierto?\n(%v)\n", cfg.Puerto, err)
 			log.Printf("el puerto %d está ocupado: %v", cfg.Puerto, err)
 			esperarEnter()
 			os.Exit(salidaPuertoOcupado)
 		}
 		p = &puerta{}
+		aplicarCopia(*datos, &cfg) // ¿llegó una copia desde el PC? (con el puerto ya tomado: nadie más está usando la carpeta)
 	}
 	srv := &http.Server{ReadHeaderTimeout: 15 * time.Second}
 	termino := make(chan error, 1)
@@ -267,12 +270,24 @@ func main() {
 	s.gestor = nuevoGestor(s, filepath.Join(*datos, "puentes"), *dirPuentes)
 	s.correo = nuevoCorreo(s, *datos)
 	s.llamadas = nuevasLlamadas(s, filepath.Join(*datos, "puentes"))
+	s.enlace = nuevoEnlace(s, *datos)
 	cartel(s.cfg, *datos)
 	p.abrir(s.rutas(s.manejadorWeb()))
 	log.Printf("servidor %s listo en %s", VERSION, time.Since(inicio).Round(time.Millisecond))
-	reiniciar := func(ruta string) {
+	var reiniciar func(ruta string)
+	reiniciarEste = func() {
+		if yo, err := miRuta(); err == nil {
+			reiniciar(yo)
+		}
+	}
+	reiniciar = func(ruta string) {
 		/* el nuevo parte esperando el puerto; recién entonces este se apaga y le cede todo */
-		cmd := exec.Command(ruta, append(os.Args[1:], "-esperar-puerto")...)
+		if supervisado() { // en el celu, la APK lo vuelve a encender (y elige el más nuevo)
+			s.gestor.apagarTodo()
+			s.llamadas.apagar()
+			os.Exit(salidaReiniciar)
+		}
+		cmd := comandoDe(ruta, append(os.Args[1:], "-esperar-puerto")...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		sinVentanaNueva(cmd)
 		cmd.Env = append(os.Environ(), "ALO_SERVIDOR_LANZADO=1")
@@ -287,8 +302,8 @@ func main() {
 			/* el nuevo no sirvió: se aparta y vuelve a partir este (nunca te quedas sin servidor) */
 			_ = os.Rename(ruta, ruta+".malo")
 			_ = os.Remove(ruta + ".version")
-			if yo, err := os.Executable(); err == nil && !strings.EqualFold(yo, ruta) {
-				otra := exec.Command(yo, append(os.Args[1:], "-esperar-puerto")...)
+			if yo, err := miRuta(); err == nil && !strings.EqualFold(yo, ruta) {
+				otra := comandoDe(yo, append(os.Args[1:], "-esperar-puerto")...)
 				sinVentanaNueva(otra)
 				otra.Env = append(os.Environ(), "ALO_SERVIDOR_LANZADO=1")
 				_ = otra.Start()
@@ -309,6 +324,9 @@ func main() {
 	go s.llamadas.arrancar(context.Background())
 	go s.actualizarSolo(reiniciar)
 	go s.vigilarAfuera()
+	if s.enlace != nil {
+		go s.enlace.andar()
+	}
 	if err := <-termino; err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Println("el servidor se detuvo:", err)
 		s.gestor.apagarTodo()
@@ -320,10 +338,14 @@ func main() {
 }
 
 /* escucha en el puerto; con esperar, reintenta hasta 60 s (cuando el servidor viejo todavía lo está soltando) */
-func escuchar(puerto int, esperar bool) (net.Listener, error) {
+func escuchar(puerto int, esperar, soloAqui bool) (net.Listener, error) {
 	fin := time.Now().Add(60 * time.Second)
 	for {
-		ln, err := net.Listen("tcp", ":"+strconv.Itoa(puerto))
+		donde := ":"
+		if soloAqui {
+			donde = "127.0.0.1:"
+		}
+		ln, err := net.Listen("tcp", donde+strconv.Itoa(puerto))
 		if err == nil || !esperar || time.Now().After(fin) {
 			return ln, err
 		}
@@ -409,6 +431,13 @@ func direcciones() [][2]string {
 	}
 	return out
 }
+
+/* el servidor lo enciende y lo cuida otro programa (la APK en el celu): si se cierra, vuelve a partir solo */
+func supervisado() bool { return os.Getenv("ALO_SUPERVISADO") == "1" }
+
+const salidaReiniciar = 7
+
+var reiniciarEste = func() {} // volver a partir con lo mismo (después de traer una copia)
 
 var errApagado = errors.New("el servidor está apagado")
 

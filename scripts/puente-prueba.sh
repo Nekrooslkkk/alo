@@ -16,5 +16,6 @@ mkdir -p aloll; cp "$RAIZ/scripts/puentes-alo/llamadas/llamadas.go" aloll/
 go get github.com/purpshell/meowcaller@v0.0.0-20261208073839-59cb69003f2b
 go mod edit -replace "maunium.net/go/mautrix=$M"
 go build -trimpath -tags goolm -ldflags "-s -w" -o bin/puente-prueba . || { mv go.mod.orig go.mod; mv go.sum.orig go.sum; exit 1; }
+if [ -n "${ALO_CELU_PRUEBA:-}" ]; then . "$RAIZ/scripts/ndk.sh"; mkdir -p bin/x86_64; para_android x86_64 go build -trimpath -tags goolm -ldflags "-s -w" -o bin/x86_64/puente-prueba . || echo "el del Android simulado no se pudo armar"; fi
 mv go.mod.orig go.mod; mv go.sum.orig go.sum
 echo "listo: test/puente-prueba/bin/puente-prueba"

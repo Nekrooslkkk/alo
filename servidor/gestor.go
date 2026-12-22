@@ -102,16 +102,20 @@ type Gestor struct {
 	bins    string // carpeta extra donde buscar los programas (ALO_PUENTES o -puentes)
 	vivos   map[string]*PuenteVivo
 	doble   *Appservice
+	bajada  sync.Mutex // de a un programa a la vez: en el celu, dos descargas juntas se pisaban
 }
 
 /* el puente de prueba (test/puente-prueba): solo existe si se pide con ALO_PUENTE_PRUEBA=1 */
 var defPrueba = &DefPuente{ID: "prueba", Red: "prueba", Nombre: "Red de prueba", Programa: "puente-prueba", Puerto: 29399,
 	Prefijo: "prueba_", Bot: "pruebabot", Comando: "!prueba", Red_: map[string]any{}}
 
-func nuevoGestor(s *Servidor, carpeta, bins string) *Gestor {
-	if os.Getenv("ALO_PUENTE_PRUEBA") == "1" && defPuente("prueba") == nil {
+func init() {
+	if os.Getenv("ALO_PUENTE_PRUEBA") == "1" {
 		defPuentes = append(defPuentes, defPrueba)
 	}
+}
+
+func nuevoGestor(s *Servidor, carpeta, bins string) *Gestor {
 	g := &Gestor{s: s, carpeta: carpeta, bins: bins, vivos: map[string]*PuenteVivo{}}
 	_ = os.MkdirAll(filepath.Join(carpeta, "bin"), 0o755)
 	/* el doble títere: un registro sin dirección con el que los puentes actúan como las personas de verdad */
@@ -338,7 +342,7 @@ func (g *Gestor) programa(p *PuenteVivo) (string, error) {
 		candidatos = append(candidatos, filepath.Join(g.bins, nombre))
 	}
 	candidatos = append(candidatos, filepath.Join(g.carpeta, "bin", nombre))
-	if e, err := os.Executable(); err == nil {
+	if e, err := miRuta(); err == nil {
 		candidatos = append(candidatos, filepath.Join(filepath.Dir(e), "puentes", nombre))
 	}
 	for _, c := range candidatos {
@@ -373,6 +377,8 @@ func (g *Gestor) programa(p *PuenteVivo) (string, error) {
 }
 
 func (g *Gestor) instalarPrograma(ctx context.Context, programa, version string, a *comun.Archivo) error {
+	g.bajada.Lock()
+	defer g.bajada.Unlock()
 	bin := filepath.Join(g.carpeta, "bin")
 	zipRuta := filepath.Join(bin, programa+".zip")
 	if err := comun.Bajar(ctx, a, zipRuta); err != nil {
@@ -461,7 +467,7 @@ func (g *Gestor) correr(p *PuenteVivo, prog string, parar chan struct{}) error {
 		return err
 	}
 	defer salida.Close()
-	cmd := exec.Command(prog, "-c", "config.yaml", "-n")
+	cmd := comandoDe(prog, "-c", "config.yaml", "-n")
 	cmd.Dir = p.carpeta
 	cmd.Stdout, cmd.Stderr = salida, salida
 	prepararHijo(cmd)
@@ -563,6 +569,10 @@ func (g *Gestor) apagarTodo() {
 
 /* un pedido a la API de inicio de sesión ("provisioning") del puente, a nombre de usuario */
 func (g *Gestor) pedir(p *PuenteVivo, metodo, ruta, usuario string, cuerpo io.Reader) ([]byte, int, error) {
+	return g.pedirEn(p, 10*time.Second, metodo, ruta, usuario, cuerpo)
+}
+
+func (g *Gestor) pedirEn(p *PuenteVivo, tope time.Duration, metodo, ruta, usuario string, cuerpo io.Reader) ([]byte, int, error) {
 	q := url.Values{}
 	if usuario != "" {
 		q.Set("user_id", usuario)
@@ -582,7 +592,7 @@ func (g *Gestor) pedir(p *PuenteVivo, metodo, ruta, usuario string, cuerpo io.Re
 	if cuerpo != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: tope}).Do(req)
 	if err != nil {
 		return nil, 0, err
 	}

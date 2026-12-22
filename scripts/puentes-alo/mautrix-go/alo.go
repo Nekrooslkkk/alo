@@ -23,6 +23,10 @@ type AloRedHTTP interface {
 }
 
 func (prov *ProvisioningAPI) AloPedir(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("que") == "copia" { // no hace falta estar conectado: alo_copia.go
+		prov.aloCopia(w, r)
+		return
+	}
 	login := prov.GetLoginForRequest(w, r)
 	if login == nil {
 		return

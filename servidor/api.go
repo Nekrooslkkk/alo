@@ -165,6 +165,9 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	s.rutasExtra(m)
 	s.rutasEntrada(m)
 	s.rutasCandado(m)
+	s.rutasCopia(m)
+	s.rutasTraer(m, func() { reiniciarEste() })
+	s.rutasEnlace(m)
 	m.HandleFunc("GET /_alo/avisos", s.auth(s.avisos))
 	m.HandleFunc("GET /_alo/mapa/{z}/{x}/{y}", s.auth(s.cuadritoMapa))
 	if s.gestor != nil {
@@ -232,6 +235,7 @@ func conCors(h http.Handler) http.Handler {
 		c := w.Header()
 		c.Set("Access-Control-Allow-Origin", "*")
 		c.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		c.Set("Access-Control-Expose-Headers", "X-Alo-Bytes")
 		c.Set("Access-Control-Allow-Headers", "X-Requested-With, Content-Type, Authorization, Date")
 		if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
 			c.Set("Access-Control-Allow-Private-Network", "true")
@@ -242,6 +246,20 @@ func conCors(h http.Handler) http.Handler {
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+/* igual que responder, diciendo cuánto pesa antes de mandarlo: así la app muestra cuánto falta de verdad */
+func responderPesado(w http.ResponseWriter, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		fallo(w, 500, "M_UNKNOWN", "No se pudo armar la respuesta")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Alo-Bytes", strconv.Itoa(len(b)))
+	w.WriteHeader(200)
+	_, _ = w.Write(b)
 }
 
 func responder(w http.ResponseWriter, codigo int, v any) {
@@ -1124,6 +1142,9 @@ func (s *Servidor) buscar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		c.Limite = 10
 	}
 	t := sinTildes(strings.TrimPrefix(strings.TrimSpace(c.Termino), "@"))
+	if s.enlace != nil {
+		s.enlace.buscar(t, c.Limite) // la gente del otro servidor queda conocida y sale en la búsqueda de siempre
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	res := []any{}
@@ -1203,5 +1224,10 @@ func (s *Servidor) bajarSinToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox")
+	if _, err := os.Stat(base); err != nil && s.enlace != nil && s.enlace.traerMedio(id) == nil { // quedó en el PC
+		if b, err := os.ReadFile(base + ".json"); err == nil && json.Unmarshal(b, &meta) == nil {
+			w.Header().Set("Content-Type", meta.Tipo)
+		}
+	}
 	http.ServeFile(w, r, base)
 }

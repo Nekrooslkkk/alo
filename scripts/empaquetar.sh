@@ -31,7 +31,14 @@ servidor() {
   echo "Aquí va la app web al empaquetar (scripts/empaquetar.sh). No se edita a mano." > servidor/web/LEEME.txt
   (cd servidor && go build -trimpath -ldflags "-s -w -X main.VERSION=$VERSION" -o AloServidor .)
   (cd servidor && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.VERSION=$VERSION" -o ../dist/AloServidor.exe .)
-  echo "servidor $VERSION listo: servidor/AloServidor (Linux) y dist/AloServidor.exe"
+  # 0.9: el mismo servidor para correr ADENTRO del celu (Motor.java). ALO_SIN_CELU=1 lo salta
+  if [ -z "${ALO_SIN_CELU:-}" ]; then
+    . scripts/ndk.sh
+    for a in arm64 ${ALO_CELU_PRUEBA:+x86_64}; do
+      (cd servidor && para_android $a go build -trimpath -ldflags "-s -w -X main.VERSION=$VERSION" -o "../dist/AloServidor-android-${a/x86_64/amd64}" .)
+    done
+  fi
+  echo "servidor $VERSION listo: servidor/AloServidor (Linux), dist/AloServidor.exe y dist/AloServidor-android-arm64"
 }
 
 # la app web comprimida: el servidor, el .exe y la APK la bajan para ponerse al día sin reinstalar
@@ -49,6 +56,7 @@ appzip() {
 ficha() {
   # el .exe del servidor (con su ícono) va a descargas/servidor: de ahí se actualizan solos los ya instalados
   if [ -f dist/AloServidor.exe ]; then mkdir -p descargas/servidor && cp dist/AloServidor.exe descargas/servidor/AloServidor-windows-amd64.exe; fi
+  if [ -f dist/AloServidor-android-arm64 ]; then cp dist/AloServidor-android-arm64 descargas/servidor/; fi
   # Aló!.exe solo: los .exe instalados (0.7.1 o más nuevos) se cambian solos por este, sin instalador
   if [ -f dist/Alo.exe ]; then mkdir -p descargas/escritorio && cp dist/Alo.exe descargas/escritorio/Alo-windows-amd64.exe; fi
   python3 - "$VERSION" "$NATIVO_MINIMO" <<'PY'
@@ -75,6 +83,9 @@ ficha = {"version": v, "fecha": datetime.date.today().isoformat(), "windows": f(
          "app": dict(version=v, nativo_minimo=minimo, **f("app.zip"))}
 if os.path.exists("descargas/servidor/AloServidor-windows-amd64.exe"):
     ficha["servidor"] = {"version": v, "nativo": nativo["servidor"]["version"], "archivos": {"windows-amd64": f("servidor/AloServidor-windows-amd64.exe")}}
+    for p in ("android-arm64",):
+        if os.path.exists("descargas/servidor/AloServidor-" + p):
+            ficha["servidor"]["archivos"][p] = f("servidor/AloServidor-" + p)
 if os.path.exists("descargas/escritorio/Alo-windows-amd64.exe"):
     ficha["escritorio"] = {"version": v, "nativo": nativo["escritorio"]["version"], "archivos": {"windows-amd64": f("escritorio/Alo-windows-amd64.exe")}}
 puentes = {}
@@ -82,6 +93,8 @@ for prog in ("mautrix-whatsapp", "mautrix-instagram", "mautrix-meta", "mautrix-t
     z = f"puentes/{prog}-windows-amd64.zip"
     if os.path.exists("descargas/" + z):
         puentes[prog] = {"version": open(f"descargas/puentes/{prog}.version").read().strip(), "archivos": {"windows-amd64": f(z)}}
+        if os.path.exists(f"descargas/puentes/{prog}-android-arm64.zip"):
+            puentes[prog]["archivos"]["android-arm64"] = f(f"puentes/{prog}-android-arm64.zip")
 if puentes:
     ficha["puentes"] = puentes
 json.dump(ficha, open("descargas/version.json", "w"), indent=2)

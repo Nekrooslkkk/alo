@@ -140,10 +140,11 @@ const Entrada = (() => {
   /* el celu */
   async function pintarBuscar(o) {
     const p = o.panel, hallados = [];
+    const aqui = Motor.puede() ? `<button type="button" class="le-cuenta le-aqui" data-e="aqui"><span class="le-logo"><img src="img/logo-chico.svg" alt=""></span><span><b>Usar Aló! en este celu</b><small>Sin computador: conectas tus apps y listo</small></span>${glifo("g-flecha", "")}</button>` : "";
     const otras = `<div class="le-enlaces">${enlace("clave", "Entrar con usuario y contraseña")}${enlace("codigo", "Tengo un código de 6 números")}${enlace("direccion", "Escribir la dirección del servidor")}${enlace("solo", "Usar Aló! sin servidor")}</div>`;
     const usar = s => { Almacen.escribir("servidor", s.hs); };
     const pintarHallados = buscando => {
-      p.innerHTML = hallados.map((s, i) => `<button type="button" class="le-cuenta" data-e="mio" data-n="${i}"><span class="le-logo"><img src="img/logo-chico.svg" alt=""></span><span><b>${s.de ? "El Aló! de " + esc(s.de) : "Un servidor de Aló!"}</b><small>${s.encendiendo ? "Se está encendiendo…" : "Es mío: entrar a mi cuenta"}</small></span>${glifo("g-flecha", "")}</button>`).join("") +
+      p.innerHTML = aqui + hallados.map((s, i) => `<button type="button" class="le-cuenta" data-e="mio" data-n="${i}"><span class="le-logo"><img src="img/logo-chico.svg" alt=""></span><span><b>${s.de ? "El Aló! de " + esc(s.de) : "Un servidor de Aló!"}</b><small>${s.encendiendo ? "Se está encendiendo…" : "Es mío: entrar a mi cuenta"}</small></span>${glifo("g-flecha", "")}</button>`).join("") +
         `<div class="le-error" role="alert"></div>${buscando ? '<p class="le-chica">Buscando otros…</p>' : ""}<div class="le-enlaces">${enlace("crear", "No es mío: crear mi cuenta aquí")}</div><details class="le-otras"><summary>Otras formas de entrar</summary>${otras}</details>`;
     };
     const conServidor = f => () => { const s = hallados[0]; if (s) { usar(s); f(); } else if (Almacen.leer("servidor", "")) f(); else pedirDireccion(); };
@@ -153,11 +154,11 @@ const Entrada = (() => {
     };
     const ir = async () => {
       hallados.length = 0;
-      p.innerHTML = cartel("Buscando tu Aló!…", "Miro en el WiFi si está tu PC. Son unos segundos.", barra(0)) + `<details class="le-otras"><summary>Otras formas de entrar</summary>${otras}</details>`;
+      p.innerHTML = aqui + cartel("Buscando el de tu PC…", "Miro en el WiFi si está tu PC. Son unos segundos.", barra(0)) + `<details class="le-otras"><summary>Otras formas de entrar</summary>${otras}</details>`;
       const l = await buscar(s => { hallados.push(s); if (p.isConnected && !p._pidiendo) pintarHallados(true); });
       if (!p.isConnected || p._pidiendo) return;
       if (hallados.length) return pintarHallados(false);
-      p.innerHTML = cartel("No encontré tu Aló! en este WiFi", "", `<ol class="le-pasos"><li>El PC tiene que estar prendido y con Aló! abierto${l.redes === 0 ? ", y <b>este celu conectado al WiFi</b> (ahora no lo está)" : ""}.</li><li>Los dos en el <b>mismo WiFi</b> (no el de invitados).</li><li>En el PC: orbe de Aló! ▸ <b>Conectar mi celu</b>. Ahí le das permiso en Windows.</li></ol>
+      p.innerHTML = aqui + cartel("No encontré el de tu PC en este WiFi", "", `<ol class="le-pasos"><li>El PC tiene que estar prendido y con Aló! abierto${l.redes === 0 ? ", y <b>este celu conectado al WiFi</b> (ahora no lo está)" : ""}.</li><li>Los dos en el <b>mismo WiFi</b> (no el de invitados).</li><li>En el PC: orbe de Aló! ▸ <b>Conectar mi celu</b>. Ahí le das permiso en Windows.</li></ol>
         <div class="le-botones"><button type="button" class="btn-aero" data-e="buscar">Buscar de nuevo</button></div>`) + `<details class="le-otras"><summary>Otras formas de entrar</summary>${otras}</details>`;
     };
     /* pedir permiso: sale un número aquí y en el PC, y en el PC dices que sí */
@@ -181,7 +182,7 @@ const Entrada = (() => {
       }
       p._pidiendo = false;
     };
-    oir(p, { mio, buscar: () => { p._pidiendo = false; ir(); }, direccion: pedirDireccion, solo: () => { Almacen.escribir("servidor", ""); o.modo("entrar"); }, clave: conServidor(() => o.modo("entrar")), codigo: conServidor(() => o.modo("codigo")), crear: conServidor(() => o.modo("crear")) });
+    oir(p, { mio, aqui: () => { p._pidiendo = true; Motor.pintarNuevo(Object.assign({}, o, { modo: m => { p._pidiendo = false; o.modo(m); } })); }, buscar: () => { p._pidiendo = false; ir(); }, direccion: pedirDireccion, solo: () => { Almacen.escribir("servidor", ""); o.modo("entrar"); }, clave: conServidor(() => o.modo("entrar")), codigo: conServidor(() => o.modo("codigo")), crear: conServidor(() => o.modo("crear")) });
     ir();
   }
 

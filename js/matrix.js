@@ -51,9 +51,19 @@ const Matrix = (() => {
       body: cuerpo ? JSON.stringify(cuerpo) : undefined,
       signal: opc.signal
     });
-    const datos = await r.json().catch(() => ({}));
+    const datos = await (opc.avance && r.ok && r.body && r.body.getReader ? leerContando(r, opc.avance) : r.json()).catch(e => { if (opc.avance) throw e; return {}; });
     if (!r.ok) { const e = new Error(datos.error || ("Error " + r.status)); e.codigo = datos.errcode; e.status = r.status; e.datos = datos; throw e; }
     return datos;
+  }
+
+  /* lee la respuesta de a pedazos, contando cuánto va (el servidor dice al principio cuánto pesa) */
+  async function leerContando(r, avance) {
+    const total = Number(r.headers.get("X-Alo-Bytes")) || 0, l = r.body.getReader(), d = new TextDecoder(), t = [];
+    let hecho = 0;
+    avance(0, total);
+    for (;;) { const { done, value } = await l.read(); if (done) break; hecho += value.length; t.push(d.decode(value, { stream: true })); avance(hecho, total); }
+    t.push(d.decode());
+    return JSON.parse(t.join(""));
   }
 
   async function descubrir(servidor) {
@@ -149,6 +159,9 @@ const Matrix = (() => {
     return true;
   }
 
+  /* 0.9 · tu Aló! se mudó a otro servidor tuyo (el de este celu): misma sesión, mismos chats. Se parte de nuevo con él */
+  function mudar(hs) { if (!ses) return; corriendo = false; if (ctrl) ctrl.abort(); Almacen.escribir("matrix", Object.assign({}, ses, { hs })); Almacen.escribir("direcciones", {}); setTimeout(() => location.reload(), 1600); }
+
   /* crear cuenta: primero pregunta qué pide el servidor (invitación o nada) y después la crea */
   async function crearCuenta(servidor, usuario, clave, invitacion) {
     const hs = await descubrir(servidor);
@@ -204,27 +217,30 @@ const Matrix = (() => {
   }
 
   async function bucle() {
-    let espera = 1000, fallas = 0;
+    let espera = 1000, fallas = 0, sinConexion = 0;
     const filtro = JSON.stringify({ room: { timeline: { limit: 30 }, state: { lazy_load_members: true } } });
     while (corriendo && ses) {
       ctrl = new AbortController();
       try {
         const q = "?timeout=" + (since ? 30000 : 0) + "&filter=" + encodeURIComponent(filtro) + (since ? "&since=" + encodeURIComponent(since) : "");
-        const d = await api("GET", "/_matrix/client/v3/sync" + q, null, { signal: ctrl.signal });
         const inicial = !since;
+        const d = await api("GET", "/_matrix/client/v3/sync" + q, null, inicial ? { signal: ctrl.signal, avance: (h, t) => App.entrada({ fase: "trayendo", hecho: h, total: t }) } : { signal: ctrl.signal });
+        if (inicial) { App.entrada({ fase: "ordenando" }); await new Promise(ok => setTimeout(ok, 30)); } /* que alcance a pintarse antes de ponerse a ordenar */
         since = d.next_batch;
         procesar(d, inicial);
         if (d["cl.alo"]) App.novedadServidor(d["cl.alo"], inicial);
         if (inicial || espera > 1000) App.conector(id, { ok: true, texto: "Conectado como " + ses.usuario + " · " + Object.keys(salas).length + " chats" });
-        espera = 1000; fallas = 0;
+        espera = 1000; fallas = 0; sinConexion = 0;
       } catch (e) {
         if (!corriendo) return;
         if (e.codigo === "M_UNKNOWN_TOKEN") { App.conector(id, { ok: false, texto: "La sesión expiró: vuelve a entrar." }); corriendo = false; Almacen.escribir("matrix", null); if (App.sesionExpirada) App.sesionExpirada(); return; }
         /* Aló! para Windows con el servidor en el mismo PC: si no responde es que está partiendo; se enciende y se reintenta al tiro */
-        const local = (window.ALO_CONFIG || {}).servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(ses.hs);
+        const enCelu = Motor.enUso(), local = enCelu || ((window.ALO_CONFIG || {}).servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(ses.hs));
+        if (enCelu) Motor.despertar();
         if (local && typeof window.aloEncenderServidor === "function" && Date.now() - (bucle.encendido || 0) > 15000) { bucle.encendido = Date.now(); try { window.aloEncenderServidor(); } catch (er) { /* sin .exe */ } }
         const leyendo = e.codigo === "ALO_ENCENDIENDO", av = leyendo && e.datos && e.datos.avance > 0 ? " " + Math.round(e.datos.avance * 100) + " %" : "";
-        App.conector(id, { ok: false, cargando: true, texto: leyendo ? "Tu servidor se está encendiendo" + (av ? ": leyendo tus chats," + av : "…") : local ? "Encendiendo el servidor de este PC…" : "Buscando tu servidor… (se reintenta solo)" });
+        App.entrada({ fase: leyendo ? "encendiendo" : "buscando", hecho: leyendo ? Math.round((e.datos.avance || 0) * 100) : 0, total: leyendo ? 100 : 0 });
+        App.conector(id, { ok: false, cargando: true, fallas: ++sinConexion, local, texto: leyendo ? "Tu servidor se está encendiendo" + (av ? ": leyendo tus chats," + av : "…") : local ? "Encendiendo el servidor de este PC…" : "Buscando tu servidor… (se reintenta solo)" });
         if (leyendo) { await new Promise(r => setTimeout(r, 1200)); continue; }
         /* no contesta por esta dirección: ¿estará en otra? (saliste de la casa, volviste, o el router le cambió el número) */
         if (!local && e instanceof TypeError && ++fallas % 3 === 2 && await otraDireccion()) { espera = 1000; continue; }
@@ -581,6 +597,8 @@ const Matrix = (() => {
     if (url) medios.set(mxc, url);
     return url;
   }
+  /* la dirección directa de un archivo (con la sesión), para que un video se vea o se corte sin bajarlo entero */
+  function direccionMedio(mxc) { const m = /^mxc:\/\/([^/]+)\/([^/?#]+)/.exec(mxc || ""); return m && ses ? ses.hs + "/_matrix/client/v1/media/download/" + m[1] + "/" + m[2] + "?access_token=" + encodeURIComponent(ses.token) : ""; }
   const medioListo = mxc => { const v = medios.get(mxc); return typeof v === "string" ? v : null; };
 
   function enviarContenido(chat, contenido, txn) {
@@ -739,6 +757,8 @@ const Matrix = (() => {
       red: s.red, tipo: tipoSala(s), comunidad: s.puente && s.puente.comunidad, creada: s.creada, miembros, silenciada: silenciada(s), bloqueado: bloqueado(chat) };
   }
   /* una foto chica (avatar) por su mxc, con aviso cuando llega */
+  /* la foto de alguien que está en un grupo */
+  function fotoDe(chatId, uid, listo) { const s = salas[String(chatId).slice(3)], m = s && s.miembros[uid]; return m && m.avatar ? foto(m.avatar, listo) : null; }
   function foto(mxc, listo) {
     if (!mxc) return null;
     const ya = fotos.get(mxc);
@@ -860,7 +880,7 @@ const Matrix = (() => {
   }
   /* el ID del chat en la otra app (para Instagram: instagram.com/direct/t/<este>/) */
   const canalPuente = chat => { const s = salaChat(chat); return (s && s.puente && s.puente.canal) || ""; };
-  return { enviarLugar, entrarConDatos, pedirEntrar, esperarEntrar, esElMio, subir, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
-    reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
+  return { mudar, enviarLugar, entrarConDatos, pedirEntrar, esperarEntrar, esElMio, subir, fotoDe, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
+    reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, direccionMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

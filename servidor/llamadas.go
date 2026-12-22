@@ -13,7 +13,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -92,7 +91,7 @@ func (l *Llamadas) cuidar() {
 		}
 		_ = os.MkdirAll(l.vivo.carpeta, 0o700)
 		g.cerrarHuerfanos(l.vivo)
-		cmd := exec.Command(prog, "-datos", l.vivo.carpeta, "-puerto", strconv.Itoa(l.puerto))
+		cmd := comandoDe(prog, "-datos", l.vivo.carpeta, "-puerto", strconv.Itoa(l.puerto))
 		cmd.Env = append(os.Environ(), "ALO_LLAMADAS_CLAVE="+l.clave) // la clave no va en la línea de comandos
 		/* Telegram: la misma clave de la app (api_id/api_hash) que usa el puente de Telegram */
 		l.s.mu.Lock()

@@ -498,6 +498,48 @@ public class MainActivity extends Activity {
             return s;
         }
 
+        /* 0.9 · Aló! sin el PC: el servidor adentro de este celu (Motor.java) */
+        @JavascriptInterface
+        public String motor() {
+            return Motor.estado(MainActivity.this).toString();
+        }
+
+        /* lo baja si falta y lo enciende. La app mira cómo va con motor() */
+        @JavascriptInterface
+        public void motorPartir() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Motor.instalar(getApplicationContext());
+                    } catch (Exception e) {
+                        return; // queda dicho en motor().falla
+                    }
+                    Motor.datos(MainActivity.this).edit().putBoolean("si", true).apply();
+                    ServicioAvisos.partir(MainActivity.this);
+                }
+            }, "motor-instalar").start();
+        }
+
+        @JavascriptInterface
+        public void motorParar() {
+            Motor.parar(getApplicationContext());
+            if (!ServicioAvisos.encendidos(MainActivity.this)) stopService(new Intent(MainActivity.this, ServicioAvisos.class));
+            else ServicioAvisos.partir(MainActivity.this);
+        }
+
+        /* pedidos de administración al servidor de este celu; contesta en window.AloMotor(pedido, respuesta) */
+        @JavascriptInterface
+        public void motorPedir(final String pedido, final String ruta, final String json) {
+            if (!ruta.matches("[a-z]{2,20}")) return;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    avisar("window.AloMotor&&window.AloMotor(" + JSONString(pedido) + "," + JSONString(Motor.admin(MainActivity.this, ruta, json)) + ")");
+                }
+            }, "motor-pedir").start();
+        }
+
         /* ¿hay algo nuevo? la app lo pregunta cada 5 minutos mientras está abierta */
         @JavascriptInterface
         public void revisar() {

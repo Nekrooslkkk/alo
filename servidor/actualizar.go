@@ -12,7 +12,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -175,7 +174,7 @@ func (g *Gestor) actualizarPuentes(ctx context.Context, f *comun.Ficha) []string
 		a := pieza.Mia()
 		/* solo los que bajó el servidor (los de una carpeta de pruebas no se tocan) */
 		bajado := filepath.Join(g.carpeta, "bin", exe(p.def.Programa))
-		if a == nil || p.parar == nil || !comun.Mayor(pieza.Version, p.version) {
+		if a == nil || p.parar == nil || p.version == "" || !comun.Mayor(pieza.Version, p.version) { // sin versión: recién se está bajando
 			continue
 		}
 		if _, err := os.Stat(bajado); err != nil && g.bins != "" {
@@ -199,7 +198,7 @@ func (g *Gestor) actualizarPuentes(ctx context.Context, f *comun.Ficha) []string
 
 /* al partir: si en <datos>/bin hay un servidor más nuevo que este, se le pasa la posta */
 func lanzarMasNuevo(datos string, puerto int) bool {
-	if os.Getenv("ALO_SERVIDOR_LANZADO") == "1" {
+	if os.Getenv("ALO_SERVIDOR_LANZADO") == "1" || supervisado() { // en el celu, la APK elige cuál parte
 		return false
 	}
 	ruta := filepath.Join(datos, "bin", exe("AloServidor"))
@@ -207,12 +206,12 @@ func lanzarMasNuevo(datos string, puerto int) bool {
 	if err != nil || !comun.Mayor(strings.TrimSpace(string(b)), VERSION) {
 		return false
 	}
-	if yo, err := os.Executable(); err == nil {
+	if yo, err := miRuta(); err == nil {
 		if a, _ := filepath.Abs(yo); a == ruta {
 			return false
 		}
 	}
-	cmd := exec.Command(ruta, os.Args[1:]...)
+	cmd := comandoDe(ruta, os.Args[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	sinVentanaNueva(cmd)
 	cmd.Env = append(os.Environ(), "ALO_SERVIDOR_LANZADO=1")

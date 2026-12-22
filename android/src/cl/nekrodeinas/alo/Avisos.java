@@ -147,6 +147,24 @@ class Avisos {
         }
     }
 
+    /** un pedido suelto con la sesión (contestar o marcar leído desde el aviso) */
+    static void mandar(String hs, String token, String metodo, String ruta, String cuerpo) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(hs + ruta).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(20000);
+        c.setRequestMethod(metodo);
+        c.setRequestProperty("Authorization", "Bearer " + token);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setDoOutput(true);
+        try (OutputStream o = c.getOutputStream()) {
+            o.write(cuerpo.getBytes(StandardCharsets.UTF_8));
+        }
+        int cod = c.getResponseCode();
+        c.disconnect();
+        if (cod / 100 != 2) throw new IOException("contestó " + cod);
+    }
+
     private JSONObject pedir(String base, String metodo, String ruta, String cuerpo, boolean conToken, int tope) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(base + ruta).openConnection();
         c.setInstanceFollowRedirects(false); // que nadie se lleve el token a otra parte

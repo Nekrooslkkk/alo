@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ const (
 
 type Aviso struct {
 	Sala    string `json:"sala"`
+	Ev      string `json:"ev"` // el mensaje: para marcarlo leído desde el aviso
 	Red     string `json:"red"`
 	Titulo  string `json:"titulo"` // el chat: la persona o el grupo
 	Quien   string `json:"quien,omitempty"`
@@ -226,16 +228,17 @@ func (s *Servidor) avisosDesde(u string, desde int64) []Aviso {
 			if !suena {
 				break
 			}
-			a := Aviso{Sala: id, Red: red, Titulo: titulo, Grupo: grupo, Texto: limitar(texto, 300), T: e.TS, Llamada: llamada}
+			a := Aviso{Sala: id, Ev: e.ID, Red: red, Titulo: titulo, Grupo: grupo, Texto: limitar(texto, 300), T: e.TS, Llamada: llamada}
 			if grupo {
 				a.Quien = sinTilde(s.nombreEn(sala, e.De))
 			}
 			l = append(l, a)
 			if len(l) >= 60 {
-				return l
+				break
 			}
 		}
 	}
+	sort.SliceStable(l, func(i, j int) bool { return l[i].T < l[j].T }) // en el orden en que los escribieron
 	return l
 }
 

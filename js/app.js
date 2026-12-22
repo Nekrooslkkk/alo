@@ -122,6 +122,9 @@ const App = (() => {
   const conteo = n => (n > 99 ? "99+" : String(n));
   const app = () => $("#app");
 
+  /* cada persona de un grupo tiene su color, siempre el mismo (12 tonos que se distinguen bien entre sí) */
+  const COLORES_GENTE = ["255,96,112", "255,150,60", "236,196,40", "140,212,70", "50,204,138", "40,198,214", "76,164,255", "126,132,255", "180,118,255", "236,104,226", "255,112,168", "196,160,116"];
+  const colorPersona = k => { let h = 7; for (const x of String(k)) h = (h * 31 + x.codePointAt(0)) >>> 0; return COLORES_GENTE[h % 12]; };
   function nombreAutor(m, c) {
     if (m.de === "yo") return yo().nombre || "Tú";
     if (c && c.grupo && c.miembros && c.miembros[m.de]) return c.miembros[m.de];
@@ -435,6 +438,8 @@ const App = (() => {
     Candado.alPartir();
     setTimeout(traerStickers, 6000);
     avisosCelu();
+    Motor.despertar();
+    if ((Almacen.leer("falta", []) || []).length) setTimeout(() => Puentes.cargar().then(Motor.faltan).catch(() => {}), 5000);
     window.AloAbrirSala = abrirSalaPendiente;
     abrirSalaPendiente();
     Actualizar.boton();
@@ -505,10 +510,34 @@ const App = (() => {
     if (!inicial) Puentes.cargar().then(revisarPuentesCaidos);
   }
   /* cómo va la conexión con tus apps: una franja arriba de la lista. Se ve mientras dure, no un aviso que se va */
+  /* 0.9 · la entrada: se ve qué está pasando (buscando → encendiendo → trayendo → ordenando) y cuánto falta */
+  let escena = null, entradaVa = { fase: "buscando" };
+  const ENTRADAS = { buscando: ["Conectándose", "Buscando tu servidor"], encendiendo: ["Encendiendo tu servidor", "Está leyendo tus chats"], trayendo: ["Trayendo tus chats", "Vienen de tu servidor a este equipo"], ordenando: ["Ordenando tus chats", "Ya casi"] };
+  function entrada(x) {
+    entradaVa = x;
+    if (!escena || !escena.el.isConnected) return;
+    const t = ENTRADAS[x.fase] || ENTRADAS.buscando;
+    escena.poner({ titulo: t[0], nota: t[1], hecho: x.hecho || 0, total: x.total || 0, unidad: x.fase === "trayendo" ? "bytes" : "" });
+  }
+  function pintarEntrada(caja) {
+    caja._html = null;
+    if (escena && caja.contains(escena.el)) return;
+    const mias = Almacen.leer("redesMias", []);
+    escena = Cargas.crear({ de: Motor.enUso() ? "carpeta" : "pc", a: esMovil() ? "celu" : "carpeta", vuelan: ["alo"].concat(mias), clase: "cp-lista" });
+    caja.innerHTML = ""; caja.appendChild(escena.el);
+    entrada(entradaVa);
+    if (Matrix.sesion() && !Motor.enUso() && Motor.puede()) { const b = nodo('<button type="button" class="btn-aero cp-sinpc" hidden>Usar Aló! sin el PC</button>'); b.onclick = () => Motor.abrir(); escena.el.appendChild(b); setTimeout(() => { if (b.isConnected) b.hidden = false; }, 9000); }
+  }
+  /* se cortó con tu servidor (con los chats ya a la vista): una franja que se nota, con vida */
+  function franjaServidor() {
+    const m = S.conectores.matrix;
+    if (!m || m.ok || !m.cargando || (m.fallas || 0) < 2 || !Matrix.listo()) return "";
+    return `<div class="cx-fila cx-servidor"><span class="cx-anim" aria-hidden="true">${LOGO}</span><div class="cx-txt"><b>${m.local ? "Encendiendo Aló!…" : "Conectándose con tu PC…"}</b><span class="vista-progreso lenta"><i></i></span></div>${!m.local && Motor.puede() ? '<button type="button" class="btn-aero" data-sin-pc>Sin el PC</button>' : ""}</div>`;
+  }
   function pintarConexion() {
     const c = $("#conex");
     if (!c) return;
-    const l = [], mias = new Set(Almacen.leer("redesMias", [])); /* solo las apps que esta persona conectó */
+    const franja = franjaServidor(), l = [], mias = new Set(Almacen.leer("redesMias", [])); /* solo las apps que esta persona conectó */
     ((Puentes.datos() || {}).puentes || []).forEach(p => {
       const n = red(p.red).nombre;
       if ((p.cuentas || []).length) mias.add(p.red); else if (p.estado === "listo" && !p.error_cuentas) mias.delete(p.red);
@@ -518,8 +547,8 @@ const App = (() => {
       else if (mias.has(p.red) && ["encendiendo", "falla"].includes(p.estado)) l.push({ red: p.red, cl: "va", t: p.estado === "falla" ? n + " tuvo un problema: se está encendiendo de nuevo…" : "Encendiendo " + n + "…" });
     });
     Almacen.escribir("redesMias", [...mias]);
-    c.hidden = !l.length;
-    ponerHtml(c, l.map(x => `<div class="cx-fila ${x.cl}" style="--rc:${red(x.red).rc}">${icoRed(x.red)}<span>${esc(x.t)}</span>${x.b ? `<button type="button" class="btn-aero" data-reconectar="${esc(x.red)}">${x.b}</button>` : ""}</div>`).join(""));
+    c.hidden = !l.length && !franja;
+    ponerHtml(c, franja + l.map(x => `<div class="cx-fila ${x.cl}" style="--rc:${red(x.red).rc}">${icoRed(x.red)}<span>${esc(x.t)}</span>${x.b ? `<button type="button" class="btn-aero" data-reconectar="${esc(x.red)}">${x.b}</button>` : ""}</div>`).join(""));
     if (l.some(x => x.cl === "va") && !pintarConexion.t) pintarConexion.t = setTimeout(() => { pintarConexion.t = 0; Puentes.cargar().then(revisarPuentesCaidos); }, 10000);
   }
 
@@ -589,7 +618,7 @@ const App = (() => {
     $("#arbol").addEventListener("click", e => { if (e.target.closest("[data-carpeta]")) return clicBarraCorreo(e); const b = e.target.closest("[data-ir]"); if (b) irA(b.dataset.ir, b.dataset.f); });
     $("#chips").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) irA(S.pestana, b.dataset.f); });
     $("#correoBarra").addEventListener("click", clicBarraCorreo);
-    $("#conex").addEventListener("click", e => { const b = e.target.closest("[data-reconectar]"); if (b) Puentes.asistente(b.dataset.reconectar); });
+    $("#conex").addEventListener("click", e => { const b = e.target.closest("[data-reconectar]"); if (b) Puentes.asistente(b.dataset.reconectar); if (e.target.closest("[data-sin-pc]")) Motor.abrir(); });
     $("#tipos").addEventListener("click", e => { const b = e.target.closest("[data-tipo]"); if (b) { S.tipo = b.dataset.tipo; caja0().scrollTop = 0; pintarLista(); } });
     $("#items").addEventListener("click", clicLista);
     $("#items").addEventListener("contextmenu", e => {
@@ -1221,11 +1250,11 @@ const App = (() => {
         : busca || S.tipo === "comunidades" ? "" : (k.arch.length ? filaCarpeta("archivados", "🗃️", "Archivados", k.arch.length, k.archNuevos, k.archNuevos ? k.archNuevos + " con mensajes nuevos" : k.arch.length + " chats") : "") +
           (k.sol.length ? filaCarpeta("solicitudes", "✉️", "Solicitudes de mensajes", k.sol.length, k.solNuevas, k.sol.length === 1 ? "1 persona que no está en tus contactos" : k.sol.length + " personas que no están en tus contactos") : "");
       const cargandoInicio = Matrix.sesion() && !Matrix.listo() && !lista.length;
-      const vacio = cargandoInicio ? `<div class="cargando-lista copia-vista"><div class="cv-anim" aria-hidden="true"><span class="cv-carpeta cv-de"></span><span class="cv-cubo c1"></span><span class="cv-cubo c2"></span><span class="cv-cubo c3"></span><span class="cv-carpeta cv-a"></span></div><b>Cargando tus chats…</b><small>Trayéndolos desde tu servidor. La primera vez puede tardar un poco si tienes muchos chats.</small><span class="vista-progreso lenta"><i></i></span></div>`
-        : `<div class="vacio-lista">${busca ? "Nada calza con «" + esc(S.busqueda) + "»." : S.carpeta ? "No hay nada aquí." : S.tipo !== "todos" ? "No hay chats con este filtro." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`;
+      const vacio = `<div class="vacio-lista">${busca ? "Nada calza con «" + esc(S.busqueda) + "»." : S.carpeta ? "No hay nada aquí." : S.tipo !== "todos" ? "No hay chats con este filtro." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`;
       const comunidades = S.tipo === "comunidades" && !S.carpeta && !busca;
       /* arriba, como en WhatsApp: Archivados y Solicitudes primero; «Nuevo chat» chiquito debajo */
-      ponerHtml(caja, arriba + (S.carpeta || comunidades ? "" : nuevo + puentes) + (comunidades ? porComunidad(lista) || vacio : lista.length ? agrupar(lista) : vacio));
+      if (cargandoInicio) pintarEntrada(caja);
+      else ponerHtml(caja, arriba + (S.carpeta || comunidades ? "" : nuevo + puentes) + (comunidades ? porComunidad(lista) || vacio : lista.length ? agrupar(lista) : vacio));
       if (!S.actual) pintarVacio();
     }
     actualizarTitulo();
@@ -1701,7 +1730,8 @@ const App = (() => {
       }
       if (!g || g.de !== m.de || m.t - g.t > 5 * 60000) {
         cerrar();
-        g = { de: m.de, t: m.t, html: `<div class="grupo ${m.de === "yo" ? "yo" : "el"}"><div class="g-quien">${c && c.grupo && real && /^@/.test(m.de) ? `<button type="button" class="g-hablar" data-hablar="${esc(m.de)}" data-nombre="${esc(nombreAutor(m, c))}" title="Hablar con ${esc(nombreAutor(m, c))}">${esc(nombreAutor(m, c))}</button>` : `<b>${esc(nombreAutor(m, c))}</b>`} dice:</div><div class="g-msjs">` };
+        const nomG = nombreAutor(m, c), enGrupo = c && c.grupo && m.de !== "yo", fotoG = enGrupo && real ? Matrix.fotoDe(ch.id, m.de, u => $$(`.g-av[data-av="${CSS.escape(m.de)}"] .av-foto`).forEach(x => { x.innerHTML = `<img src="${esc(u)}" alt="">`; })) : "";
+        g = { de: m.de, t: m.t, html: `<div class="grupo ${m.de === "yo" ? "yo" : "el"}${enGrupo ? " de-grupo" : ""}"${enGrupo ? ` style="--pc:${colorPersona(m.de === "el" ? nomG : m.de)}"` : ""}>${enGrupo ? `<span class="g-av" data-av="${esc(m.de)}" aria-hidden="true">${avatarHtml({ nombre: nomG.replace(/^~/, ""), foto: fotoG }, 30, { titulo: false, punto: false })}</span>` : ""}<div class="g-quien">${c && c.grupo && real && /^@/.test(m.de) ? `<button type="button" class="g-hablar" data-hablar="${esc(m.de)}" data-nombre="${esc(nombreAutor(m, c))}" title="Hablar con ${esc(nombreAutor(m, c))}">${esc(nombreAutor(m, c))}</button>` : `<b>${esc(nombreAutor(m, c))}</b>`} dice:</div><div class="g-msjs">` };
       }
       g.t = m.t;
       const ci = m.cita;
@@ -1754,8 +1784,8 @@ const App = (() => {
       return `<video class="m-gif" ${li ? `src="${esc(li)}"` : `data-mxcv="${esc(d.mxc)}"`} width="${Math.round((d.w || 240) * k)}" height="${Math.round((d.h || 180) * k)}" muted loop playsinline${matchMedia("(prefers-reduced-motion: reduce)").matches ? " controls" : " autoplay"} aria-label="GIF"></video>`;
     }
     if (d.tipo === "video") {
-      const mini = d.mini && (Matrix.medioListo(d.mini) || "");
-      return `<button type="button" class="m-medio m-video" data-video="${esc(m.id)}">${d.mini ? `<img class="mv-mini" ${mini ? `src="${esc(mini)}"` : `data-mxc="${esc(d.mini)}"`} alt="">` : ""}<span class="m-play">▶</span><span class="mv-txt">Video${esc(duracion(d.dur))}</span></button>`;
+      const cuadro = portadas.get(d.mxc || d.local), mini = typeof cuadro === "string" ? cuadro : d.mini && (Matrix.medioListo(d.mini) || ""), k = Math.min(1, 264 / (d.w || 264), 300 / (d.h || 168)), an = Math.round((d.w || 264) * k), al = Math.round((d.h || 168) * k);
+      return `<button type="button" class="m-medio m-video" data-video="${esc(m.id)}" style="--an:${Math.max(150, an)}px;--al:${Math.max(96, al)}px"${typeof cuadro === "string" ? "" : ` data-portada="${esc(d.mxc || d.local || "")}"`}><img class="mv-mini" ${mini ? `src="${esc(mini)}"` : d.mini ? `data-mxc="${esc(d.mini)}"` : "hidden"} alt=""><span class="m-play">▶</span><span class="mv-txt">Video${esc(duracion(d.dur))}</span></button>`;
     }
     if (d.tipo === "audio") return vozHtml(m);
     return `<button type="button" class="m-medio m-archivo" data-bajar="${esc(d.mxc)}" data-nombre="${nom}">${glifo("g-adjunto", "")}<span>${nom}</span><small>${esc(pesoBonito(d.tam))}</small></button>`;
@@ -1813,14 +1843,42 @@ const App = (() => {
   function activarMedios(caja) {
     Mapa.activar(caja);
     $$("video[data-mxcv]", caja).forEach(x => { const m = x.dataset.mxcv; x.removeAttribute("data-mxcv"); Matrix.bajarMedio(m).then(u => { if (u) { x.src = u; if (x.autoplay) x.play().catch(() => {}); } }); });
-    const imgs = $$("img[data-mxc]", caja);
+    const imgs = $$("img[data-mxc],[data-portada]", caja);
     if (!imgs.length) return;
     if (!mirador && "IntersectionObserver" in window) mirador = new IntersectionObserver(es => es.forEach(e => {
       if (!e.isIntersecting) return;
       mirador.unobserve(e.target);
-      cargarImg(e.target);
+      if (e.target.dataset.portada) pedirPortada(e.target); else cargarImg(e.target);
     }), { rootMargin: "300px" });
-    imgs.forEach(i => (mirador ? mirador.observe(i) : cargarImg(i)));
+    imgs.forEach(i => (mirador ? mirador.observe(i) : i.dataset.portada ? pedirPortada(i) : cargarImg(i)));
+  }
+  /* 0.9 · la portada de un video: un cuadro del mismo video (se piden solo los pedacitos que hacen falta). De a dos a la vez */
+  const portadas = new Map(), colaPortadas = [];
+  let sacando = 0;
+  function pedirPortada(b) {
+    const k = b.dataset.portada;
+    if (!k || portadas.has(k)) return ponerPortada(k);
+    portadas.set(k, null); colaPortadas.push(k); sacarPortada();
+  }
+  function ponerPortada(k) { const u = portadas.get(k); if (u) $$(`.m-video[data-portada="${CSS.escape(k)}"]`).forEach(b => { const i = $(".mv-mini", b); i.removeAttribute("data-mxc"); i.hidden = false; i.src = u; b.removeAttribute("data-portada"); }); }
+  async function sacarPortada() {
+    if (sacando >= 2 || !colaPortadas.length) return;
+    sacando++;
+    const k = colaPortadas.shift(), v = document.createElement("video");
+    try {
+      Object.assign(v, { muted: true, preload: "auto", playsInline: true, crossOrigin: "anonymous", src: /^mxc:/.test(k) ? Matrix.medioListo(k) || Matrix.direccionMedio(k) : k });
+      const espera = (ev, ms) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error("tope")), ms); v.addEventListener(ev, () => { clearTimeout(t); ok(); }, { once: true }); v.addEventListener("error", () => { clearTimeout(t); no(new Error("video")); }, { once: true }); });
+      await espera("loadeddata", 20000);
+      const en = Math.min(1, (v.duration || 2) / 3); /* el primer cuadro suele ser negro */
+      if (en > 0.05) { const s = espera("seeked", 12000); v.currentTime = en; await s; }
+      const e = Math.min(1, 528 / v.videoWidth), c = document.createElement("canvas");
+      c.width = Math.round(v.videoWidth * e); c.height = Math.round(v.videoHeight * e);
+      c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+      const f = await new Promise(ok => c.toBlob(ok, "image/jpeg", .82));
+      if (f) { portadas.set(k, URL.createObjectURL(f)); ponerPortada(k); }
+    } catch (e) { /* este equipo no sabe leer ese video: queda la foto chica que mandó la red */ }
+    v.removeAttribute("src"); v.load();
+    sacando--; sacarPortada();
   }
   function cargarImg(img) {
     const mxc = img.dataset.mxc;
@@ -3396,6 +3454,7 @@ const App = (() => {
       ${window.AloAndroid && window.AloAndroid.avisos ? `<h2 class="sec">Avisos con Aló! cerrado</h2>
       ${op("opAvisosCelu", p.avisosCelu !== false, "Avisarme aunque Aló! esté cerrado", "Tu celu queda conectado a tu servidor, sin pasar por Google. Por eso Android muestra una línea fija que dice «Aló! está atento».")}<div class="op-act" id="opAvisosFalta"></div>` : ""}
       ${enServidor() && Matrix.sesion() ? '<h2 class="sec" id="opSeguridad">Seguridad: tu candado, tu contraseña y tus equipos</h2><div id="opCandado"><p class="nota">Preguntándole al servidor…</p></div>' : ""}
+      ${Motor.hay() && Matrix.sesion() ? `<h2 class="sec">Aló! sin el PC</h2><div class="op-act"><div><b>${Motor.enUso() ? "Vive en este celu" : "Llevar Aló! completo a este celu"}</b><small>${Motor.enUso() ? "Tus apps se conectan desde aquí. El PC puede estar apagado." : "Para que funcione con el PC apagado. Se copia todo lo tuyo."}</small></div><button class="btn-aero" id="opMotor" type="button">${Motor.enUso() ? "Ver cómo está" : "Traer todo aquí"}</button></div>` : ""}
       <h2 class="sec">Actualizaciones</h2>
       <div class="op-act"><div><b>Aló! ${VERSION}</b><small id="opVersiones">${enServidor() ? "Preguntándole al servidor…" : "Se actualiza sola desde internet."}</small></div><button class="btn" id="opBuscarAct" type="button">Buscar actualizaciones ahora</button></div>
       <p class="nota" id="opActRes" aria-live="polite"></p>
@@ -3404,6 +3463,7 @@ const App = (() => {
       <p class="nota" style="margin-top:14px">Aló! ${VERSION} · prototipo · todo se guarda solo en este navegador. Los chats de muestra se manejan en Cuentas conectadas.</p>`;
     cuerpo.scrollTop = top;
     if ($("#opCandado", cuerpo)) Candado.pintarOpciones($("#opCandado", cuerpo));
+    if ($("#opMotor", cuerpo)) $("#opMotor", cuerpo).onclick = () => { Ventanas.cerrar("opciones"); Motor.abrir(); };
     if ($("#opAvisosCelu", cuerpo)) {
       const falta = $("#opAvisosFalta", cuerpo), ver = () => {
         let e = {}; try { e = JSON.parse(window.AloAndroid.avisosEstado()); } catch (er) { /* sin datos */ }
@@ -3522,7 +3582,22 @@ const App = (() => {
 
   /* ================= GLOBOS DE AVISO ================= */
   const quitarToast = id => $$(`#toasts .toast[data-id="${id}"]`).forEach(t => t.remove());
+  /* 0.9 · en el celu, un mensaje que llega con Aló! abierto es una barrita: el logo de su app, de quién y qué. Nada más */
+  function toastMini(o) {
+    const caja = $("#toasts"), igual = $(".toast-mini", caja);
+    const t = igual || nodo('<button type="button" class="toast-mini" role="status"></button>');
+    const n = igual && igual._chat === o.chat ? (igual._n || 1) + 1 : 1;
+    Object.assign(t, { _chat: o.chat, _n: n });
+    t.innerHTML = `${o.red ? icoRed(o.red, false) : LOGO}<b>${esc(o.quien || o.titulo || "Aló!")}</b><span>${previaHtml(o.texto || "", S.prefs.atajos)}</span>${n > 1 ? `<i class="perla">+${n}</i>` : ""}`;
+    t.onclick = () => { fuera(); if (o.alClick) o.alClick(); };
+    const fuera = () => { clearTimeout(t._t); t.classList.add("saliendo"); setTimeout(() => t.remove(), 220); };
+    clearTimeout(t._t); t.classList.remove("saliendo");
+    if (!igual) caja.appendChild(t);
+    t._t = setTimeout(fuera, 2600);
+    const p = $('.pestana[data-ir="chats"]'); if (p) { p.classList.remove("late"); void p.offsetWidth; p.classList.add("late"); }
+  }
   function toast(o) {
+    if (o.mini && esMovil()) return toastMini(o);
     const caja = $("#toasts");
     if (o.id) quitarToast(o.id);
     while (caja.children.length >= 3) caja.firstElementChild.remove();
@@ -3548,12 +3623,13 @@ const App = (() => {
     if (rafaga.n > 3) {
       clearTimeout(rafaga.timer);
       rafaga.timer = setTimeout(() => {
-        const o = { id: "rafaga", titulo: "Aló!", texto: rafaga.n + " mensajes nuevos en " + rafaga.chats.size + (rafaga.chats.size === 1 ? " chat" : " chats"), alClick: () => irA("chats") };
+        const o = { mini: true, id: "rafaga", titulo: "Aló!", texto: rafaga.n + " mensajes nuevos en " + rafaga.chats.size + (rafaga.chats.size === 1 ? " chat" : " chats"), alClick: () => irA("chats") };
         toast(o); avisoAfuera(o);
       }, 500);
       return;
     }
-    const o = {
+    if (esMovil() && S.actual === ch.id) return; /* ya lo estás viendo */
+    const o = { mini: true,
       titulo: ch.red === "alo" ? "Aló!" : "Aló! · " + red(ch.red).nombre, contacto: c, red: ch.red, chat: ch.id,
       quien: c.grupo ? nombreAutor(m, c) + " en " + c.nombre : c.nombre,
       texto: m.tipo === "zumbido" ? "🔔 ¡Te envió un zumbido!" : textoCorto(m),
@@ -3750,7 +3826,7 @@ const App = (() => {
     Object.keys(S.contactos).forEach(k => { if (S.contactos[k].con === id) delete S.contactos[k]; });
     repintar();
   }
-  function conector(id, estado) { S.conectores[id] = estado; pintarCuentas(); pintarCinta(); }
+  function conector(id, estado) { S.conectores[id] = estado; pintarCuentas(); pintarCinta(); if (id === "matrix") pintarConexion(); }
   /* reacciones, ediciones y borrados (si su mensaje no llegó todavía, quedan esperándolo) */
   const buscarMsj = (chatId, id) => { const ch = S.chats[chatId]; return ch && ch.mensajes.find(m => m.id === id); };
   function esperarMsj(chatId, id, f) {
@@ -3906,6 +3982,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, toast, sesionExpirada,
+  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

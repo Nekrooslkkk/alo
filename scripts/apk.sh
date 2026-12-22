@@ -23,10 +23,20 @@ cp -r android/res/* "$OUT/res/"
 bash scripts/empaquetar.sh app android/assets/app
 cp -r android/src/* "$OUT/src/"
 sed -i "s/static final String VERSION = \"[^\"]*\"/static final String VERSION = \"$VERSION\"/" "$OUT/src/cl/nekrodeinas/alo/MainActivity.java"
+# solo para probar en un Android simulado: otra dirección de descargas y el puente de mentira (nunca para publicar)
+SALIDA=descargas/Alo.apk; MANIFIESTO=android/AndroidManifest.xml
+if [ -n "${ALO_APK_PRUEBA:-}" ]; then
+  SALIDA=dist/Alo-prueba.apk; MANIFIESTO="$OUT/manifiesto.xml"
+  sed -i "s#DESCARGAS = \"[^\"]*\"#DESCARGAS = \"$ALO_APK_PRUEBA\"#" "$OUT/src/cl/nekrodeinas/alo/Actualizador.java"
+  sed -i "s#e.put(\"ALO_SUPERVISADO\", \"1\");#e.put(\"ALO_SUPERVISADO\", \"1\"); e.put(\"ALO_PUENTE_PRUEBA\", \"1\"); e.put(\"ALO_DESCARGAS\", \"$ALO_APK_PRUEBA\");#" "$OUT/src/cl/nekrodeinas/alo/Motor.java"
+  sed -i "s#web = new WebView(this);#WebView.setWebContentsDebuggingEnabled(true); web = new WebView(this);#" "$OUT/src/cl/nekrodeinas/alo/MainActivity.java"
+  cp test/droide/Prueba.java "$OUT/src/cl/nekrodeinas/alo/"
+  sed 's#</application>#<activity android:name=".Prueba" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:launchMode="singleInstance" android:excludeFromRecents="true" /></application>#' android/AndroidManifest.xml > "$OUT/manifiesto.xml"
+fi
 VC=$(echo "$VERSION" | awk -F. '{print $1*10000+$2*100+$3}')
 
 "$BT/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
-"$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" --manifest android/AndroidManifest.xml -A android/assets \
+"$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" --manifest "$MANIFIESTO" -A android/assets \
   --min-sdk-version 24 --target-sdk-version 34 --version-code "$VC" --version-name "$VERSION" --java "$OUT/gen" "$OUT/res.zip"
 # -parameters: el javac de Java 21 deja parámetros sin nombre que hacen caer al d8 de las build-tools 34
 javac -nowarn -Xlint:-options -parameters -source 8 -target 8 -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -cp "$JAR" -d "$OUT/clases" $(find "$OUT/src" "$OUT/gen" -name '*.java')
@@ -39,7 +49,7 @@ javac -nowarn -Xlint:-options -parameters -source 8 -target 8 -bootclasspath "$J
   -validity 10000 -storepass alo-pruebas -keypass alo-pruebas -dname "CN=Alo, O=Nekrodeinas, C=CL"
 mkdir -p descargas
 "$BT/apksigner" sign --v4-signing-enabled false --ks android/alo-pruebas.jks --ks-pass pass:alo-pruebas --key-pass pass:alo-pruebas --ks-key-alias alo \
-  --out descargas/Alo.apk "$OUT/alineada.apk"
-"$BT/apksigner" verify --print-certs descargas/Alo.apk > "$OUT/firma.txt"; head -3 "$OUT/firma.txt"
-"$BT/aapt2" dump badging descargas/Alo.apk > "$OUT/badging.txt"; head -4 "$OUT/badging.txt"
-ls -la descargas/Alo.apk
+  --out "$SALIDA" "$OUT/alineada.apk"
+"$BT/apksigner" verify --print-certs "$SALIDA" > "$OUT/firma.txt"; head -3 "$OUT/firma.txt"
+"$BT/aapt2" dump badging "$SALIDA" > "$OUT/badging.txt"; head -4 "$OUT/badging.txt"
+ls -la "$SALIDA"

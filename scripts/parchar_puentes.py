@@ -3,10 +3,12 @@
 #   mautrix-go (la base de todos los puentes):
 #     - recibe en las transacciones los datos de sala que la persona cambió en Aló! (m.tag = archivar/fijar,
 #       com.beeper.mute = silenciar, m.marked_unread) y se los pasa al puente como "datos de la cuenta";
+#     - alo/copia: una copia de los chats de una persona, sin sesiones, para llevársela a otro servidor suyo (0.9);
 #     - una puerta /_matrix/provision/v3/alo/{que} para lo que Aló! le pide a una red y mautrix no trae (0.7.5);
 #   mautrix-whatsapp:
 #     - archivar en Aló! archiva en el celu (el puente original solo fijaba);
 #     - los estados de las últimas 24 horas también al conectar, no solo los que lleguen después (0.8);
+#     - los videos con su foto de portada (0.9);
 #     - las llamadas y videollamadas con la misma sesión (0.8.1): pkg/meowcaller (copia de github.com/purpshell/meowcaller,
 #       MIT, compilada contra la librería de WhatsApp del puente) y pkg/aloll (scripts/puentes-alo/llamadas/).
 #   mautrix-meta (Instagram, 0.7.5):
@@ -79,6 +81,7 @@ def mautrix_go(d):
 	prov.Router.HandleFunc("POST /v3/alo/{que}", prov.AloPedir) // Aló!
 """)
     copiar("mautrix-go/alo.go", f"{d}/bridgev2/matrix/alo.go")
+    copiar("mautrix-go/alo_copia.go", f"{d}/bridgev2/matrix/alo_copia.go")
 
 
 def whatsapp(d, meowcaller):
@@ -120,6 +123,14 @@ def whatsapp(d, meowcaller):
 """, """		w.Client.UseRetryMessageStore = wa.Config.UseWhatsAppRetryStore
 		w.aloEnganchar() // Aló!: llamadas (antes de conectar)
 """)
+    # 0.9: los videos llegan con su foto de portada (WhatsApp la manda adentro del mensaje, pero el puente la botaba)
+    cambiar(f"{d}/pkg/msgconv/wa-media.go", """	if thumbnailData != nil && thumbnailInfo != nil {
+		var err error""", """	if thumbnailData == nil && part.Content != nil && part.MsgType == event.MsgVideo {
+		thumbnailData, thumbnailInfo = aloPortada(message) // Aló!
+	}
+	if thumbnailData != nil && thumbnailInfo != nil {
+		var err error""")
+    copiar("msgconv/alo_portada.go", f"{d}/pkg/msgconv/alo_portada.go")
     copiar("waconnector/alo_estados.go", f"{d}/pkg/connector/alo_estados.go")
     cambiar(f"{d}/pkg/connector/backfill.go", """			Msg("Ignoring history sync")
 		return nil""", """			Msg("Ignoring history sync")

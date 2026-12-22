@@ -14,11 +14,14 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 type pedidoEntrada struct {
@@ -27,6 +30,8 @@ type pedidoEntrada struct {
 	respondido, si         bool
 	usuario                string
 }
+
+var reNoLocal = regexp.MustCompile(`[^a-z0-9]`)
 
 const duraPedido = 2 * time.Minute
 
@@ -224,7 +229,7 @@ func (s *Servidor) rutasEntrada(m *http.ServeMux) {
 		}
 		l := []cuenta{}
 		for id, u := range s.usuarios {
-			if !s.esFantasma(id) && !strings.HasPrefix(u.Local, "_") {
+			if !s.esFantasma(id) && !u.Remoto && !strings.HasPrefix(u.Local, "_") {
 				x := cuenta{Usuario: id, Nombre: u.Nombre, Dueno: id == s.cfg.Dueno, Ultimo: max(ultimo[id], u.Creado)}
 				if c := s.candados[id]; c != nil {
 					x.Candado = c.Tipo
@@ -239,6 +244,44 @@ func (s *Servidor) rutasEntrada(m *http.ServeMux) {
 			return l[i].Ultimo > l[j].Ultimo
 		})
 		responder(w, 200, map[string]any{"cuentas": l})
+	}))
+	/* partir de cero en este mismo equipo (el celu sin PC): solo el nombre. La clave queda al azar: aquí se entra sin ella */
+	m.HandleFunc("POST /_alo/admin/nueva", s.admin(func(w http.ResponseWriter, r *http.Request) {
+		var c struct{ Nombre string }
+		_ = leerJSON(r, &c)
+		nombre := limitar(strings.TrimSpace(c.Nombre), 40)
+		local := reNoLocal.ReplaceAllString(sinTildes(nombre), "")
+		if len(local) > 20 {
+			local = local[:20]
+		}
+		if nombre == "" {
+			fallo(w, 400, "M_INVALID_PARAM", "Falta tu nombre")
+			return
+		}
+		if local == "" { // un nombre en otro alfabeto igual vale
+			local = "yo"
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(aleatorio(32)), bcrypt.DefaultCost)
+		if err != nil {
+			fallo(w, 500, "M_UNKNOWN", "No se pudo crear la cuenta")
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		base := local
+		for n := 2; s.usuarios[s.idDe(local)] != nil || esDePuente(s.idDe(local)); n++ {
+			local = base + strconv.Itoa(n)
+		}
+		id := s.idDe(local)
+		s.guardar(&Registro{K: "usuario", U: &Usuario{ID: id, Local: local, Clave: string(hash), Nombre: nombre, Creado: ahoraMs()}})
+		if s.cfg.Dueno == "" {
+			s.cfg.Dueno = id
+			if s.carpetaCfg != "" {
+				guardarConfig(s.carpetaCfg, s.cfg)
+			}
+		}
+		ses := s.nuevaSesion(id, "Aló! en este celu")
+		responder(w, 200, map[string]any{"user_id": id, "access_token": ses.Token, "device_id": ses.Dispositivo, "home_server": s.cfg.Nombre})
 	}))
 	m.HandleFunc("POST /_alo/admin/entrar", s.admin(func(w http.ResponseWriter, r *http.Request) {
 		var c struct{ Usuario, Candado string }

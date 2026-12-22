@@ -53,11 +53,17 @@ func (s *Servidor) sincro(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 			responder(w, 401, map[string]any{"errcode": "M_UNKNOWN_TOKEN", "error": "La sesión no existe o se cerró", "soft_logout": false})
 			return
 		}
-		s.marcarVivo(ses.Usuario)
+		if q.Get("enlace") == "" { // el celu que refleja los chats no es la persona mirando
+			s.marcarVivo(ses.Usuario)
+		}
 		resp, hay := s.armarSincro(ses, desde, lim)
 		ch := s.aviso
 		s.mu.Unlock()
-		if hay || desde == 0 || !time.Now().Before(limite) {
+		if desde == 0 {
+			responderPesado(w, resp)
+			return
+		}
+		if hay || !time.Now().Before(limite) {
 			responder(w, 200, resp)
 			return
 		}

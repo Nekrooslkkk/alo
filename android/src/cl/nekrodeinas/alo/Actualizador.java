@@ -208,8 +208,9 @@ final class Actualizador {
 
     static String leer(File f) {
         try (InputStream in = new FileInputStream(f)) {
-            byte[] b = new byte[64];
-            int n = in.read(b);
+            byte[] b = new byte[64 << 10];
+            int n = 0, k;
+            while (n < b.length && (k = in.read(b, n, b.length - n)) > 0) n += k;
             return n > 0 ? new String(b, 0, n, StandardCharsets.UTF_8).trim() : null;
         } catch (IOException e) {
             return null;

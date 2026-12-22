@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ALÓ! · scripts/puentes.sh — arma los puentes de mautrix para Windows (64 bits) y los deja comprimidos en
+# ALÓ! · scripts/puentes.sh — arma los puentes de mautrix para Windows (64 bits) y para el celu (0.9: Android de 64 bits) y los deja comprimidos en
 # descargas/puentes/ (el Servidor de Aló! los baja de ahí la primera vez que alguien conecta esa app).
 #   mautrix-whatsapp (WhatsApp), mautrix-instagram (Instagram), mautrix-meta (Messenger), mautrix-telegram (Telegram)
 # Requisitos: Go 1.26 (se baja solo) y el compilador cruzado MinGW (apt install gcc-mingw-w64-x86-64).
@@ -23,15 +23,17 @@ export GOTOOLCHAIN="${GOTOOLCHAIN_PUENTES:-go1.26.12}" GOFLAGS=-mod=mod CGO_ENAB
 export CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++
 SAL="$RAIZ/descargas/puentes"; TMP="$RAIZ/dist/puentes"
 mkdir -p "$SAL" "$TMP/src"
+. "$RAIZ/scripts/ndk.sh"
 command -v "$CC" >/dev/null || { echo "Falta MinGW: apt-get install -y gcc-mingw-w64-x86-64"; exit 1; }
 dir_de() { GOOS= GOARCH= go mod download -json "$1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Dir"])'; }
 armar() { # módulo versión paquete programa [versión de Aló!]
   local VERSION_PUENTES="${5:-$VERSION_PUENTES}"
   local zip="$SAL/$4-windows-amd64.zip"
-  if [ -z "${PUENTES_FORZAR:-}" ] && [ -f "$zip" ] && [ "$(cat "$SAL/$4.version" 2>/dev/null)" = "$VERSION_PUENTES" ]; then
+  local zipa="$SAL/$4-android-arm64.zip"
+  if [ -z "${PUENTES_FORZAR:-}" ] && [ -f "$zip" ] && [ -f "$zipa" ] && [ "$(cat "$SAL/$4.version" 2>/dev/null)" = "$VERSION_PUENTES" ]; then
     echo "$4 $VERSION_PUENTES ya está armado"; return
   fi
-  echo "armando $4 $VERSION_PUENTES para Windows ($1@$2 + parches de Aló!)…"
+  echo "armando $4 $VERSION_PUENTES para Windows y Android ($1@$2 + parches de Aló!)…"
   local w="$TMP/src/$4" m="$TMP/src/mautrix-go-$4"
   rm -rf "$w" "$m"; cp -r "$(dir_de "go.mau.fi/$1@$2")" "$w"; chmod -R u+w "$w"
   local vm; vm="$(cd "$w" && GOOS= GOARCH= go list -m -f '{{.Version}}' maunium.net/go/mautrix)"
@@ -43,6 +45,11 @@ armar() { # módulo versión paquete programa [versión de Aló!]
   local l; for l in $AL_DIA; do if grep -q "${l%@*} " "$w/go.mod"; then (cd "$w" && go get "$l"); fi; done
   (cd "$w" && go mod edit -replace "maunium.net/go/mautrix=$m" && go build -trimpath -tags goolm -ldflags "-s -w -X main.Tag=$2" -o "$TMP/$4.exe" "$3")
   rm -f "$zip"; (cd "$TMP" && zip -q -9 "$zip" "$4.exe")
+  # el del celu: la misma fuente, con el compilador de Android
+  local a; for a in arm64 ${ALO_CELU_PRUEBA:+x86_64}; do
+    mkdir -p "$TMP/$a"; (cd "$w" && para_android $a go build -trimpath -tags goolm -ldflags "-s -w -X main.Tag=$2" -o "$TMP/$a/$4" "$3")
+  done
+  rm -f "$zipa"; (cd "$TMP/arm64" && zip -q -9 "$zipa" "$4")
   echo "$VERSION_PUENTES" > "$SAL/$4.version"
   ls -la "$zip"
 }
@@ -56,12 +63,14 @@ armar mautrix-telegram "$V_TELEGRAM" ./cmd/mautrix-telegram mautrix-telegram
 armar_llamadas() {
   local v zip="$SAL/alo-llamadas-windows-amd64.zip"
   v="${VERSION_LLAMADAS:-$(sed -n 's/^var VERSION = "\(.*\)"/\1/p' "$RAIZ/llamadas/main.go")}"
-  if [ -z "${PUENTES_FORZAR:-}" ] && [ -f "$zip" ] && [ "$(cat "$SAL/alo-llamadas.version" 2>/dev/null)" = "$v" ]; then
+  if [ -z "${PUENTES_FORZAR:-}" ] && [ -f "$zip" ] && [ -f "$SAL/alo-llamadas-android-arm64.zip" ] && [ "$(cat "$SAL/alo-llamadas.version" 2>/dev/null)" = "$v" ]; then
     echo "alo-llamadas $v ya está armado"; return
   fi
   echo "armando alo-llamadas $v para Windows (Go puro)…"
   (cd "$RAIZ/llamadas" && CGO_ENABLED=0 GOEXPERIMENT= go build -trimpath -ldflags "-s -w -H=windowsgui -X main.VERSION=$v" -o "$TMP/alo-llamadas.exe" .)
   rm -f "$zip"; (cd "$TMP" && zip -q -9 "$zip" alo-llamadas.exe)
+  mkdir -p "$TMP/arm64"; (cd "$RAIZ/llamadas" && GOEXPERIMENT= para_android arm64 go build -trimpath -ldflags "-s -w -X main.VERSION=$v" -o "$TMP/arm64/alo-llamadas" .)
+  rm -f "$SAL/alo-llamadas-android-arm64.zip"; (cd "$TMP/arm64" && zip -q -9 "$SAL/alo-llamadas-android-arm64.zip" alo-llamadas)
   echo "$v" > "$SAL/alo-llamadas.version"
   ls -la "$zip"
 }

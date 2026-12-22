@@ -84,7 +84,7 @@ func (g *Gestor) cerrarHuerfanos(p *PuenteVivo) int {
 volvía a encender sus puentes). Se llama con el puerto ya tomado: el que manda es este.
 */
 func cerrarServidoresViejos() {
-	yo, err := os.Executable()
+	yo, err := miRuta()
 	if err != nil {
 		return
 	}

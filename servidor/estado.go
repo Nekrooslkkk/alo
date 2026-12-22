@@ -25,6 +25,7 @@ type Usuario struct {
 	Nombre string `json:"nombre"`
 	Avatar string `json:"avatar,omitempty"`
 	Creado int64  `json:"creado"`
+	Remoto bool   `json:"remoto,omitempty"` // vive en el otro servidor (enlace.go)
 }
 
 type Sesion struct {
@@ -47,7 +48,8 @@ type Evento struct {
 	Pos       int64           `json:"pos"`
 	Txn       string          `json:"txn,omitempty"`
 	TxnDisp   string          `json:"txn_disp,omitempty"`
-	Redactado string          `json:"-"` // el borrado que lo vació (se recalcula al leer el registro)
+	Afuera    bool            `json:"afuera,omitempty"` // llegó del otro servidor (enlace.go): no se le devuelve
+	Redactado string          `json:"-"`                // el borrado que lo vació (se recalcula al leer el registro)
 }
 
 type Sala struct {
@@ -59,11 +61,12 @@ type Sala struct {
 }
 
 type Recibo struct {
-	Ev    string          `json:"ev"`
-	TS    int64           `json:"ts"`
-	Pos   int64           `json:"pos"`
-	EvPos int64           `json:"ev_pos"`
-	Extra json.RawMessage `json:"extra,omitempty"` // lo que los puentes adjuntan (para no rebotarse sus propias lecturas)
+	Ev     string          `json:"ev"`
+	TS     int64           `json:"ts"`
+	Pos    int64           `json:"pos"`
+	EvPos  int64           `json:"ev_pos"`
+	Afuera bool            `json:"afuera,omitempty"` // llegó del otro servidor (enlace.go)
+	Extra  json.RawMessage `json:"extra,omitempty"`  // lo que los puentes adjuntan (para no rebotarse sus propias lecturas)
 }
 
 type Dato struct {
@@ -134,6 +137,7 @@ type Servidor struct {
 	gestor      *Gestor                                // enciende y apaga los puentes (gestor.go)
 	correo      *Correo                                // las cuentas de correo de cada persona (correo.go)
 	llamadas    *Llamadas                              // las llamadas de WhatsApp dentro de Aló! (llamadas.go)
+	enlace      *Enlace                                // el PC al que este celu le sigue los chats de Aló! (enlace.go)
 	web         *WebActual                             // la app web que se sirve (actualizar.go)
 	afuera      string                                 // la dirección de Tailscale Funnel, si está encendido (afuera.go)
 	revisarYa   chan struct{}                          // "Buscar actualizaciones ahora" (actualizar.go)
