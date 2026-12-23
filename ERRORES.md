@@ -32,6 +32,21 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.10 · 23 dic 2026 · Claude (segunda vuelta, reportado por Vicente)
+- **El Estudio chirriaba al bajar semitonos y mataba el sonido.** Mover la perilla armaba varios circuitos de audio a la vez y se desconectaban entre ellos. Ahora se arma uno solo, una vez,
+  y las perillas solo le cambian números (`js/estudio.js ▸ armar`, `js/tono.js`). `test/prueba_estudio.js` mueve la perilla rápido y mide que siga sonando.
+- **Los videos demoraban o no partían, y uno decía «no tenía archivo».** Casi todo PeerTube viene en pedacitos (HLS); se le daba al navegador el archivo entero (de 100 a 500 MB) y para
+  entenderlo lo recorría completo: medido, más de 22 segundos sin partir. `js/flujo.js` lee la lista y pide solo lo que viene: 1,7 a 2 segundos, con los mismos videos. Además, Internet
+  Archive tiene fichas sin video: se le pide solo lo que trae uno que se ve. **La prueba decía «todo bien»** porque su video de mentira era un archivo entero: ahora hay uno en pedacitos.
+- **«No hay internet o GitHub no contesta»** al activar la música: se rendía al primer corte y botaba lo bajado. Ahora sigue donde iba, hasta cinco veces, y el motivo queda anotado.
+- **Un sticker no se mandó.** No tengo la causa exacta (su registro no llegó). Tres intentos, se mira el formato de verdad y no el que dice el nombre, y si falla queda el botón y la anotación.
+- **«Ordenar contactos» mostraba a los de muestra:** no se separaban de los de verdad (`js/unir.js ▸ personas`).
+- **El zumbido no vibraba** con Aló! cerrada: el canal de avisos de Android se creó sin vibración, y Android no deja cambiarlo después. Hay canales nuevos.
+- **iPhone: cerrar sesión a veces se quedaba pegado 20 segundos** (lo pilló una prueba que fallaba 1 de cada 3 veces, también en la 0.9.9). El PC cortaba la conexión antes de contestar.
+  Además, un equipo que se estaba conectando justo cuando le cerraban la sesión podía quedar conectado (sin poder leer nada, porque su sesión ya no servía). `servidor/tunel.go ▸ entro, salio, olvidar`.
+- **YouTube sin yt-dlp: probado, y no.** Hice un motor propio en Go. Alcanzó a buscar, pero al pedir un video YouTube contestó «confirma que no eres un bot». No se insiste contra ese
+  bloqueo: el motor no quedó en el repo. Los videos de YouTube siguen en su reproductor oficial.
+
 ### 0.9.9 · 23 dic 2026 · Claude (el mapa, reportado por Vicente)
 - **Salía un Ekono donde hay un Líder Express.** El mapa solo leía OpenStreetMap, donde nadie lo había cambiado (hay miles de datos de 2016). La base de Meta (Overture) también trae los
   Ekono, y con 98 % de «seguridad»: ninguna fuente sola sirve. `scripts/mapa/lugares.py` cruza tres y manda la lista de la misma cadena.

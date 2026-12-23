@@ -16,6 +16,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -92,8 +93,10 @@ func nuevoBajador(carpeta string) *Bajador {
 	return &Bajador{dir: filepath.Join(carpeta, "herramientas"), cajon: map[string]videosGuardados{}, canciones: map[string]*cancionBajada{}, turnos: make(chan struct{}, 2)}
 }
 
+var noPuede bool // solo en las pruebas: hacer como que esto es un celu
+
 func (b *Bajador) puede() bool {
-	return b.programa != "" || (runtime.GOOS == "windows" || runtime.GOOS == "linux") && runtime.GOARCH == "amd64"
+	return !noPuede && b.programa != "" || !noPuede && (runtime.GOOS == "windows" || runtime.GOOS == "linux") && runtime.GOARCH == "amd64"
 }
 
 func exeDe(n string) string {
@@ -103,47 +106,121 @@ func exeDe(n string) string {
 	return n
 }
 
+/*
+yt-dlp publica dos paquetes: un solo archivo (que se desarma entero cada vez que parte) y la carpeta ya desarmada, que parte en la mitad del tiempo.
+
+	Desde la 0.9.10 se usa la carpeta. «yt-dlp.txt» dice cuál es la vigente: así se cambia de una vez, aunque la vieja esté en uso
+*/
+func (b *Bajador) carpetaYtdlp() string {
+	x, err := os.ReadFile(filepath.Join(b.dir, "yt-dlp.txt"))
+	h := strings.TrimSpace(string(x))
+	if err != nil || !reHuella.MatchString(h) {
+		return ""
+	}
+	return filepath.Join(b.dir, "yt-dlp-"+h[:12])
+}
+
 func (b *Bajador) ruta() string {
 	if b.programa != "" {
 		return b.programa
 	}
+	if d := b.carpetaYtdlp(); d != "" {
+		return filepath.Join(d, nombreYtdlp())
+	}
 	return filepath.Join(b.dir, exeDe("yt-dlp"))
 }
 
+func nombreYtdlp() string {
+	if runtime.GOOS == "windows" {
+		return "yt-dlp.exe"
+	}
+	return "yt-dlp_linux"
+}
+
+var reHuella = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 func (b *Bajador) listo() bool { i, err := os.Stat(b.ruta()); return err == nil && i.Size() > 0 }
 
-/* baja un archivo a un temporal y devuelve su huella */
+/* cuánto se espera antes de volver a intentar una bajada (en las pruebas, nada) */
+var esperaBajada = 2 * time.Second
+
+var errSinRed = errors.New("se cortó la conexión con GitHub, de donde se baja. Revisa tu internet y toca Activar de nuevo: sigue donde quedó")
+
+/* baja un archivo a un temporal y devuelve su huella. Si se corta, sigue desde donde iba (hasta cinco veces) en vez de rendirse */
 func bajarConHuella(ctx context.Context, u, destino string, va func(hecho, total int64)) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", errors.New("no hay internet, o GitHub no contesta")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("GitHub contestó %d", resp.StatusCode)
-	}
 	f, err := os.Create(destino)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	h, hecho := sha256.New(), int64(0)
-	_, err = io.Copy(io.MultiWriter(f, h, contador{func(n int64) { hecho += n; va(hecho, resp.ContentLength) }}), io.LimitReader(resp.Body, 400<<20))
-	return hex.EncodeToString(h.Sum(nil)), err
+	h, hecho, total := sha256.New(), int64(0), int64(-1)
+	for intento := range 5 {
+		if intento > 0 {
+			select {
+			case <-time.After(time.Duration(intento) * esperaBajada):
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+		if err != nil {
+			return "", err
+		}
+		if hecho > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", hecho))
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			log.Printf("bajador: intento %d: %v", intento+1, err)
+			continue
+		}
+		if resp.StatusCode >= 500 || resp.StatusCode == 429 {
+			resp.Body.Close()
+			log.Printf("bajador: intento %d: GitHub contestó %d", intento+1, resp.StatusCode)
+			continue
+		}
+		if resp.StatusCode != 200 && resp.StatusCode != 206 {
+			resp.Body.Close()
+			return "", fmt.Errorf("GitHub contestó %d", resp.StatusCode)
+		}
+		if resp.StatusCode == 200 { // desde el principio
+			hecho, total = 0, resp.ContentLength
+			h.Reset()
+			if err := f.Truncate(0); err != nil {
+				resp.Body.Close()
+				return "", err
+			}
+			_, _ = f.Seek(0, io.SeekStart)
+		}
+		_, err = io.Copy(io.MultiWriter(f, h, contador{func(n int64) { hecho += n; va(hecho, total) }}), io.LimitReader(resp.Body, 400<<20))
+		resp.Body.Close()
+		if err == nil && (total < 0 || hecho == total) {
+			return hex.EncodeToString(h.Sum(nil)), nil
+		}
+		log.Printf("bajador: intento %d: se cortó en %d de %d: %v", intento+1, hecho, total, err)
+	}
+	return "", errSinRed
 }
 
-func textoDe(ctx context.Context, u string) (string, error) {
+func textoDe(ctx context.Context, u string) (x string, err error) {
+	for intento := range 3 {
+		if x, err = textoUnaVez(ctx, u); err == nil || !errors.Is(err, errSinRed) {
+			return x, err
+		}
+		time.Sleep(time.Duration(intento) * esperaBajada)
+	}
+	return x, err
+}
+
+func textoUnaVez(ctx context.Context, u string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return "", err
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", errors.New("no hay internet, o GitHub no contesta")
+		log.Printf("bajador: %v", err)
+		return "", errSinRed
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -190,35 +267,76 @@ func (b *Bajador) instalar() (err error) {
 	if err := os.MkdirAll(b.dir, 0o755); err != nil {
 		return err
 	}
-	va := func(desde, parte float64) func(int64, int64) {
+	/* los dos a la vez: se demora lo que el más pesado, no la suma */
+	var partes [2]float64
+	va := func(cual int, parte float64) func(int64, int64) {
 		return func(h, t int64) {
 			if t > 0 {
 				b.mu.Lock()
-				b.avance = desde + parte*float64(h)/float64(t)
+				partes[cual] = parte * float64(h) / float64(t)
+				b.avance = partes[0] + partes[1]
 				b.mu.Unlock()
 			}
 		}
 	}
-	nombre := map[string]string{"windows": "yt-dlp.exe", "linux": "yt-dlp_linux"}[runtime.GOOS]
+	deno := make(chan error, 1)
+	go func() { deno <- b.instalarDeno(ctx, va(1, .6)) }()
+	if err := b.instalarYtdlp(ctx, va(0, .4)); err != nil {
+		listo()
+		<-deno
+		return err
+	}
+	return <-deno
+}
+
+func (b *Bajador) instalarYtdlp(ctx context.Context, va func(int64, int64)) error {
+	nombre := map[string]string{"windows": "yt-dlp_win.zip", "linux": "yt-dlp_linux.zip"}[runtime.GOOS]
 	lista, err := textoDe(ctx, urlYtdlp+"SHA2-256SUMS")
 	if err != nil {
 		return err
 	}
 	bueno := huellaEnLista(lista, nombre)
-	if ya, e := huellaArchivo(b.ruta()); e != nil || ya != bueno {
-		tmp := b.ruta() + ".nuevo"
-		h, err := bajarConHuella(ctx, urlYtdlp+nombre, tmp, va(0, .3))
-		if err != nil {
-			return err
-		}
-		if bueno == "" || h != bueno {
-			os.Remove(tmp)
-			return errors.New("yt-dlp llegó distinto a como lo publican sus autores: no se usó")
-		}
-		if err := reemplazar(tmp, b.ruta()); err != nil {
-			return err
+	if !reHuella.MatchString(bueno) {
+		return errors.New("los autores de yt-dlp no publicaron la huella de esta versión: no se usó")
+	}
+	vigente := filepath.Join(b.dir, "yt-dlp.txt")
+	if ya, _ := os.ReadFile(vigente); strings.TrimSpace(string(ya)) == bueno && b.listo() {
+		return os.Chtimes(vigente, time.Now(), time.Now())
+	}
+	tmp, nueva := filepath.Join(b.dir, "yt-dlp.zip"), filepath.Join(b.dir, "yt-dlp-"+bueno[:12])
+	defer os.Remove(tmp)
+	h, err := bajarConHuella(ctx, urlYtdlp+nombre, tmp, va)
+	if err != nil {
+		return err
+	}
+	if h != bueno {
+		return errors.New("yt-dlp llegó distinto a como lo publican sus autores: no se usó")
+	}
+	_ = os.RemoveAll(nueva)
+	if err := sacarTodo(tmp, nueva); err != nil {
+		return err
+	}
+	if i, err := os.Stat(filepath.Join(nueva, nombreYtdlp())); err != nil || i.Size() == 0 {
+		return errors.New("el paquete de yt-dlp no traía el programa")
+	}
+	_ = os.Chmod(filepath.Join(nueva, nombreYtdlp()), 0o755)
+	if err := os.WriteFile(vigente+".nuevo", []byte(bueno), 0o600); err != nil {
+		return err
+	}
+	if err := reemplazar(vigente+".nuevo", vigente); err != nil {
+		return err
+	}
+	/* las de antes. Si alguna está en uso, Windows no deja borrarla: se va en la próxima */
+	viejas, _ := filepath.Glob(filepath.Join(b.dir, "yt-dlp-*"))
+	for _, v := range append(viejas, filepath.Join(b.dir, exeDe("yt-dlp"))) {
+		if v != nueva {
+			_ = os.RemoveAll(v)
 		}
 	}
+	return nil
+}
+
+func (b *Bajador) instalarDeno(ctx context.Context, va func(int64, int64)) error {
 	deno := filepath.Join(b.dir, exeDe("deno"))
 	zipDeno := map[string]string{"windows": "deno-x86_64-pc-windows-msvc.zip", "linux": "deno-x86_64-unknown-linux-gnu.zip"}[runtime.GOOS]
 	if i, e := os.Stat(deno); e != nil || time.Since(i.ModTime()) > 60*24*time.Hour {
@@ -228,7 +346,7 @@ func (b *Bajador) instalar() (err error) {
 		}
 		tmp := filepath.Join(b.dir, "deno.zip")
 		defer os.Remove(tmp)
-		h, err := bajarConHuella(ctx, urlDeno+zipDeno, tmp, va(.3, .7))
+		h, err := bajarConHuella(ctx, urlDeno+zipDeno, tmp, va)
 		if err != nil {
 			return err
 		}
@@ -245,15 +363,60 @@ func (b *Bajador) instalar() (err error) {
 	return nil
 }
 
-func huellaArchivo(ruta string) (string, error) {
-	f, err := os.Open(ruta)
+/* desarma un zip en una carpeta. Nada puede quedar fuera de ella, venga como venga el nombre */
+func sacarTodo(de, carpeta string) error {
+	z, err := zip.OpenReader(de)
 	if err != nil {
-		return "", err
+		return err
 	}
-	defer f.Close()
-	h := sha256.New()
-	_, err = io.Copy(h, f)
-	return hex.EncodeToString(h.Sum(nil)), err
+	defer z.Close()
+	if err := os.MkdirAll(carpeta, 0o755); err != nil {
+		return err
+	}
+	raiz, err := os.OpenRoot(carpeta)
+	if err != nil {
+		return err
+	}
+	defer raiz.Close()
+	queda := int64(600 << 20)
+	for _, f := range z.File {
+		n := filepath.FromSlash(f.Name)
+		if !filepath.IsLocal(n) || len(z.File) > 5000 {
+			return errors.New("el paquete trae nombres raros: no se usó")
+		}
+		if f.FileInfo().IsDir() {
+			if err := raiz.MkdirAll(filepath.Clean(n), 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+		if !f.Mode().IsRegular() {
+			return errors.New("el paquete trae cosas raras: no se usó")
+		}
+		if d := filepath.Dir(n); d != "." {
+			if err := raiz.MkdirAll(d, 0o755); err != nil {
+				return err
+			}
+		}
+		r, err := f.Open()
+		if err != nil {
+			return err
+		}
+		out, err := raiz.OpenFile(n, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, f.Mode().Perm()|0o600)
+		if err != nil {
+			r.Close()
+			return err
+		}
+		hecho, err := io.Copy(out, io.LimitReader(r, queda+1))
+		r.Close()
+		if c := out.Close(); err == nil {
+			err = c
+		}
+		if queda -= hecho; err != nil || queda < 0 {
+			return cmp.Or(err, errors.New("el paquete es demasiado grande"))
+		}
+	}
+	return nil
 }
 
 func reemplazar(nuevo, destino string) error {
@@ -298,7 +461,8 @@ func (b *Bajador) ponerAlDia() {
 		b.mirado = time.Now()
 	}
 	b.mu.Unlock()
-	if i, err := os.Stat(b.ruta()); toca && err == nil && time.Since(i.ModTime()) > bajadorAlDia {
+	i, err := os.Stat(filepath.Join(b.dir, "yt-dlp.txt"))
+	if toca && b.listo() && (err != nil || time.Since(i.ModTime()) > bajadorAlDia) { // sin «yt-dlp.txt» es el de antes de la 0.9.10: se cambia por el rápido
 		go func() { _ = b.instalar() }()
 	}
 }
@@ -550,6 +714,44 @@ func (b *Bajador) unaVez(ctx context.Context, dir, id string, x *cancionBajada, 
 	return nil
 }
 
+/* el celu no puede correr yt-dlp, pero tu PC sí: si están enlazados (servidor/enlace.go), el celu se lo pide a él y pasa la respuesta tal cual */
+func (s *Servidor) bajadorDelPC(w http.ResponseWriter, r *http.Request) bool {
+	if s.bajador.puede() || s.enlace == nil {
+		return false
+	}
+	q := r.URL.Query()
+	q.Del("access_token")
+	s.enlace.mu.Lock()
+	hs, tok := s.enlace.d.HS, s.enlace.d.Token
+	s.enlace.mu.Unlock()
+	ctx, listo := context.WithTimeout(r.Context(), 10*time.Minute)
+	defer listo()
+	req, err := http.NewRequestWithContext(ctx, r.Method, hs+r.URL.Path+"?"+q.Encode(), io.LimitReader(r.Body, 64<<10))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	for _, k := range []string{"Content-Type", "Range"} {
+		if v := r.Header.Get(k); v != "" {
+			req.Header.Set(k, v)
+		}
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fallo(w, 502, "ALO_SIN_PC", "Tu PC no contesta. Préndelo (con Aló! abierto) y prueba de nuevo.")
+		return true
+	}
+	defer resp.Body.Close()
+	for _, k := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "X-Content-Type-Options"} {
+		if v := resp.Header.Get(k); v != "" {
+			w.Header().Set(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, resp.Body)
+	return true
+}
+
 func (s *Servidor) rutasBajador(m *http.ServeMux) {
 	if s.bajador == nil {
 		carpeta := s.carpeta
@@ -567,6 +769,9 @@ func (s *Servidor) rutasBajador(m *http.ServeMux) {
 				fallo(w, 403, "M_FORBIDDEN", "Solo personas")
 				return
 			}
+			if s.bajadorDelPC(w, r) {
+				return
+			}
 			if !b.listo() {
 				fallo(w, 409, "ALO_SIN_BAJADOR", "Falta activar el buscador de música y videos")
 				return
@@ -576,12 +781,18 @@ func (s *Servidor) rutasBajador(m *http.ServeMux) {
 		})
 	}
 	m.HandleFunc("GET /_alo/bajador", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		if s.bajadorDelPC(w, r) {
+			return
+		}
 		listo, dueno := b.listo(), s.esDueno(ses, r)
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		responder(w, 200, map[string]any{"puede": b.puede(), "listo": listo && !b.bajando, "bajando": b.bajando, "avance": b.avance, "falla": b.falla, "dueno": dueno})
 	}))
 	m.HandleFunc("POST /_alo/bajador/activar", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		if ses.Puente == "" && s.bajadorDelPC(w, r) {
+			return
+		}
 		if !s.esDueno(ses, r) {
 			fallo(w, 403, "M_FORBIDDEN", "Solo el dueño del servidor puede activarlo")
 			return

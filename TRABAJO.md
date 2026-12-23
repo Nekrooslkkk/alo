@@ -60,6 +60,11 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 23 dic 2026 · Claude · v0.9.10: segunda vuelta de Vicente
+- `scripts/emoticonos.js` → `js/emo-pixel.js`, `js/tono.js`, `js/creador.js`; pestañas por app y `aTodas` en `js/unir.js`; canales nuevos en `ServicioAvisos.java`.
+- `servidor/bajador.go`: yt-dlp en carpeta (parte en 0,4 s en vez de 0,9), bajadas que siguen donde se cortaron, y el celu le pide a su PC (`bajadorDelPC`). `js/flujo.js` (motor de video) y `js/videos.js`: `archivosDe`, `noPartio`, `descargar`.
+- Prueba nueva: `test/prueba_diez.js`. Sigue: llamadas grupales de WhatsApp (meowcaller ya trae `GroupCallByIDWithOptions`, experimental).
+
 ### 23 dic 2026 · Claude · v0.9.9: el mapa de verdad
 - `servidor/micros.go` (red.cl), `js/mapa/vivo.js`, `js/mapa/iconos.js`, `scripts/mapa/lugares.py` + `ubicar.js`, `mapa/lugares-2612.json.gz`. Prueba: `test/prueba_vivo.js`.
 

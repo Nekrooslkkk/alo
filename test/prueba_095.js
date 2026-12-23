@@ -74,7 +74,7 @@ async function enElPC(b) {
   /* un mensaje que la otra app no recibió */
   await p.fill('#pChat textarea', 'hola'); await p.press('#pChat textarea', 'Enter'); await hasta(p, () => App._S.chats['mx:!wa:alo'].mensajes.some(m => m.id === '$mio'));
   cola.push({ '!wa:alo': { timeline: { events: [{ type: 'com.beeper.message_send_status', sender: '@whatsappbot:alo', event_id: '$st', origin_server_ts: Date.now(), content: { 'm.relates_to': { rel_type: 'm.reference', event_id: '$mio' }, status: 'FAIL_RETRIABLE', message: 'not connected to WhatsApp' } }] } } });
-  revisar(await hasta(p, () => /no llegó: WhatsApp no contestó/.test(document.querySelector('#pChat').innerText)), 'si no le llegó, el motivo sale en ESE mensaje y en castellano');
+  revisar(await hasta(p, () => [...document.querySelectorAll('#pChat .m-falla')].some(x => /Mándalo de nuevo/.test(x.innerText) && /WhatsApp no contestó/.test(x.firstElementChild.title))), 'si no le llegó, ESE mensaje trae «Mándalo de nuevo», con el motivo en castellano');
   cola.push({ '!wa:alo': { timeline: { events: [{ type: 'com.beeper.message_send_status', sender: '@whatsappbot:alo', event_id: '$st2', origin_server_ts: Date.now(), content: { 'm.relates_to': { rel_type: 'm.reference', event_id: '$mio' }, status: 'SUCCESS' } }] } } });
   revisar(await hasta(p, () => !/no llegó/.test(document.querySelector('#pChat').innerText)), 'y si después llegó, se borra la marca');
 

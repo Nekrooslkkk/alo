@@ -76,10 +76,10 @@ print(json.dumps(dict(formato=im.format,w=w,h=h,n=n,ms=ms,x=cx,esquina=f.getpixe
 
   /* ---------- crear uno con una foto, y pegar con Ctrl+V ---------- */
   await como('wa'); let antes = (await ultimos())[0];
-  await p.click('.p-chat [data-a=stickers]'); await p.setInputFiles('.panel-stickers input[type=file]', path.join(FIX, 'quieto.png'));
+  await p.click('.p-chat [data-a=stickers]'); await p.setInputFiles('.panel-stickers input[type=file]', path.join(FIX, 'quieto.png')); await p.waitForSelector('.cr canvas'); await espera(500); await p.click('[data-cr=mandar]');
   for (let i = 0; i < 60; i++) { [e] = await ultimos(); if (e.event_id !== antes.event_id) break; await espera(120); }
   m = mirar(await bajar(e.content.url));
-  revisar(e.type === 'm.sticker' && m.formato === 'WEBP' && m.n === 1 && m.w === 512 && m.rojo > .05, '«Crear sticker» con una foto (antes no andaba: la función no existía)');
+  revisar(e.type === 'm.sticker' && m.formato === 'WEBP' && m.n === 1 && m.w === 512 && m.rojo > .05, '«Crear sticker» con una foto: se abre el taller y se manda ' + JSON.stringify([e.type, m]));
   await como('ig'); antes = e;
   await p.evaluate(b64 => { const b = Uint8Array.from(atob(b64), x => x.charCodeAt(0)), d = new DataTransfer(); d.items.add(new File([b], 'pegado.gif', { type: 'image/gif' })); document.querySelector('.p-chat textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, fs.readFileSync(path.join(FIX, 'mueve.gif')).toString('base64'));
   for (let i = 0; i < 60; i++) { [e] = await ultimos(); if (e.event_id !== antes.event_id) break; await espera(120); }

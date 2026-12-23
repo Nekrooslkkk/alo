@@ -1,8 +1,8 @@
 /* ALÓ! · videos.js — Videos de Aló! (0.9.6, pedido de Vicente): solo videos, de más de 10 minutos, sin cuenta y sin tragarte la tarde.
    · Cinco para ti cada día y un buscador. El «algoritmo» vive en este equipo: son tus temas, lo que viste y lo que te gustó. Dice por qué sale
      cada uno, y nadie más lo ve.
-   · Dos partes: YouTube (se busca con yt-dlp en tu servidor, servidor/bajador.go: sin cuenta ni clave; se ve en el reproductor oficial,
-     con los anuncios que YouTube ponga), y «Sin anuncios»: PeerTube e Internet Archive, videos libres que además se pueden descargar.
+   · Dos partes: «Sin anuncios» (PeerTube e Internet Archive: reproductor propio, parten al toque y se descargan) y YouTube (se busca con yt-dlp en tu
+     servidor, servidor/bajador.go, sin cuenta ni clave; se ve en su reproductor oficial, con los anuncios que YouTube ponga).
    · El reproductor: sigue donde quedaste, velocidad, repetir un pedazo (A-B), marcas con nota, dormir, bajar la calidad solo si se corta. */
 "use strict";
 const Videos = (() => {
@@ -29,13 +29,20 @@ const Videos = (() => {
     return (r.data || []).filter(v => !v.isLive && v.uuid && v.account && /^[\w.-]+$/.test(v.account.host)).map(v => ({ de: "pt", id: v.uuid + "@" + v.account.host, titulo: v.name, canal: (v.channel && v.channel.displayName) || v.account.displayName || v.account.host, canalId: v.account.name + "@" + v.account.host, seg: v.duration, vistas: v.views, fecha: v.publishedAt, foto: /^https:/.test(v.thumbnailUrl || "") ? v.thumbnailUrl : "", temas: (v.tags || []).slice(0, 8) }));
   }
   const segDe = t => { t = String(t || ""); const p = t.split(":").map(Number); if (p.length > 1 && p.every(x => !isNaN(x))) return p.reduce((a, x) => a * 60 + x, 0); const m = /(\d+)\s*(min|m\b)/i.exec(t), h = /(\d+)\s*(h|hr|hour)/i.exec(t); return (h ? h[1] * 3600 : 0) + (m ? m[1] * 60 : 0); };
-  async function deArchivo(t) {
-    const r = await pedir("https://archive.org/advancedsearch.php?output=json&rows=25&sort[]=downloads+desc&" + ["identifier", "title", "creator", "runtime", "downloads", "date", "subject"].map(x => "fl[]=" + x).join("&") + "&q=" + encodeURIComponent((x => "(title:(" + x + ") OR subject:(" + x + "))")(t.replace(/[^\p{L}\p{N} ]/gu, " ")) + " AND mediatype:movies AND licenseurl:*creativecommons* AND NOT collection:(tvnews OR tvarchive)"));
+  /* solo lo que de verdad trae un archivo que se ve (Internet Archive tiene fichas sin video): si no, tocas uno y «no tenía archivo». Primero en español */
+  const SE_VE = ' AND format:("h.264" OR "h.264 IA" OR "512Kb MPEG4")', EN_ESP = ' AND language:(spa OR spanish OR "español" OR es)';
+  const deArchivo = t => archivo(t, EN_ESP).then(l => (l.length > 7 ? l : archivo(t, "").then(m => l.concat(m)).catch(() => l)));
+  async function archivo(t, idioma) {
+    const r = await pedir("https://archive.org/advancedsearch.php?output=json&rows=25&sort[]=downloads+desc&" + ["identifier", "title", "creator", "runtime", "downloads", "date", "subject"].map(x => "fl[]=" + x).join("&") + "&q=" + encodeURIComponent((x => "(title:(" + x + ") OR subject:(" + x + "))")(t.replace(/[^\p{L}\p{N} ]/gu, " ")) + " AND mediatype:movies AND licenseurl:*creativecommons* AND NOT collection:(tvnews OR tvarchive)" + SE_VE + idioma));
     const uno = x => String(Array.isArray(x) ? x[0] : x || "");
     return ((r.response || {}).docs || []).map(d => ({ de: "ia", id: d.identifier, titulo: uno(d.title), canal: uno(d.creator) || "Internet Archive", canalId: uno(d.creator), seg: segDe(uno(d.runtime)), vistas: d.downloads || 0, fecha: d.date || "", foto: "https://archive.org/services/img/" + encodeURIComponent(d.identifier), temas: [].concat(d.subject || []).slice(0, 8) })).filter(v => !v.seg || v.seg >= MIN);
   }
+  /* propaganda de odio que anda suelta en los archivos abiertos, disfrazada de documental: aquí no se muestra ni se recomienda */
+  const VENENO = /david duke|holocuento|holohoax|sabios de si[oó]n|raza (aria|blanca)|poder blanco|white power|ku klux|hitler.{0,30}(jam[aá]s contada|never told|ten[ií]a raz)|greatest story never told|[uú]ltima batalla.{0,20}europa|europa.{0,20}([uú]ltima batalla|last battle)/i, limpio = l => l.filter(v => !VENENO.test(v.titulo + " " + v.canal));
   async function buscarLibres(t) {
-    const [a, b] = await Promise.all([dePeertube(t, "es").then(l => (l.length > 4 ? l : dePeertube(t).then(m => l.concat(m)))).catch(() => null), deArchivo(t).catch(() => null)]);
+    const p = [dePeertube(t, "es").then(l => (l.length > 4 ? l : dePeertube(t).then(m => l.concat(m)))).then(limpio).catch(() => null), deArchivo(t).then(limpio).catch(() => null)], r = [];
+    /* si uno ya trajo harto, al otro se lo espera un segundo y medio más, no hasta el final */
+    p.forEach((x, i) => x.then(l => { r[i] = l; })); await Promise.race([Promise.all(p), Promise.race(p.map(x => x.then(l => (l && l.length > 7 ? new Promise(ok => setTimeout(ok, 1500)) : new Promise(() => {})))))]); const [a, b] = r;
     if (!a && !b) throw new Error("No hay internet, o los videos libres no contestan ahora.");
     const l = []; for (let i = 0; i < 30; i++) { if (a && a[i]) l.push(a[i]); if (b && b[i]) l.push(b[i]); }
     return sinRepetir(l);
@@ -59,16 +66,18 @@ const Videos = (() => {
     const r = await Promise.all(k.map(x => buscarEn(f, TEMAS[x][f === "yt" ? 2 : 3]).then(l => l.map(v => Object.assign(v, { tema: x }))).catch(e => { k.falla = e; return []; })));
     const todos = sinRepetir(r.flat()).filter(v => !mia.vistos[clave(v)] && !ya.has(clave(v)) && (mia.no[v.canalId] || 0) < 2); if (!todos.length && k.falla) throw k.falla;
     const canales = new Set(), temas = {}, l = []; todos.map(v => [v, puntaje(v, p)]).sort((a, b) => b[1] - a[1]).forEach(([v]) => { if (l.length >= 5 || canales.has(v.canalId || v.canal) || (temas[v.tema] || 0) >= Math.ceil(5 / k.length)) return; canales.add(v.canalId || v.canal); temas[v.tema] = (temas[v.tema] || 0) + 1; l.push(Object.assign(v, { porque: porQue(v, v.tema, p) })); });
+    /* se miran sus archivos antes de mostrarlos: los cinco que salen, parten. (Y al tocarlos ya está todo listo) */
+    if (f === "libre") { const van = await Promise.all(l.map(v => Promise.race([archivosDe(v).then(c => c.l.length > 0, () => false), new Promise(ok => setTimeout(ok, 6000, false))]))); for (let i = l.length - 1; i >= 0; i--) if (!van[i]) { const o = todos.find(v => !l.some(y => clave(y) === clave(v)) && !canales.has(v.canalId || v.canal) && !malos.has(clave(v))); malos.add(clave(l[i])); if (o && await archivosDe(o).then(c => c.l.length > 0, () => false)) { canales.add(o.canalId || o.canal); l[i] = Object.assign(o, { porque: porQue(o, o.tema, p) }); } else l.splice(i, 1); } }
     mia.hoy[f] = { dia, l, vio: [...ya, ...l.map(clave)].slice(-60) }; guardar(); return l;
   }
 
   /* ---------- la ventana ---------- */
-  const fuente = () => mia.fuente || (yt && yt.clave ? "yt" : "libre");
+  const fuente = () => mia.fuente || "libre";
   function abrir(v) {
     if (caja && caja.isConnected) { Ventanas.enfocar("videos"); if (v) verVideo(v); return; }
     Ventanas.abrir({ id: "videos", titulo: "Videos de Aló!", icono: glifo("g-video", ""), ancho: Math.min(1060, innerWidth - 40), alto: Math.min(740, innerHeight - 40), clase: "v-videos", alCerrar: () => { soltar(); caja = null; }, contenido: async c => {
       caja = c; hoja(c); c.innerHTML = '<div class="vi"></div>'; caja = $(".vi", c);
-      caja.addEventListener("click", clic); caja.addEventListener("submit", e => { e.preventDefault(); if (e.target.matches(".vi-buscar")) buscar($("input", e.target).value.trim()); });
+      caja.addEventListener("click", clic); ["pointerover", "pointerdown", "focusin"].forEach(t => caja.addEventListener(t, adelantarse, { passive: true })); caja.addEventListener("submit", e => { e.preventDefault(); if (e.target.matches(".vi-buscar")) buscar($("input", e.target).value.trim()); });
       if (v) return verVideo(v);
       inicio(); if (!yt) { await estadoYt(); if (caja && !ver) inicio(); }
     } });
@@ -80,7 +89,7 @@ const Videos = (() => {
     return `<article class="vi-t${grande ? " grande" : ""}"><button type="button" class="vi-ver" data-ver="${esc(k)}"><span class="vi-foto">${v.foto ? `<img src="${esc(v.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<span class="m-play">▶</span>${v.seg ? `<em>${tiempo(v.seg)}</em>` : ""}${a > 1 ? `<i class="vi-av"><i style="width:${a}%"></i></i>` : ""}</span><span class="vi-tx"><b>${esc(v.titulo)}</b><small>${esc(v.canal || "")}${v.vistas ? " · " + cuenta(v.vistas) : ""}</small>${v.porque ? `<small class="vi-pq">${esc(v.porque)}</small>` : ""}</span></button>${v.porque ? `<button type="button" class="vi-no" data-no="${esc(k)}" title="No me interesa" aria-label="No me interesa">✕</button>` : ""}</article>`;
   }
   const cab = t => `<form class="vi-buscar" role="search"><input type="search" enterkeyhint="search" autocomplete="off" placeholder="Busca un video, o pega un enlace" aria-label="Buscar videos" value="${esc(t || "")}"><button type="submit" class="btn-aero">Buscar</button></form>
-    <div class="vi-fuentes" role="tablist">${[["yt", "YouTube"], ["libre", "Sin anuncios"]].map(([k, n]) => `<button type="button" role="tab" data-fuente="${k}" aria-selected="${fuente() === k}">${n}</button>`).join("")}</div>`;
+    <div class="vi-fuentes" role="tablist">${[["libre", "Sin anuncios"], ["yt", "YouTube"]].map(([k, n]) => `<button type="button" role="tab" data-fuente="${k}" aria-selected="${fuente() === k}">${n}</button>`).join("")}</div>`;
   const cargando = t => `<div class="vi-espera"><span class="vista-progreso lenta"><i></i></span><small>${t}</small></div>`;
   async function inicio(otros) {
     soltar(); ver = null; if (!caja) return; const n = ++turno, f = fuente(), conTemas = Object.keys(mia.temas).length;
@@ -90,7 +99,7 @@ const Videos = (() => {
       ${sigue.length ? `<h2 class="vi-tit">Seguir viendo</h2><div class="vi-fila">${sigue.map(v => tarjeta(v)).join("")}</div>` : ""}
       ${mia.guardados.length ? `<h2 class="vi-tit">Para después</h2><div class="vi-fila">${mia.guardados.slice(0, 8).map(v => tarjeta(v)).join("")}</div>` : ""}
       <h2 class="vi-tit chico">Tus temas</h2><div class="vi-temas">${Object.entries(TEMAS).map(([k, t]) => `<button type="button" data-tema="${k}" aria-pressed="${!!mia.temas[k]}">${emoHtml(t[0])}${t[1]}</button>`).join("")}</div>${conTemas ? "" : '<div class="pt-acciones"><button type="button" class="btn-aero" data-v="listo" disabled>Mostrarme los cinco</button></div>'}
-      <p class="nota vi-pie">${f === "yt" ? "YouTube sin tu cuenta. El video se ve en su reproductor: si pone un anuncio, puedes seguir usando Aló! mientras pasa." : "Videos libres de PeerTube e Internet Archive: sin anuncios, y muchos se pueden descargar."} Lo que ves no sale de este equipo.</p></div>`;
+      <p class="nota vi-pie">${f === "yt" ? "YouTube sin tu cuenta. El video se ve en su reproductor: si pone un anuncio, puedes seguir usando Aló! mientras pasa." : "Sin anuncios: se ven en el reproductor de Aló!, directo desde PeerTube e Internet Archive, y se pueden descargar. La licencia la pone quien subió cada uno."} Lo que ves no sale de este equipo.</p></div>`;
     const c = q(".vi-cinco"); if (!c) return;
     try { const l = await paraTi(otros); if (n !== turno || !c.isConnected) return; c.innerHTML = l.length ? l.map((v, i) => tarjeta(v, !i)).join("") : '<p class="nota">Hoy no encontré videos nuevos de tus temas. Prueba con otros temas o con el buscador.</p>'; }
     catch (e) { if (n === turno && c.isConnected) c.innerHTML = `<p class="nota">⚠ ${esc(e.message)}</p>`; }
@@ -103,7 +112,9 @@ const Videos = (() => {
     const c = q(".vi-res");
     try {
       const l = await buscarEn(f, t); if (n !== turno || !c.isConnected) return; let van = 5;
-      const pinta = () => { c.innerHTML = l.length ? `<div class="vi-lista">${l.slice(0, van).map(v => tarjeta(v)).join("")}</div>${van < l.length ? '<div class="pt-acciones"><button type="button" class="btn" data-mas>Cinco más</button></div>' : ""}` : `<p class="nota">Nada de más de 10 minutos con «${esc(t)}»${f === "libre" ? " entre los videos libres. Prueba en YouTube." : "."}</p>`; const b = $("[data-mas]", c); if (b) b.onclick = () => { van += 5; pinta(); }; };
+      /* los que salen se revisan mientras los miras: el que no trae video, o está en una página caída, se va solo */
+      const revisa = () => { if (f !== "libre") return; l.slice(0, van).forEach(v => { if (v._ok) return; v._ok = 1; archivosDe(v).then(x => x.l.length > 0, () => false).then(bien => { if (bien || n !== turno || !c.isConnected) return; malos.add(clave(v)); const i = l.indexOf(v), x = $(`[data-ver="${CSS.escape(clave(v))}"]`, c); if (i < 0) return; l.splice(i, 1); if (x) x.closest(".vi-t").remove(); if (l[van - 1]) { const li = $(".vi-lista", c); if (li) li.insertAdjacentHTML("beforeend", tarjeta(l[van - 1])); } else if (!l.length) pinta(); revisa(); }); }); };
+      const pinta = () => { revisa(); c.innerHTML = l.length ? `<div class="vi-lista">${l.slice(0, van).map(v => tarjeta(v)).join("")}</div>${van < l.length ? '<div class="pt-acciones"><button type="button" class="btn" data-mas>Cinco más</button></div>' : ""}` : `<p class="nota">Nada de más de 10 minutos con «${esc(t)}»${f === "libre" ? " entre los videos libres. Prueba en YouTube." : "."}</p>`; const b = $("[data-mas]", c); if (b) b.onclick = () => { van += 5; pinta(); }; };
       pinta();
     } catch (e) { if (n === turno && c.isConnected) c.innerHTML = `<p class="nota">⚠ ${esc(e.message)}</p>`; }
   }
@@ -136,18 +147,30 @@ const Videos = (() => {
     return { tocar: () => mandar("playVideo"), pausa: () => mandar("pauseVideo"), ir: s => { st.t = s; mandar("seekTo", [s, true]); }, vel: x => { st.rap = x; mandar("setPlaybackRate", [x]); }, volumen: x => { mandar(x ? "unMute" : "mute"); mandar("setVolume", [Math.round(x * 100)]); }, mudo: x => { st.callado = x; mandar(x ? "mute" : "unMute"); },
       get t() { return st.t + (st.estado === 1 ? Math.min(1.5, (performance.now() - st.cuando) / 1000) * st.rap : 0); }, get dur() { return st.dur; }, get quieto() { return st.estado !== 1; }, get callado() { return st.callado; }, get rap() { return st.rap; }, soltar: () => { clearInterval(t); w.removeEventListener("message", oir); f.src = "about:blank"; } };
   }
-  /* las calidades de un video libre, de mejor a peor */
+  /* las calidades de un video libre, de mejor a peor. Se guardan: con el mouse encima ya se van pidiendo, y al tocarlo parte altiro */
+  const fichas = new Map(), malos = new Set(), caidos = new Set();
+  function archivosDe(v) { const k = clave(v); if (!fichas.has(k)) { if (fichas.size > 80) fichas.clear(); const p = calidades(v); fichas.set(k, p); p.catch(() => fichas.delete(k)); } return fichas.get(k); }
+  function adelantarse(e) { const b = e.target.closest && e.target.closest("[data-ver]"), v = b && mostrados.get(b.dataset.ver); if (v && v.de !== "yt") archivosDe(v).catch(() => {}); }
   async function calidades(v) {
     if (v.de === "pt") {
-      const [uuid, host] = v.id.split("@"), d = await pedir("https://" + host + "/api/v1/videos/" + encodeURIComponent(uuid)), f = (d.files && d.files.length ? d.files : ((d.streamingPlaylists || [])[0] || {}).files || []).filter(x => /^https:/.test(x.fileUrl) && x.resolution.id).sort((a, b) => b.resolution.id - a.resolution.id);
-      return { l: f.map(x => ({ n: x.resolution.id, nombre: x.resolution.label || x.resolution.id + "p", url: x.fileUrl, baja: d.downloadEnabled ? x.fileDownloadUrl || x.fileUrl : "", tam: x.size })), licencia: (d.licence || {}).label || "", desc: d.description || "", pagina: d.url || "https://" + host + "/w/" + uuid, datos: { titulo: d.name, canal: (d.channel || {}).displayName, seg: d.duration } };
+      const [uuid, host] = v.id.split("@"); if (caidos.has(host)) throw new Error("su página no contesta"); let d; try { d = await pedir("https://" + host + "/api/v1/videos/" + encodeURIComponent(uuid), 7000); } catch (e) { if (!/^contestó \d/.test(e.message)) caidos.add(host); throw e; }
+      const pl = (d.streamingPlaylists || [])[0] || {}, orden = l => (l || []).filter(x => /^https:/.test(x.fileUrl) && x.resolution.id).sort((a, b) => b.resolution.id - a.resolution.id), web = orden(d.files), trozos = orden(pl.files), sonido = (pl.files || []).find(x => !x.resolution.id);
+      /* bajar: si viene con el sonido aparte, su página los junta */
+      const baja = x => (!d.downloadEnabled ? "" : x.hasAudio === false && sonido ? "https://" + host + "/download/videos/generate/" + encodeURIComponent(uuid) + "?videoFileIds=" + x.id + "&videoFileIds=" + sonido.id : x.fileUrl), archivo = x => ({ n: x.resolution.id, nombre: x.resolution.label || x.resolution.id + "p", url: x.fileUrl, baja: baja(x), tam: x.size });
+      let l = web.map(archivo), flujo = null;
+      /* en pedacitos (HLS): los lee el motor de Aló! (js/flujo.js). El iPhone lo entiende solo */
+      if (!l.length && /^https:/.test(pl.playlistUrl || "")) {
+        if (Flujo.puede()) { const c = await Flujo.calidades(pl.playlistUrl); flujo = c; l = c.map((x, i) => { const y = trozos.find(z => z.resolution.id === x.alto) || trozos[i]; return Object.assign(y ? archivo(y) : { tam: 0, baja: "" }, { n: x.alto, nombre: x.alto + "p", url: pl.playlistUrl, flujo: i }); }); }
+        else if (document.createElement("video").canPlayType("application/vnd.apple.mpegurl")) l = [{ n: 720, nombre: "Automática", url: pl.playlistUrl, baja: trozos[0] ? baja(trozos[0]) : "", tam: 0 }];
+      }
+      return { l, flujo, licencia: (d.licence || {}).label || "", desc: d.description || "", pagina: d.url || "https://" + host + "/w/" + uuid, datos: { titulo: d.name, canal: (d.channel || {}).displayName, seg: d.duration } };
     }
-    const d = await pedir("https://archive.org/metadata/" + encodeURIComponent(v.id)), f = (d.files || []).filter(x => /\.(mp4|webm|ogv)$/i.test(x.name) && !/sample|trailer/i.test(x.name)).map(x => ({ n: +x.height || 360, nombre: (x.height || 360) + "p", url: "https://archive.org/download/" + encodeURIComponent(v.id) + "/" + x.name.split("/").map(encodeURIComponent).join("/"), tam: +x.size || 0, seg: segDe(x.length) || +x.length || 0 })).sort((a, b) => b.n - a.n), m = d.metadata || {};
+    const d = await pedir("https://archive.org/metadata/" + encodeURIComponent(v.id)), f = (d.files || []).filter(x => /\.(mp4|webm|ogv)$/i.test(x.name) && !/sample|trailer/i.test(x.name)).map(x => ({ n: +x.height || 360, nombre: (x.height || 360) + "p", url: "https://archive.org/download/" + encodeURIComponent(v.id) + "/" + x.name.split("/").map(encodeURIComponent).join("/"), tam: +x.size || 0, seg: segDe(x.length) || +x.length || 0, listo: x.source === "derivative" && /\.mp4$/i.test(x.name) })).sort((a, b) => b.n - a.n || b.listo - a.listo), m = d.metadata || {};
     return { l: f.filter((x, i) => f.findIndex(y => y.n === x.n) === i).map(x => Object.assign(x, { baja: x.url })), licencia: /publicdomain/.test(m.licenseurl || "") ? "Dominio público" : m.licenseurl ? "Creative Commons" : "", desc: String(Array.isArray(m.description) ? m.description[0] : m.description || "").replace(/<[^>]+>/g, " "), pagina: "https://archive.org/details/" + encodeURIComponent(v.id), datos: { titulo: m.title, canal: String(m.creator || ""), seg: f[0] && f[0].seg } };
   }
 
   /* ---------- ver uno ---------- */
-  function soltar() { if (ver) { ver.recordar(true); ver.motor && ver.motor.soltar(); clearInterval(ver.reloj); clearTimeout(ver.dormir); ver = null; if (typeof Reproductor !== "undefined" && Reproductor.callar) Reproductor.callar(false); } }
+  function soltar() { if (ver) { ver.recordar(true); if (ver.flujo) ver.flujo.soltar(); ver.motor && ver.motor.soltar(); clearInterval(ver.reloj); clearTimeout(ver.espera); clearTimeout(ver.dormir); ver = null; if (typeof Reproductor !== "undefined" && Reproductor.callar) Reproductor.callar(false); } }
   async function verVideo(v0) {
     if (!v0 || !caja) return; soltar(); const n = ++turno, v = Object.assign({}, v0), k = clave(v), ya = mia.vistos[k] || {}, desde = v.desde || ya.pos > 30 && !(ya.dur && ya.pos > ya.dur - 60) ? v.desde || Math.max(0, ya.pos - 4) : 0;
     if (typeof Reproductor !== "undefined" && Reproductor.callar) Reproductor.callar(true);
@@ -157,6 +180,7 @@ const Videos = (() => {
         <div class="vi-bts"><span class="vi-reloj">0:00 / ${tiempo(v.seg)}</span><span class="vi-centro">${b("atras", G.atras, "Retroceder 10 s (J)")}<button type="button" class="wmp-play" data-c="play" title="Reproducir o pausar (K)" aria-label="Reproducir">${G.play}</button>${b("adel", G.adel, "Adelantar 10 s (L)")}${b("mudo", G.vol, "Silenciar (M)")}<input type="range" class="wmp-vol" min="0" max="100" value="${Almacen.leer("videosVol", 100)}" aria-label="Volumen"></span>
           <span class="vi-mas">${b("vel", "1×", "Velocidad (< y >)", "wmp-txt")}${b("ab", "A-B", "Repetir un pedazo: toca al principio y al final", "wmp-txt")}${b("marca", "🔖", "Marcar este momento (B)", "wmp-txt")}${v.de !== "yt" ? b("cal", "Auto", "Calidad", "wmp-txt") : ""}${b("dormir", "🌙", "Apagar solo", "wmp-txt")}${docDe(caja) === document && !esMovil() ? b("mini", "▣", "Chiquito en una esquina", "wmp-txt") : ""}${b("completa", G.completa, "Pantalla completa (F)")}</span></div></div>
       <div class="vi-info"><h2>${esc(v.titulo || "Video")}</h2><p class="vi-canal">${esc(v.canal || "")}</p><div class="vi-acc"><button type="button" class="btn" data-c="gusta" aria-pressed="${!!ya.gusta}">👍 Me gusta</button><button type="button" class="btn" data-c="despues" aria-pressed="${mia.guardados.some(x => clave(x) === k)}">🕒 Para después</button><button type="button" class="btn" data-c="mandar">${glifo("g-enviar", "")} Mandar</button>${v.de === "yt" ? '<button type="button" class="btn" data-c="musica">🎵 A mi música</button>' : ""}${v.de !== "yt" ? `<button type="button" class="btn" data-c="bajar" hidden>⬇ Descargar</button>` : ""}<a class="vi-fuera" target="_blank" rel="noopener" href="${v.de === "yt" ? "https://www.youtube.com/watch?v=" + encodeURIComponent(v.id) : "#"}">${v.de === "yt" ? "Ver en YouTube" : "Ver en su página"}</a></div><div class="vi-marcas"></div><p class="vi-desc"></p></div></div>`;
+    if (v.foto && v.de !== "yt") $("video", caja).poster = v.foto;
     const pant = q(".vi-pantalla"), linea = q(".wmp-buscar"), dice = t => { const x = q(".vi-dice"); if (!x) return; x.textContent = t; x.hidden = false; clearTimeout(dice.t); dice.t = setTimeout(() => { x.hidden = true; }, 2600); };
     let arrastra = false, ab = [], cortes = [], cal = null, cualCal = 0, partio = false;
     const cambio = (que, dato) => {
@@ -182,8 +206,9 @@ const Videos = (() => {
       else if (a === "dormir") menuDe(bt, [["En 15 minutos", 15], ["En 30 minutos", 30], ["En 1 hora", 60], ["Al terminar el video", 0], ["No apagar", -1]].map(([t, x]) => [t, () => { clearTimeout(ver.dormir); ver.finDuerme = x === 0; if (x > 0) ver.dormir = setTimeout(() => { if (ver) { ver.motor.pausa(); ver.recordar(true); } }, x * 60000); bt.setAttribute("aria-pressed", x >= 0); dice(x > 0 ? "Se apaga en " + x + " minutos. Buenas noches 🌙" : x ? "No se apaga solo" : "Se apaga al terminar"); }]));
       else if (a === "completa") { const w = v.de === "yt" ? pant : q(".vi-cine"), doc = docDe(w); (doc.fullscreenElement ? doc.exitFullscreen() : w.requestFullscreen ? w.requestFullscreen() : Promise.reject(new Error("no"))).catch(() => { if (m.v && m.v.webkitEnterFullscreen) m.v.webkitEnterFullscreen(); }); }
       else if (a === "mini") { const w = caja.closest(".ventana"); w.classList.toggle("vi-mini"); bt.setAttribute("aria-pressed", w.classList.contains("vi-mini")); }
-      else if (a === "cal") menuDe(bt, [["Automática", () => { ver.fija = false; bt.textContent = "Auto"; }]].concat(cal.l.map((x, i) => [x.nombre + (x.tam ? " · " + Math.round(x.tam / 1048576) + " MB" : ""), () => { ver.fija = true; poner(i); bt.textContent = x.nombre; }])));
-      else if (a === "bajar") menuDe(bt, cal.l.filter(x => x.baja).map(x => [x.nombre + (x.tam ? " · " + Math.round(x.tam / 1048576) + " MB" : ""), () => { const l = Object.assign(document.createElement("a"), { href: x.baja, download: (v.titulo || "video").replace(/[\\/:*?"<>|]/g, "") + ".mp4", target: "_blank", rel: "noopener" }); docDe(caja).body.appendChild(l); l.click(); l.remove(); dice("Descargando…"); }]));
+      else if (a === "cal") menuDe(bt, [["Automática", () => { ver.fija = false; if (ver.flujo) ver.flujo.automatica(); bt.textContent = "Auto"; }]].concat(cal.l.map((x, i) => [x.nombre + (x.tam ? " · " + Math.round(x.tam / 1048576) + " MB" : ""), () => { ver.fija = true; poner(i); bt.textContent = x.nombre; }])));
+      else if (a === "bajar" && bajandoV.has(k)) bajandoV.get(k).abort();
+      else if (a === "bajar") menuDe(bt, cal.l.filter(x => x.baja).map(x => [x.nombre + (x.tam ? " · " + Math.round(x.tam / 1048576) + " MB" : ""), () => descargar(x, v, vistaDe(caja))]));
       else if (a === "gusta") { const x = mia.vistos[k] || (mia.vistos[k] = base()); x.gusta = !x.gusta; if (x.gusta) mia.no[v.canalId] = 0; guardar(); bt.setAttribute("aria-pressed", x.gusta); }
       else if (a === "despues") { const i = mia.guardados.findIndex(x => clave(x) === k); if (i < 0) mia.guardados.unshift(ficha()); else mia.guardados.splice(i, 1); mia.guardados = mia.guardados.slice(0, 60); guardar(); bt.setAttribute("aria-pressed", i < 0); }
       else if (a === "mandar" && window.aloMandarTexto) { const s = m ? Math.floor(m.t) : 0; window.aloMandarTexto((v.titulo ? v.titulo + "\n" : "") + (v.de === "yt" ? "https://youtu.be/" + v.id + (s > 20 ? "?t=" + s : "") : (cal && cal.pagina) || ""), v.titulo || "el video"); }
@@ -203,16 +228,38 @@ const Videos = (() => {
       if (!v.titulo) pedir("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + v.id)).then(r => { if (ver && ver.n === n) datos({ titulo: r.title, canal: r.author_name }); }).catch(() => {});
       return;
     }
-    function poner(i) { const m = ver.motor, x = cal.l[i], t = m ? m.t : desde, va = !m || !m.quieto; cualCal = i; const el = $("video", pant); if (!m) ver.motor = motorVideo(pant, cambio); el.src = x.url; el.onloadedmetadata = () => { if (t) el.currentTime = t; if (va) el.play().catch(() => {}); pintarMarcas(); }; }
-    try { cal = await calidades(v); if (!ver || ver.n !== n) return; if (!cal.l.length) throw new Error("Este video no trae un archivo que se pueda ver aquí."); }
-    catch (e) { if (ver && ver.n === n) pant.innerHTML = `<p class="nota">⚠ ${esc(e.message)}</p>`; return; }
+    /* no partió: se dice, y se ofrece seguir con otro. Nunca un cuadro negro */
+    const noPartio = t => { if (!ver || ver.n !== n) return; clearTimeout(ver.espera); malos.add(k); if (ver.flujo) { ver.flujo.soltar(); ver.flujo = null; } const otro = [...mostrados.values()].find(x => x.de !== "yt" && clave(x) !== k && !malos.has(clave(x))); pant.innerHTML = `<div class="vi-nopartio"><p>${esc(t)}</p>${otro ? '<button type="button" class="btn-aero" data-otro>Ver otro parecido</button>' : ""}<button type="button" class="btn" data-reintenta>Probar de nuevo</button></div>`; const o = $("[data-otro]", pant); if (o) o.onclick = () => verVideo(otro); $("[data-reintenta]", pant).onclick = () => { malos.delete(k); fichas.delete(k); verVideo(v0); }; };
+    const vigilar = () => { clearTimeout(ver.espera); ver.espera = setTimeout(() => { const el = $("video", pant); if (!ver || ver.n !== n || !el || partio && el.currentTime > desde || el.readyState > 2 || el.paused && el.readyState > 1) return; if (!ver.flujo && cualCal < cal.l.length - 1) { poner(cualCal + 1); dice("Va lento: probando en " + cal.l[cualCal].nombre); } else noPartio("Este video no quiso partir: su página está lenta o caída."); }, 9000); };
+    function poner(i) {
+      const x = cal.l[i]; if (ver.flujo) { cualCal = i; return ver.flujo.cambiar(x.flujo); } vigilar();
+      const m = ver.motor, t = m ? m.t : desde, va = !m || !m.quieto; cualCal = i; const el = $("video", pant); if (!m) ver.motor = motorVideo(pant, cambio);
+      if (x.flujo != null) { ver.flujo = Flujo.abrir(el, cal.flujo, x.flujo, { desde: t, tope, alCambiar: n => { cualCal = cal.l.findIndex(y => y.flujo === n); }, alFallar: () => noPartio("Este video se cortó: su página dejó de contestar.") }); if (va) el.play().catch(() => {}); el.addEventListener("loadedmetadata", pintarMarcas, { once: true }); return; }
+      el.src = x.url; el.onloadedmetadata = () => { if (t) el.currentTime = t; if (va) el.play().catch(() => {}); pintarMarcas(); }; }
+    try { cal = await archivosDe(v); if (!ver || ver.n !== n) return; if (!cal.l.length) throw new Error("no trae un archivo que se pueda ver"); }
+    catch (e) { if (ver && ver.n === n) noPartio("Este video no se puede ver ahora: " + (e.name === "AbortError" || e.name === "TypeError" ? "su página no contesta" : /^contestó \d/.test(e.message) ? "su página está con problemas" : e.message) + "."); return; }
     const esp = $(".vi-espera", pant), el = $("video", pant); datos(cal.datos); const red = navigator.connection || {}, tope = red.saveData ? 360 : red.downlink && red.downlink < 3 ? 480 : esMovil() ? 720 : 1080;
     q(".vi-fuera").href = cal.pagina; q("[data-c=bajar]").hidden = !cal.l.some(x => x.baja); q(".vi-desc").textContent = (cal.licencia ? "Licencia: " + cal.licencia + ". " : "") + cal.desc.slice(0, 700);
-    el.volume = Almacen.leer("videosVol", 100) / 100; el.addEventListener("playing", () => { if (esp) esp.remove(); }); el.addEventListener("error", () => { if (!ver || ver.n !== n) return; if (cualCal < cal.l.length - 1) poner(cualCal + 1); else dice("No se pudo reproducir este video."); });
+    el.volume = Almacen.leer("videosVol", 100) / 100; el.addEventListener("playing", () => { if (esp) esp.remove(); /* solo se oye: su formato de imagen no lo entiende este equipo */ setTimeout(() => { if (!ver || ver.n !== n || el.videoHeight || el.readyState < 2) return; if (!ver.flujo && cualCal < cal.l.length - 1) poner(cualCal + 1); else noPartio("Este video viene en un formato que este equipo no puede mostrar."); }, 700); }); el.addEventListener("error", () => { if (!ver || ver.n !== n) return; if (!ver.flujo && cualCal < cal.l.length - 1) poner(cualCal + 1); else noPartio("Este video no se pudo reproducir."); });
     /* si se corta dos veces en medio minuto, baja un poco la calidad y sigue en el mismo segundo */
-    el.addEventListener("waiting", () => { if (!ver || ver.n !== n || !partio || ver.fija || el.seeking) return; const z = Date.now(); cortes = cortes.filter(x => z - x < 30000).concat(z); if (cortes.length >= 2 && cualCal < cal.l.length - 1) { cortes = []; poner(cualCal + 1); dice("Bajé a " + cal.l[cualCal].nombre + " para que no se corte"); } });
-    poner(Math.max(0, cal.l.findIndex(x => x.n <= tope)));
+    el.addEventListener("waiting", () => { if (!ver || ver.n !== n || !partio || ver.fija || ver.flujo || el.seeking) return; const z = Date.now(); cortes = cortes.filter(x => z - x < 30000).concat(z); if (cortes.length >= 2 && cualCal < cal.l.length - 1) { cortes = []; poner(cualCal + 1); dice("Bajé a " + cal.l[cualCal].nombre + " para que no se corte"); } });
+    /* para partir: la mejor que aguante tu conexión, y que no pese una locura (los originales a veces vienen a 20 megas por segundo) */
+    const ligera = x => !x.tam || !v.seg || x.tam * 8 / v.seg < 6e6, cual = cal.l.findIndex(x => x.n <= tope && ligera(x)); poner(cual >= 0 ? cual : cal.l.length - 1);
     if (navigator.mediaSession) try { navigator.mediaSession.metadata = new MediaMetadata({ title: v.titulo || "Video", artist: v.canal || "Aló!", artwork: v.foto ? [{ src: v.foto }] : [] }); } catch (e) { /* sin carátula */ }
+  }
+  /* guardar un video. En el PC va directo al disco mientras baja (aunque pese gigas); donde no se puede, se junta y se entrega entero */
+  const bajandoV = new Map();
+  async function descargar(x, v, w) {
+    const nombre = (v.titulo || "video").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 110) + "." + ((/\.(mp4|webm|ogv)(?:$|\?)/i.exec(x.baja) || [])[1] || "mp4").toLowerCase(), k = clave(v); if (bajandoV.has(k)) return bajandoV.get(k).abort();
+    const c = new AbortController(), cuenta2 = t => { const b = caja && ver && clave(ver.v) === k && q("[data-c=bajar]"); if (b) b.textContent = t; }; let disco = null;
+    try {
+      if (w.showSaveFilePicker) disco = await (await w.showSaveFilePicker({ suggestedName: nombre })).createWritable();
+      bajandoV.set(k, c); cuenta2("Bajando… 0 %"); const r = await fetch(x.baja, { signal: c.signal, referrerPolicy: "no-referrer" }); if (!r.ok) throw new Error("su página contestó " + r.status);
+      const total = +r.headers.get("content-length") || x.tam || 0, l = r.body.getReader(), partes = []; let va = 0, antes = 0; if (!disco && total > 6e8) { l.cancel(); throw new Error("pesa " + Math.round(total / 1048576) + " MB: elige una calidad más baja, o bájalo en el PC"); }
+      for (;;) { const { done, value } = await l.read(); if (done) break; if (disco) await disco.write(value); else partes.push(value); va += value.length; if (Date.now() - antes > 400) { antes = Date.now(); cuenta2("Bajando… " + (total ? Math.min(99, Math.round(va / total * 100)) + " %" : Math.round(va / 1048576) + " MB") + " ✕"); } }
+      if (disco) { await disco.close(); disco = null; } else Medios.guardar(new Blob(partes, { type: r.headers.get("content-type") || "video/mp4" }), nombre);
+      App.toast({ titulo: "Video guardado", texto: nombre, dura: 6000 });
+    } catch (e) { if (disco) disco.abort().catch(() => {}); if (e.name === "AbortError") App.toast({ mini: true, titulo: "Descarga cancelada", dura: 2500 }); else App.toast({ titulo: "No se pudo descargar", texto: e.message + ".", dura: 8000 }); } finally { bajandoV.delete(k); cuenta2("⬇ Descargar"); }
   }
   /* el menú chico de los botones, en la ventana que sea */
   function menuDe(b, l) {
@@ -220,5 +267,5 @@ const Videos = (() => {
     (doc.fullscreenElement || doc.body).appendChild(m); m.style.left = Math.max(6, Math.min(r.left, w.innerWidth - m.offsetWidth - 6)) + "px"; m.style.top = Math.max(6, r.top - m.offsetHeight - 6) + "px"; const fuera = e => { if (!m.contains(e.target)) quitar(); }, quitar = () => { m.remove(); doc.removeEventListener("pointerdown", fuera, true); };
     setTimeout(() => doc.addEventListener("pointerdown", fuera, true), 0); m.onclick = e => { const x = e.target.closest("[data-i]"); if (x) { quitar(); l[+x.dataset.i][1](); } };
   }
-  return { abrir, tiempo, _: { mia, segDe, puntaje, get ver() { return ver; } } };
+  return { abrir, tiempo, _: { buscarLibres, mia, segDe, puntaje, get ver() { return ver; } } };
 })();

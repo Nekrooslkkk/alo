@@ -48,6 +48,18 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.10: lo que reportó Vicente, segunda vuelta
+- **Emoticonos en píxeles**, dibujados aquí, y animados como los de antes. El panel ahora trae cientos de emojis en pestañas, y **puedes reaccionar con cualquiera** (el «＋»).
+- **Taller de stickers:** «✂️ Hacer un sticker» en el menú de una foto o en el panel. Recortas con el dedo, le sacas el fondo, le pones borde y texto, y se manda.
+- **Mandar por varias apps:** en el chat de alguien que uniste hay una pestaña por app con sus mensajes, y «📣 Mandar por todas a la vez».
+- **Si un mensaje no sale**, dice «No salió. Mándalo de nuevo», y es un botón. Los stickers se intentan hasta tres veces solos.
+- **El zumbido hace vibrar el celu** aunque Aló! esté cerrada (necesita la app de Android nueva: se actualiza sola).
+- **El Estudio cambia el tono en vivo,** sin chirridos y sin dejarte sin sonido.
+- **Videos «Sin anuncios», con motor propio** (`js/flujo.js`): antes demoraban 20 segundos o no partían; ahora, 2. Saltan sin esperar, la calidad se acomoda a tu conexión, el que no se
+  puede ver desaparece solo de la lista, y **se descargan** (en el PC, directo al disco).
+- **Música:** el buscador se instala por la mitad y parte más rápido, si se corta la conexión sigue donde iba, y **desde el celu** se lo pide solo a tu PC.
+- **Ordenar mis contactos** ya no muestra a la gente de muestra.
+
 ## Lo nuevo de la 0.9.9: el mapa, después de usarlo en la calle
 - **Micros en vivo:** en cada paradero sale qué viene, en cuántos minutos, a cuántos metros y su patente, y **se ven moverse en el mapa**. También en el recorrido completo, en la
   ruta que elegiste («la 507 llega en 3 min; la de antes no la alcanzas») y mientras vas en camino. Son los datos de «¿Cuándo llega?» de red.cl, y avisa si un paradero está inhabilitado.

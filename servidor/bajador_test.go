@@ -1,10 +1,22 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -109,5 +121,124 @@ func TestBajadorReal(t *testing.T) {
 			peso = i.Size()
 		}
 		t.Logf("%s → %+v (%d KB)", u, *x, peso/1024)
+	}
+}
+
+/* 0.9.10: se instala la carpeta (parte más rápido), si la conexión se corta sigue donde iba, y nada se escribe fuera de su carpeta */
+func TestBajadorInstala(t *testing.T) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("solo en linux amd64")
+	}
+	paquete := func(l map[string]string) []byte {
+		var b bytes.Buffer
+		z := zip.NewWriter(&b)
+		for n, c := range l {
+			f, _ := z.Create(n)
+			_, _ = f.Write([]byte(c))
+		}
+		z.Close()
+		return b.Bytes()
+	}
+	relleno := make([]byte, 300<<10)
+	_, _ = rand.Read(relleno)
+	yt, deno := paquete(map[string]string{"yt-dlp_linux": "#!/bin/sh\necho hola\n", "_internal/base.bin": string(relleno)}), paquete(map[string]string{"deno": "x"})
+	hu := func(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
+	var mu sync.Mutex
+	pedidos, caidas := []string{}, 0
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		pedidos = append(pedidos, r.URL.Path+" "+r.Header.Get("Range"))
+		switch {
+		case strings.HasSuffix(r.URL.Path, "SHA2-256SUMS"):
+			_, _ = w.Write([]byte(hu(yt) + "  yt-dlp_linux.zip\n"))
+		case strings.HasSuffix(r.URL.Path, "/yt/yt-dlp_linux.zip"):
+			if caidas++; caidas == 1 { // manda un pedazo y se corta
+				w.Header().Set("Content-Length", strconv.Itoa(len(yt)))
+				_, _ = w.Write(yt[:100<<10])
+				panic(http.ErrAbortHandler)
+			}
+			http.ServeContent(w, r, "x.zip", time.Time{}, bytes.NewReader(yt))
+		case strings.HasSuffix(r.URL.Path, ".sha256sum"):
+			_, _ = w.Write([]byte(hu(deno) + "  deno-x86_64-unknown-linux-gnu.zip\n"))
+		default:
+			http.ServeContent(w, r, "x.zip", time.Time{}, bytes.NewReader(deno))
+		}
+	}))
+	defer web.Close()
+	a, d, e := urlYtdlp, urlDeno, esperaBajada
+	urlYtdlp, urlDeno, esperaBajada = web.URL+"/yt/", web.URL+"/deno/", time.Millisecond
+	defer func() { urlYtdlp, urlDeno, esperaBajada = a, d, e }()
+	b := nuevoBajador(t.TempDir())
+	_ = os.MkdirAll(b.dir, 0o755)
+	_ = os.WriteFile(filepath.Join(b.dir, "yt-dlp"), []byte("el de antes"), 0o755)
+	if !b.listo() {
+		t.Fatal("el de antes de la 0.9.10 sigue sirviendo mientras llega el nuevo")
+	}
+	if err := b.instalar(); err != nil {
+		t.Fatal(err)
+	}
+	if sale, err := exec.Command(b.ruta()).Output(); err != nil || string(sale) != "hola\n" {
+		t.Fatalf("no parte: %s %v", sale, err)
+	}
+	if !slices.ContainsFunc(pedidos, func(p string) bool { return strings.HasPrefix(p, "/yt/yt-dlp_linux.zip bytes=") }) {
+		t.Fatalf("no siguió donde quedó: %q", pedidos)
+	}
+	if _, err := os.Stat(filepath.Join(b.dir, "yt-dlp")); err == nil {
+		t.Fatal("dejó el programa viejo")
+	}
+	n := len(pedidos)
+	if err := b.instalar(); err != nil || len(pedidos) != n+1 {
+		t.Fatalf("si ya está al día, solo mira la lista: %v %q", err, pedidos[n:])
+	}
+	malo := filepath.Join(t.TempDir(), "malo.zip")
+	_ = os.WriteFile(malo, paquete(map[string]string{"../afuera": "x"}), 0o600)
+	if err := sacarTodo(malo, filepath.Join(filepath.Dir(malo), "d")); err == nil {
+		t.Fatal("un paquete escribió fuera de su carpeta")
+	}
+}
+
+/* el celu no corre yt-dlp: se lo pide a tu PC, con la sesión del enlace y no con la suya */
+func TestBajadorDelPC(t *testing.T) {
+	pc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer del-pc" || r.URL.Query().Has("access_token") {
+			t.Errorf("sesión equivocada: %q %s", r.Header.Get("Authorization"), r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"q":"` + r.URL.Query().Get("q") + `"}`))
+	}))
+	s := &Servidor{bajador: &Bajador{dir: t.TempDir()}, enlace: &Enlace{d: datosEnlace{HS: pc.URL, Token: "del-pc"}}}
+	if s.bajador.puede() { // en los PC de prueba sí puede: ahí no se le pide a nadie
+		if s.bajadorDelPC(httptest.NewRecorder(), httptest.NewRequest("GET", "/_alo/bajador", nil)) {
+			t.Fatal("un PC que puede no le pide a otro")
+		}
+		noPuede = true
+		defer func() { noPuede = false }()
+	}
+	w := httptest.NewRecorder()
+	if !s.bajadorDelPC(w, httptest.NewRequest("GET", "/_alo/bajador/buscar?q=tren&access_token=del-celu", nil)) || w.Body.String() != `{"q":"tren"}` {
+		t.Fatalf("no llegó: %d %s", w.Code, w.Body)
+	}
+	pc.Close()
+	w = httptest.NewRecorder()
+	if !s.bajadorDelPC(w, httptest.NewRequest("GET", "/_alo/bajador", nil)) || w.Code != 502 || !strings.Contains(w.Body.String(), "ALO_SIN_PC") {
+		t.Fatalf("con el PC apagado hay que decirlo: %d %s", w.Code, w.Body)
+	}
+}
+
+/* con internet: ALO_REAL_INSTALA=1 go test -run BajadorInstalaReal .   Solo GitHub: no le pide nada a YouTube */
+func TestBajadorInstalaReal(t *testing.T) {
+	if os.Getenv("ALO_REAL_INSTALA") == "" {
+		t.Skip("necesita internet")
+	}
+	b, z := nuevoBajador(t.TempDir()), time.Now()
+	if err := b.instalar(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("instalado en %v", time.Since(z).Round(100*time.Millisecond))
+	for range 2 {
+		z = time.Now()
+		sale, err := exec.Command(b.ruta(), "--ignore-config", "--version").Output()
+		t.Logf("parte en %v: %s %v", time.Since(z).Round(time.Millisecond), bytes.TrimSpace(sale), err)
 	}
 }

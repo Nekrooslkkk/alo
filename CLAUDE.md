@@ -157,6 +157,14 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.10: emoticonos, stickers, videos y música
+- **Emoticonos:** se dibujan en `scripts/emoticonos.js`, que escribe `js/emo-pixel.js` (no se edita a mano). Son propios: nada copiado de Microsoft.
+- **El Estudio arma su circuito una vez** (`armar`, un solo vuelo) y nunca desconecta nada andando. Una perilla nueva cambia un número, no rearma.
+- **Videos sin anuncios:** todo lo que se muestra pasa por `archivosDe`. Si agregas otra fuente, que pida solo lo que trae un archivo que se ve, y que diga cuándo falla (`noPartio`).
+- **`js/flujo.js`** es el motor de video (HLS con Media Source, sin librerías). `test/fijas/hls` trae un video en pedacitos con el sonido aparte, como los de verdad.
+- **yt-dlp:** `yt-dlp.txt` dice cuál carpeta es la vigente. Los celus no lo corren: `bajadorDelPC` le pasa el pedido al PC enlazado.
+- **Canales de avisos de Android:** no se pueden cambiar después de creados. Si hay que cambiar la vibración o el sonido, canal nuevo y borrar el viejo.
+
 ### 0.9.9: el mapa
 - **Lugares:** `mapa/lugares-AAMM.json.gz` lo arma `scripts/mapa/lugares.py` (OpenStreetMap + listas de cadenas de AllThePlaces + Overture). Rehacerlo cada uno o dos meses: archivo con
   otro nombre, y cambiar `LUGARES` y `PESOS` en `js/mapa/hilo.js`. Una marca que murió va en `MUERTAS`, **con su fuente**. No confíes en una sola base.

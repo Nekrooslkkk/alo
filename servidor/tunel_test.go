@@ -234,7 +234,12 @@ func TestTunel(t *testing.T) {
 	}
 	for i := 0; ; i++ {
 		s.tunel.mu.Lock()
-		n, viva := len(s.tunel.equipos), len(s.tunel.vivas)-len(s.tunel.vivas["pareo"]) // la del código la cierra el celu
+		n, viva := len(s.tunel.equipos), 0
+		for id, l := range s.tunel.vivas {
+			if id != "pareo" { // la del código la cierra el celu
+				viva += max(1, len(l))
+			}
+		}
 		s.tunel.mu.Unlock()
 		if n == 0 && viva == 0 {
 			break
@@ -243,6 +248,28 @@ func TestTunel(t *testing.T) {
 			t.Fatalf("la llave sigue ahí después de cerrar la sesión de %s", r.Disp)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+/* 0.9.10: cerrar la sesión justo cuando el equipo se está conectando (o cerrando). Antes, a veces, quedaba anotado: la prueba de arriba fallaba 1 de cada 3 */
+func TestTunelCarrera(t *testing.T) {
+	x := &Tunel{s: &Servidor{carpeta: t.TempDir()}, equipos: map[string]*EquipoTunel{}, vivas: map[string][]*webrtc.PeerConnection{}, cambio: make(chan struct{})}
+	e, a, b := &EquipoTunel{ID: "1", Dispositivo: "D"}, &webrtc.PeerConnection{}, &webrtc.PeerConnection{}
+	x.equipos["1"] = e
+	if !x.entro(e, a) || len(x.vivas["1"]) != 1 {
+		t.Fatal("un equipo con llave entra")
+	}
+	delete(x.equipos, "1") // le cerraron la sesión: se olvida la llave y se cortan sus conexiones
+	delete(x.vivas, "1")
+	x.salio(e, a)
+	if _, ya := x.vivas["1"]; ya {
+		t.Fatal("al cerrarse volvió a anotarse")
+	}
+	if x.entro(e, b) || len(x.vivas) != 0 {
+		t.Fatal("entró un equipo sin llave")
+	}
+	if !x.entro(&EquipoTunel{ID: "pareo", codigo: "ABC"}, b) {
+		t.Fatal("el que recién se vincula con su código sí entra")
 	}
 }
 

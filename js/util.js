@@ -1,6 +1,6 @@
 /* ALÓ! · util.js — ayudas chicas que usa todo el resto. */
 "use strict";
-const VERSION = "0.9.9";
+const VERSION = "0.9.10";
 /* 0.9.2 · en Windows cada ventana de Aló! es una ventana de verdad, con su propio documento (js/afuera.js). Sin decir dónde, se busca en todos */
 const DOCS = new Set();
 let docAhora = document;

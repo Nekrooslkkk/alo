@@ -9,7 +9,7 @@ curl -s -o /dev/null http://localhost:8731/ || { (nohup python3 test/estatico.py
 una() { local n=$1 i r; mkdir -p "$SALIDAS/$n"; i=$(date +%s); SALIDA="$SALIDAS/$n" timeout 420 node "test/prueba_$n.js" > "$SALIDAS/$n.log" 2>&1; r=$?
   echo "$([ $r = 0 ] && echo ✔ || echo ✘) $n: $(grep -c '^ *OK' "$SALIDAS/$n.log") bien, $(grep -c '^ *FALLA ' "$SALIDAS/$n.log") mal, $(( $(date +%s) - i )) s" | tee -a "$SALIDAS/resumen.txt"; }
 export -f una
-[ $# = 0 ] && set -- servidor puentes ui paseo ventanas ocho reproductor estudio mapa rutas viaje vivo entrada compartido 095 carga tunel igual actualizar publicar instagram nueve motor aviso_pc musica disquera videos unir primero doctor
+[ $# = 0 ] && set -- servidor puentes ui paseo ventanas ocho reproductor estudio mapa rutas viaje vivo entrada compartido 095 carga tunel igual actualizar publicar instagram nueve motor aviso_pc musica disquera videos unir primero doctor diez
 # las que miden velocidad van solas al final: acompañadas, miden a las demás
 SOLAS=" carga "; JUNTAS=(); AL_FINAL=(); for n in "$@"; do [[ $SOLAS == *" $n "* ]] && AL_FINAL+=("$n") || JUNTAS+=("$n"); done
 [ ${#JUNTAS[@]} = 0 ] || printf '%s\n' "${JUNTAS[@]}" | xargs -P3 -I{} bash -c 'una {}'

@@ -35,6 +35,11 @@ description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram,
 - Lo que depende de internet se prueba **varias veces** antes de publicar: YouTube rechazaba 1 de cada 3 búsquedas, y con una sola prueba parecía perfecto.
 - Una prueba nueva tiene que **fallar con la versión anterior**. Compruébalo (`git archive` a otra carpeta y otro puerto): una mía hacía clic en el lugar equivocado.
 
+- Un dato con «98 % de seguridad» estaba malo (los Ekono que cerraron). → Ninguna fuente sola: se cruzan, y manda la de la misma empresa.
+- Rearmar el audio en cada movimiento de una perilla lo mató. → Lo que está sonando se arma una vez; después solo cambian números.
+- La prueba de los videos usaba un archivo entero, y los de verdad vienen en pedacitos: nunca partían. → Antes de publicar algo que usa internet, úsalo con lo real y **mide cuánto demora**.
+- Mostré videos sin mirar si traían archivo. → Lo que se ofrece, se revisa antes. Y si igual falla, se dice y se ofrece otro.
+
 **Entender mal lo que pidió**
 - Pidió descargar música y le hice una tienda de discos libres; quería cualquier canción. → Haz lo que pidió, no una versión más chica. Si hay un límite, dilo en una frase y ofrece lo más cercano.
 - Hice ventanas «externas» que eran dibujos adentro de la app. → Si la palabra puede ser dos cosas, la más literal.

@@ -40,15 +40,15 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 29 | **Mapa, con énfasis:** los lugares están viejos (salía un Ekono donde hay un Líder Express). Actualizado y correcto: «mejor que Google Maps» | 👀 0.9.9: tres fuentes cruzadas, sin marcas muertas, con horario y corrección a mano |
 | 30 | **Mapa, al ir en camino:** no se puede girar ni inclinar la cámara; tocar una micro devolvía todo para atrás; el GPS a veces apunta para el lado que no es | 👀 0.9.9: falta su prueba en la calle |
 | 31 | **Micros en vivo**, moviéndose en el mapa, si los datos están libres | 👀 0.9.9: con los datos de red.cl. Falta su prueba en la calle |
-| 32 | Videos: que carguen rápido y sin fallar, en un visor propio y **sin anuncios**; que se vean buenos; poder descargarlos | ⬜ |
-| 33 | Motor propio en vez de yt-dlp: sin instalar nada, más rápido al buscar y al bajar, y que ande en el celu (Android y iPhone). La instalación dijo «no hay internet o GitHub no contesta» | ⬜ |
-| 34 | Estudio: bajar semitonos no cambió en vivo, chirrió y dejó sin sonido la música | ⬜ |
-| 35 | Llamadas grupales de WhatsApp, también con el botón en los grupos | ⬜ |
-| 36 | Zumbido con Aló! cerrado: que el celu vibre, no solo el aviso | ⬜ |
-| 37 | Más emojis, también en las reacciones, y los de MSN mejor hechos: pixelados, como los de verdad | ⬜ |
-| 38 | Un mensaje que falló: «Mándalo de nuevo» con su botón, no el error técnico | ⬜ |
-| 39 | Ordenar contactos mostraba los de muestra: solo los de verdad | ⬜ |
-| 40 | Al cambiar de app en «Se envía por», mostrar los mensajes de esa app. Y poder mandar a varias a la vez | ⬜ |
-| 41 | Stickers: uno no se mandó. Crear stickers al tiro, como el botón de Instagram | ⬜ |
+| 32 | Videos: que carguen rápido y sin fallar, en un visor propio y **sin anuncios**; que se vean buenos; poder descargarlos | 👀 0.9.10: «Sin anuncios» con motor de video propio (parten en 2 s; antes 20 o nunca), revisados antes, con descarga. YouTube **sigue con su reproductor y sus anuncios**: al pedirle un video sin él contesta «confirma que no eres un bot» |
+| 33 | Motor propio en vez de yt-dlp: sin instalar nada, más rápido al buscar y al bajar, y que ande en el celu (Android y iPhone). La instalación dijo «no hay internet o GitHub no contesta» | 🔨 0.9.10: motor propio probado y descartado (YouTube lo toma por un bot). Se quedó yt-dlp, pero se instala más liviano, retoma si se corta, parte en la mitad del tiempo, y el celu se lo pide a tu PC |
+| 34 | Estudio: bajar semitonos no cambió en vivo, chirrió y dejó sin sonido la música | 👀 0.9.10 |
+| 35 | Llamadas grupales de WhatsApp, también con el botón en los grupos | ⬜ En camino: la librería de llamadas ya lo trae, en modo experimental |
+| 36 | Zumbido con Aló! cerrado: que el celu vibre, no solo el aviso | 👀 0.9.10: falta probarlo en su celu |
+| 37 | Más emojis, también en las reacciones, y los de MSN mejor hechos: pixelados, como los de verdad | 👀 0.9.10 |
+| 38 | Un mensaje que falló: «Mándalo de nuevo» con su botón, no el error técnico | 👀 0.9.10 |
+| 39 | Ordenar contactos mostraba los de muestra: solo los de verdad | 👀 0.9.10 |
+| 40 | Al cambiar de app en «Se envía por», mostrar los mensajes de esa app. Y poder mandar a varias a la vez | 👀 0.9.10: una pestaña por app, y «Mandar por todas a la vez» |
+| 41 | Stickers: uno no se mandó. Crear stickers al tiro, como el botón de Instagram | 👀 0.9.10: taller de stickers y tres intentos. La causa del que falló no se sabe |
 | 42 | Idea a muy futuro: un **sistema operativo propio**, distinto de los clásicos (como lo fue TempleOS, pero en nuestra versión). Solo anotado | idea |
 

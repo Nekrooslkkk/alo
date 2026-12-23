@@ -33,6 +33,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -324,6 +325,32 @@ func (t *Tunel) atender(buzon, tema, txt string) {
 	}
 }
 
+/* se conectó. Si mientras se conectaba le cerraron la sesión, no entra (los que recién se vinculan, con código, todavía no están en la lista) */
+func (t *Tunel) entro(e *EquipoTunel, pc *webrtc.PeerConnection) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if e.codigo == "" && t.equipos[e.ID] == nil {
+		return false
+	}
+	e.Visto = ahoraMs()
+	l := append(t.vivas[e.ID], pc)
+	if len(l) > 4 { // uno que se quedó pegado
+		go l[0].Close()
+		l = l[1:]
+	}
+	t.vivas[e.ID] = l
+	return true
+}
+
+func (t *Tunel) salio(e *EquipoTunel, pc *webrtc.PeerConnection) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.vivas[e.ID] = slices.DeleteFunc(t.vivas[e.ID], func(x *webrtc.PeerConnection) bool { return x == pc })
+	if len(t.vivas[e.ID]) == 0 { // sin esto, al cerrarse volvía a anotar a un equipo ya olvidado
+		delete(t.vivas, e.ID)
+	}
+}
+
 func (t *Tunel) contestar(e *EquipoTunel, oferta string) (string, error) {
 	aj := webrtc.SettingEngine{}
 	aj.DetachDataChannels()
@@ -340,27 +367,13 @@ func (t *Tunel) contestar(e *EquipoTunel, oferta string) (string, error) {
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
 		switch st {
 		case webrtc.PeerConnectionStateConnected:
-			t.mu.Lock()
-			e.Visto = ahoraMs()
-			l := append(t.vivas[e.ID], pc)
-			if len(l) > 4 { // uno que se quedó pegado
-				go l[0].Close()
-				l = l[1:]
+			if !t.entro(e, pc) {
+				go pc.Close()
 			}
-			t.vivas[e.ID] = l
-			t.mu.Unlock()
 		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
 			cancelar()
 			go pc.Close()
-			t.mu.Lock()
-			q := []*webrtc.PeerConnection{}
-			for _, x := range t.vivas[e.ID] {
-				if x != pc {
-					q = append(q, x)
-				}
-			}
-			t.vivas[e.ID] = q
-			t.mu.Unlock()
+			t.salio(e, pc)
 		}
 	})
 	time.AfterFunc(40*time.Second, func() { // si no se alcanzó a conectar, no queda colgado
@@ -692,8 +705,9 @@ func (t *Tunel) olvidar(dispositivo string) {
 	defer t.mu.Unlock()
 	for id, e := range t.equipos {
 		if e.Dispositivo == dispositivo {
+			/* la llave ya no sirve desde ahora; el cable se corta un poco después, para que alcance a llegar el «listo» de quien cerró su sesión desde ahí */
 			for _, pc := range t.vivas[id] {
-				go pc.Close()
+				time.AfterFunc(1500*time.Millisecond, func() { _ = pc.Close() })
 			}
 			delete(t.vivas, id)
 			delete(t.equipos, id)
