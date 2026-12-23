@@ -141,10 +141,16 @@ func (c *Client) aloConfigurar(ctx context.Context, subida string, ancho, alto i
 	} else {
 		h := c.aloCabecerasWeb()
 		h.Set("content-type", "application/x-www-form-urlencoded")
-		f := url.Values{"upload_id": {subida}, "caption": {""}}
-		_, cuerpo, err = c.http.MakeRequest(ctx, c.GetEndpoint("base_url")+"/api/v1/web/create/configure_to_story/", http.MethodPost, h, []byte(f.Encode()), types.FORM)
+		h.Set("sec-fetch-site", "same-origin")
+		f := url.Values{"upload_id": {subida}, "caption": {""}, "source_type": {"library"}, "configure_mode": {"1"}}
+		/* 0.9.5: «web/create/configure_to_story» ya no existe (da 404 hasta sin cuenta); esta sí, pero con una sesión web Instagram casi
+		   nunca deja. Si no quiere, se dice la verdad: hay que renovar la conexión, y queda con la sesión de la app */
+		_, cuerpo, err = c.http.MakeRequest(ctx, c.GetEndpoint("base_url")+"/api/v1/media/configure_to_story/", http.MethodPost, h, []byte(f.Encode()), types.FORM)
 		if err != nil {
 			c.checkResponseError(err)
+			if e := aloEnChileno(err, cuerpo); e == err {
+				return "", cuerpo, ErrAloRenovar
+			}
 		}
 	}
 	if err != nil {
@@ -184,6 +190,9 @@ func (c *Client) aloCabecerasWeb() http.Header {
 	h.Set("sec-fetch-site", "same-site")
 	return h
 }
+
+/* la sesión es de las antiguas (web): recibe y manda mensajes, pero no publica ni sube de todo */
+var ErrAloRenovar = errors.New("tu Instagram está conectado con el sistema antiguo, que no deja publicar. Renueva la conexión en Cuentas conectadas ▸ Instagram (un minuto, una sola vez)")
 
 var errAloEspera = errors.New("Instagram todavía está procesando la foto")
 

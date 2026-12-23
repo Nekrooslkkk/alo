@@ -447,7 +447,8 @@ func (g *Gestor) escribirConfig(p *PuenteVivo) error {
 			"bot":              map[string]any{"username": d.Bot, "displayname": d.Nombre + " (Aló!)", "avatar": ""},
 			"ephemeral_events": true, "as_token": p.tok.AS, "hs_token": p.tok.HS, "username_template": d.Prefijo + "{{.}}",
 		},
-		"matrix": map[string]any{"message_status_events": false, "delivery_receipts": false, "message_error_notices": true,
+		// 0.9.5: si algo no se pudo mandar, el error va en TU mensaje («com.beeper.message_send_status»), no como otro mensaje en inglés
+		"matrix": map[string]any{"message_status_events": true, "delivery_receipts": false, "message_error_notices": false,
 			"sync_direct_chat_list": true, "federate_rooms": false},
 		"provisioning":  map[string]any{"shared_secret": p.tok.Secreto, "allow_matrix_auth": false},
 		"double_puppet": map[string]any{"servers": map[string]any{}, "secrets": map[string]any{cfg.Nombre: "as_token:" + g.doble.ASToken}},
@@ -748,7 +749,7 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 	m.HandleFunc("/_alo/puentes/{id}/v3/{resto...}", g.s.auth(g.pasar))
 }
 
-var rutasPermitidas = []string{"login/", "logout/", "logins", "whoami", "capabilities", "contacts", "resolve_identifier/", "create_dm/", "search_users", "image_pack/", "alo/"}
+var rutasPermitidas = []string{"login/", "logout/", "logins", "whoami", "capabilities", "contacts", "resolve_identifier/", "create_dm/", "search_users", "image_pack/", "resolve_media/", "alo/"}
 
 func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	resto := r.PathValue("resto")

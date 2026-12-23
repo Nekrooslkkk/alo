@@ -36,11 +36,31 @@ const Puentes = (() => {
   function cargar(conCuentas = true) {
     if (cargando) return cargando;
     cargando = api("GET", "/_alo/puentes" + (conCuentas ? "" : "?cuentas=no"))
-      .then(r => { datos = r; (r.puentes || []).forEach(p => bots.add(p.bot)); return r; })
+      .then(r => { datos = r; (r.puentes || []).forEach(p => bots.add(p.bot)); if (conCuentas) verSesion(); return r; })
       .catch(() => null)
       .finally(() => { cargando = null; });
     return cargando;
   }
+
+  /* 0.9.5 · Instagram tiene dos sesiones: la «de la app» (deja todo) y la web antigua, que recibe y manda texto pero no publica estados y a
+     veces no manda stickers ni fotos. Los que se conectaron antes tienen la antigua: se ofrece renovarla (entrar de nuevo una vez; los chats quedan) */
+  let vieja = false, preguntado = 0;
+  function verSesion() {
+    const p = deRed("ig");
+    if (!p || !(p.cuentas || []).length) { vieja = false; return; }
+    if (Date.now() - preguntado < 10 * 60000) return;
+    preguntado = Date.now();
+    api("GET", "/_alo/puentes/instagram/v3/alo/estado").then(r => {
+      const antes = vieja; vieja = r.nativa === false;
+      if (antes !== vieja) App.refrescarPuentes();
+      if (vieja && Date.now() - Almacen.leer("renovarIg", 0) > 3 * 86400000) {
+        Almacen.escribir("renovarIg", Date.now());
+        App.toast({ id: "renovar-ig", titulo: "Renueva tu Instagram", texto: "Está con el sistema antiguo, que no deja subir estados ni mandar todo. Es un minuto y una sola vez: tócame.", red: "ig", dura: 20000, alClick: () => renovar("ig") });
+      }
+    }).catch(() => { preguntado = Date.now() - 8 * 60000; /* puente de antes o apagado */ });
+  }
+  const porRenovar = red => red === "ig" && vieja;
+  function renovar(red) { asistente(red, true); }
 
   const estadoCuenta = c => (c && (c.state && c.state.state_event)) || (c && c.state_event) || "";
   const nombreCuenta = c => { const p = (c && c.profile) || {}; return p.name || p.phone || p.username || p.email || c.name || c.id || ""; };
@@ -53,6 +73,7 @@ const Puentes = (() => {
       const e = estadoCuenta(c);
       if (e === "BAD_CREDENTIALS" || e === "LOGGED_OUT") return { txt: "Se desconectó: vuelve a entrar", cl: "rojo" };
       if (e === "TRANSIENT_DISCONNECT" || e === "UNKNOWN_ERROR") return { txt: "Reconectando…", cl: "ambar" };
+      if (porRenovar(p.red)) return { txt: "Conectado con el sistema antiguo: renuévalo para subir estados y mandar stickers", cl: "ambar" };
       return { txt: "Conectado" + (nombreCuenta(c) ? " como " + nombreCuenta(c) : ""), cl: "verde" };
     }
     if (p.estado === "bajando") return { txt: "Preparando (se baja una sola vez)…", cl: "ambar" };
@@ -71,12 +92,14 @@ const Puentes = (() => {
       return `<div class="pt-tarjeta" data-red="${r}" style="--rc:${R(r).rc}">
         <span class="pt-ico">${icoRed(REDES[r] ? r : "otro", false)}</span>
         <span class="pt-txt"><b>${esc(R(r).nombre)}</b><small class="pt-est ${e.cl}">${esc(e.txt)}</small></span>
-        ${con ? `<button type="button" class="btn pt-salir" data-salir="${r}">Desconectar</button>` : `<button type="button" class="btn-aero pt-conectar" data-conectar="${r}">Conectar</button>`}
+        ${con && porRenovar(r) ? `<button type="button" class="btn-aero pt-conectar" data-renovar="${r}">Renovar</button>` : ""}${con ? `<button type="button" class="btn pt-salir" data-salir="${r}">Desconectar</button>` : `<button type="button" class="btn-aero pt-conectar" data-conectar="${r}">Conectar</button>`}
       </div>`;
     }).join("");
     cont.innerHTML = `<div class="pt-lista${opc.compacta ? " compacta" : ""}">${html}</div>`;
     cont.onclick = e => {
       const c = e.target.closest("[data-conectar]"), s = e.target.closest("[data-salir]"), t = e.target.closest(".pt-tarjeta");
+      const rn = e.target.closest("[data-renovar]");
+      if (rn) return renovar(rn.dataset.renovar);
       if (s) return desconectar(s.dataset.salir, () => tarjetas(cont, opc));
       if (c) asistente(c.dataset.conectar);
       else if (t) asistente(t.dataset.red);
@@ -128,20 +151,21 @@ const Puentes = (() => {
   }
 
   /* ================= EL ASISTENTE ================= */
-  function asistente(red) {
+  function asistente(red, renueva) {
     if (!INFO[red]) return;
     const id = "conectar-" + red;
-    const ctx = { red, info: INFO[red], login: null, vivo: true, ctrl: null, flujo: null };
+    const ctx = { renueva: !!renueva, red, info: INFO[red], login: null, vivo: true, ctrl: null, flujo: null };
     Ventanas.abrir({
       id, titulo: "Conectar " + R(red).nombre, icono: icoRed(REDES[red] ? red : "otro", false), ancho: 460, alto: 620,
       alCerrar: () => {
         ctx.vivo = false;
         if (ctx.ctrl) ctx.ctrl.abort();
         if (ctx.login && !ctx.listo) api("POST", "/_alo/puentes/" + ctx.info.id + "/v3/login/cancel/" + encodeURIComponent(ctx.login), {}).catch(() => {});
+        preguntado = 0;
         cargar().then(App.refrescarPuentes);
       },
       contenido: cuerpo => {
-        cuerpo.innerHTML = `<div class="v-scroll pt-asistente" style="--rc:${R(red).rc}"><div class="pt-cab">${icoRed(REDES[red] ? red : "otro", false)}<div><h2>${esc(R(red).nombre)}</h2><small>${esc(ctx.info.bajada)}</small></div></div><div class="pt-paso" aria-live="polite"></div></div>`;
+        cuerpo.innerHTML = `<div class="v-scroll pt-asistente" style="--rc:${R(red).rc}"><div class="pt-cab">${icoRed(REDES[red] ? red : "otro", false)}<div><h2>${esc(R(red).nombre)}</h2><small>${esc(renueva ? "Entra una vez más y queda con la sesión nueva. Tus chats siguen donde están." : ctx.info.bajada)}</small></div></div><div class="pt-paso" aria-live="polite"></div></div>`;
         ctx.caja = $(".pt-paso", cuerpo);
         preparar(ctx);
       }
@@ -178,7 +202,7 @@ const Puentes = (() => {
       return;
     }
     const ya = (p.cuentas || [])[0];
-    if (ya && !["BAD_CREDENTIALS", "LOGGED_OUT"].includes(estadoCuenta(ya))) {
+    if (ya && !ctx.renueva && !["BAD_CREDENTIALS", "LOGGED_OUT"].includes(estadoCuenta(ya))) {
       const c = pintar(ctx, `<div class="pt-listo">✓ Ya estás conectado como <b>${esc(nombreCuenta(ya))}</b>.</div><div class="pt-acciones"><button type="button" class="btn" data-otra>Conectar otra cuenta</button></div>`);
       $("[data-otra]", c).onclick = () => elegir(ctx, p);
       return;
@@ -433,5 +457,5 @@ const Puentes = (() => {
 
   const espera = ms => new Promise(r => setTimeout(r, ms));
 
-  return { cargar, tarjetas, abrir, bienvenida, asistente, esBot, hay, datos: () => datos, conectadas, desconectar, textoEstado, deRed };
+  return { renovar, porRenovar, cargar, tarjetas, abrir, bienvenida, asistente, esBot, hay, datos: () => datos, conectadas, desconectar, textoEstado, deRed };
 })();

@@ -1,6 +1,6 @@
 /* ALÓ! · util.js — ayudas chicas que usa todo el resto. */
 "use strict";
-const VERSION = "0.9.4";
+const VERSION = "0.9.5";
 /* 0.9.2 · en Windows cada ventana de Aló! es una ventana de verdad, con su propio documento (js/afuera.js). Sin decir dónde, se busca en todos */
 const DOCS = new Set();
 let docAhora = document;
@@ -45,15 +45,16 @@ const Almacen = {
   }
 };
 
-function mismoDia(a, b) { return new Date(a).toDateString() === new Date(b).toDateString(); }
+function mismoDia(a, b) { const x = new Date(a), y = new Date(b); return x.getDate() === y.getDate() && x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear(); }
+const _dosNum = n => (n < 10 ? "0" : "") + n, _diaMes = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short" }); /* pedirle la hora al navegador cada vez costaba 30 veces más */
 function horaCorta(t) {
   const d = new Date(t), hoy = new Date();
-  if (mismoDia(d, hoy)) return d.toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  if (mismoDia(d, hoy)) return soloHora(d);
   const ayer = new Date(hoy); ayer.setDate(hoy.getDate() - 1);
   if (mismoDia(d, ayer)) return "ayer";
-  return d.toLocaleDateString("es-CL", { day: "numeric", month: "short" });
+  return isNaN(d) ? "" : _diaMes.format(d);
 }
-function soloHora(t) { return new Date(t).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); }
+function soloHora(t) { const d = new Date(t); return _dosNum(d.getHours()) + ":" + _dosNum(d.getMinutes()); }
 function etiquetaDia(t) {
   const d = new Date(t), hoy = new Date(), ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
   if (mismoDia(d, hoy)) return "Hoy";

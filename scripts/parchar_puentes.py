@@ -7,6 +7,7 @@
 #     - una puerta /_matrix/provision/v3/alo/{que} para lo que Aló! le pide a una red y mautrix no trae (0.7.5);
 #   mautrix-whatsapp:
 #     - archivar en Aló! archiva en el celu (el puente original solo fijaba);
+#     - archivar un chat no se deshace solo cuando WhatsApp además le saca el pin (0.9.5);
 #     - los estados de las últimas 24 horas también al conectar, no solo los que lleguen después (0.8);
 #     - los videos con su foto de portada (0.9);
 #     - las llamadas y videollamadas con la misma sesión (0.8.1): pkg/meowcaller (copia de github.com/purpshell/meowcaller,
@@ -71,7 +72,8 @@ def mautrix_go(d):
 			evt.Mautrix.EventSource = event.SourceTimeline
 			evt.Type.Class = event.MessageEventType
 		}""")
-    cambiar(f"{d}/bridgev2/matrix/connector.go", """		event.BeeperAcceptMessageRequest,
+    if "event.AccountDataRoomTags," not in pathlib.Path(f"{d}/bridgev2/matrix/connector.go").read_text(encoding="utf-8"):  # desde la 0.34 ya viene
+        cambiar(f"{d}/bridgev2/matrix/connector.go", """		event.BeeperAcceptMessageRequest,
 	} {""", """		event.BeeperAcceptMessageRequest,
 		event.AccountDataRoomTags, event.AccountDataBeeperMute, event.AccountDataMarkedUnread, // Aló!
 	} {""")
@@ -131,6 +133,20 @@ def whatsapp(d, meowcaller):
 	if thumbnailData != nil && thumbnailInfo != nil {
 		var err error""")
     copiar("msgconv/alo_portada.go", f"{d}/pkg/msgconv/alo_portada.go")
+    # 0.9.5: al archivar, WhatsApp manda dos órdenes («archivado» y «sin pin»). La segunda se leía como «sin etiqueta» y lo desarchivaba en Aló!
+    for fun, tag in (("Archive", "ArchiveTag"), ("Pin", "PinnedTag")):
+        campo = {"Archive": "Archived", "Pin": "Pinned"}[fun]
+        cambiar(f"{d}/pkg/connector/handlewhatsapp.go", f"""	if evt.Action.Get{campo}() {{
+		tag = wa.Main.Config.{tag}
+	}}
+""", f"""	if evt.Action.Get{campo}() {{
+		tag = wa.Main.Config.{tag}
+	}} else {{
+		tag = wa.aloEtiqueta(evt.JID) // Aló!: sacarle el pin a un chat archivado no lo desarchiva (ni al revés)
+	}}
+""")
+    copiar("waconnector/alo_etiqueta.go", f"{d}/pkg/connector/alo_etiqueta.go")
+    copiar("waconnector/alo_etiqueta_test.go", f"{d}/pkg/connector/alo_etiqueta_test.go")
     copiar("waconnector/alo_estados.go", f"{d}/pkg/connector/alo_estados.go")
     copiar("waconnector/alo_publicar.go", f"{d}/pkg/connector/alo_publicar.go")
     cambiar(f"{d}/pkg/connector/backfill.go", """			Msg("Ignoring history sync")
@@ -142,6 +158,33 @@ def whatsapp(d, meowcaller):
 def instagram(d):
     copiar("instameow/alo_historias.go", f"{d}/pkg/instameow/alo_historias.go")
     copiar("igconnector/alo.go", f"{d}/pkg/igconnector/alo.go")
+    # 0.9.5: con la sesión web, para mandar un sticker o una foto se le preguntaba a Instagram el número del chat aunque ya estuviera anotado, y si
+    # no contestaba no salía nada («failed to fetch IGIDs»)
+    cambiar(f"{d}/pkg/igconnector/handlematrix.go", """	res, err := ic.Client.FetchThreadID(ctx, fbid)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch IGIDs: %w", err)
+	}""", """	guardado := &instameow.ThreadIGIDs{} // Aló!
+	guardado.ShortID, _ = ic.Main.DB.GetIGChatForFBID(ctx, fbid, ic.UserLogin.ID)
+	guardado.LongID, _ = ic.Main.DB.GetIGThreadForFBID(ctx, fbid, ic.UserLogin.ID)
+	if guardado.ShortID != "" && guardado.LongID != "" {
+		return guardado, nil
+	}
+	res, err := ic.Client.FetchThreadID(ctx, fbid)
+	if err != nil && guardado.ShortID != "" {
+		return guardado, nil // con el corto alcanza para mandar
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch IGIDs: %w", err)
+	}""")
+    copiar("igconnector/alo_reel.go", f"{d}/pkg/igconnector/alo_reel.go")
+    copiar("igconnector/alo_reel_test.go", f"{d}/pkg/igconnector/alo_reel_test.go")
+    # 0.9.5: el reel que no alcanzó a llegar se puede pedir de nuevo tocándolo
+    cambiar(f"{d}/pkg/msgconv/igconv/xma.go", """		basePart.Extra["fi.mau.instagram.xma_fetch_status"] = fetchStatus
+		return basePart
+""", """		basePart.Extra["fi.mau.instagram.xma_fetch_status"] = fetchStatus
+		aloPendiente(basePart, xma.TitleText, targetURL, targetID, isStory, fetchErr) // Aló!
+		return basePart
+""")
     copiar("instameow/alo_publicar.go", f"{d}/pkg/instameow/alo_publicar.go")
     copiar("instameow/alo_publicar_test.go", f"{d}/pkg/instameow/alo_publicar_test.go")
     # respondieron tu historia, te mencionaron, te compartieron algo: que se sepa qué es y que venga la foto
@@ -155,6 +198,24 @@ def instagram(d):
 
 def telegram(d):
     copiar("tgconnector/alo_publicar.go", f"{d}/pkg/connector/alo_publicar.go")
+    # 0.9.5: archivar también funciona en Telegram (antes solo se podía fijar)
+    copiar("tgconnector/alo_archivo.go", f"{d}/pkg/connector/alo_archivo.go")
+    cambiar(f"{d}/pkg/connector/handlematrix.go", """	_, err = tc.client.API().MessagesToggleDialogPin(ctx, &tg.MessagesToggleDialogPinRequest{""", """	// Aló!: archivar en Aló! también archiva en Telegram, y solo se toca el pin si cambió
+	if err = tc.aloArchivar(ctx, msg, inputPeer); err != nil {
+		return err
+	}
+	if _, cambio := aloCambio(msg, event.RoomTagFavourite); !cambio {
+		return nil
+	}
+
+	_, err = tc.client.API().MessagesToggleDialogPin(ctx, &tg.MessagesToggleDialogPinRequest{""")
+    cambiar(f"{d}/pkg/connector/handletelegram.go", """	case *tg.UpdatePinnedDialogs:
+		return tc.onPinnedDialogs(ctx, e, update)
+""", """	case *tg.UpdatePinnedDialogs:
+		return tc.onPinnedDialogs(ctx, e, update)
+	case *tg.UpdateFolderPeers: // Aló!
+		return tc.aloCarpetas(update)
+""")
 
 
 if __name__ == "__main__":

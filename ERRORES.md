@@ -32,6 +32,19 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.5 · 23 dic 2026 · Claude (lo que reportó Vicente)
+- **Archivaba en WhatsApp y en Aló! no.** WhatsApp manda dos órdenes al archivar («archivado» y «sin pin»); el puente leía la segunda como «sin etiqueta» y lo
+  desarchivaba. `scripts/puentes-alo/waconnector/alo_etiqueta.go`, con prueba. Opciones ▸ WhatsApp ▸ «Ordenar como en el celu» repara lo de antes.
+- **Instagram no mandaba stickers** («failed to fetch IGIDs»): el puente preguntaba el número del chat cada vez, aunque ya lo tenía. Ahora usa el guardado.
+- **Los estados de Instagram no salían:** con la sesión web, la dirección que usábamos ya no existe (da 404 hasta sin cuenta). Con la sesión de la app sí; por eso
+  se ofrece renovar. **Falta confirmarlo con la cuenta de Vicente:** aquí no hay cuenta de Instagram para probar la publicación de punta a punta.
+- **No se podía apretar nada mientras cargaba:** la lista entera se dibujaba de nuevo con CADA mensaje, y el clic se perdía. Ahora es fila por fila
+  (`js/app.js ▸ ponerFilas`) y el /sync se lee de a pedazos (`js/matrix.js ▸ procesar`). Medido en `test/prueba_carga.js`: 300 chats con el equipo 4 veces más
+  lento parten en 2,6 s; la 0.9.4 no partía en 2 minutos.
+- **El fin del Paseo caía en un panel vacío** en el celu: al irse el chat de práctica, la pantalla quedaba «adentro» de él.
+- **«Pasar todo del PC al celu» se quedaba cargando** con el PC apagado: esperaba más de dos minutos. Ahora avisa en 7 segundos y prueba todas las direcciones.
+- **Videollamada chica dentro de lo negro:** se giraba el cuadro entero en vez de la imagen. Además se recorta el marco negro que traen algunas cámaras.
+
 ### 0.9.4 · 23 dic 2026 · Claude
 Lo encontré haciendo el vidrio: en el celu con tema claro, el filtro **«Todo»** elegido salía con letras blancas sobre blanco (venía de antes). Arreglado en
 `css/alo.css ▸ el vidrio del logo`.

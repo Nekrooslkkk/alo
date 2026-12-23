@@ -48,6 +48,17 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.5: lo que fallaba, arreglado
+- **Archivar archiva:** el chat se va de la lista y deja de avisar. Los que ya habías archivado en el celu vuelven solos a Archivados. También en Telegram.
+- **Instagram:** los stickers salen aunque Instagram no conteste a la primera, sin botones que te manden a otra app. Si tu conexión es de las antiguas, Aló! te
+  ofrece **Renovar** (un minuto, una vez): con eso se pueden subir estados. Si algo no se mandó, el motivo sale en castellano en ese mismo mensaje.
+- **Reels, TikTok y YouTube se ven aquí**, aunque te los manden por WhatsApp, y el aviso dice «te mandó un reel».
+- **Se puede usar mientras carga:** con cientos de chats llegando, lo que aprietas responde.
+- **Mapa:** «Mejor» compara caminar, micro, auto y bici; la partida y el destino se cambian escribiendo, tocando el mapa o arrastrándolos; hasta tres paradas;
+  las caminatas se ven con su tiempo; y farmacias, súper, bencina y más con un toque.
+- **El celu, en un paso:** un solo QR en el PC baja la app y entra. Con el PC apagado, Aló! lo dice en segundos.
+- **Videollamadas** que llenan la ventana. El Paseo, sin voz por ahora.
+
 ## Lo nuevo de la 0.9.4: el Paseo por Aló! y el vidrio del logo
 - **Paseo por Aló!**, como el «Paseo por Windows XP»: escenas animadas **con voz**, y partes **de la mano** donde el foco se pone sobre el botón de verdad y tú
   lo aprietas (el orbe, abrir una conversación, contestar, mandar un zumbido, sacar una ventana de la app). Practicas con una conversación de mentira: nada le

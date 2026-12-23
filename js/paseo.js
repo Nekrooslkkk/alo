@@ -66,7 +66,7 @@ const Paseo = (() => {
   function tapa() { /* antes de partir: la portada (el navegador pide un toque para dejar sonar la voz). El destello de las letras parte aquí a propósito: la tarjeta de video
        prepara ese efecto la primera vez que se usa (1 a 2 s en el PC de Vicente) y así no traba la primera escena */
     el.className = "ps portada";
-    q(".ps-escena").innerHTML = `<div class="e-portada"><img class="fono" src="img/logo.webp" alt=""><h1><small>Paseo por</small><span class="letras"><img src="img/alo-letras.webp" alt="Aló!"><i></i></span></h1><p>Dos minutos, con voz, y te llevo de la mano.</p><div class="ps-fin-bts"><button type="button" class="btn-aero grande" data-p="partir">${G.sigue} Empezar</button><button type="button" class="btn" data-p="salir">Ahora no</button></div></div>`;
+    q(".ps-escena").innerHTML = `<div class="e-portada"><img class="fono" src="img/logo.webp" alt=""><h1><small>Paseo por</small><span class="letras"><img src="img/alo-letras.webp" alt="Aló!"><i></i></span></h1><p>Dos minutos, y te llevo de la mano.</p><div class="ps-fin-bts"><button type="button" class="btn-aero grande" data-p="partir">${G.sigue} Empezar</button><button type="button" class="btn" data-p="salir">Ahora no</button></div></div>`;
     q("[data-p=partir]").focus();
   }
   function abrir() {
@@ -78,7 +78,7 @@ const Paseo = (() => {
       <div class="ps-globo"><b class="ps-t"></b><p class="ps-s" aria-live="polite"></p><div class="ps-haz"></div></div>
       <div class="ps-barra"><button type="button" class="orbe-nav" data-p="ant" aria-label="Atrás" title="Atrás">${G.ant}</button><button type="button" class="orbe-nav" data-p="pausa" aria-label="Pausa" title="Pausa">${G.pausa}</button><button type="button" class="orbe-nav" data-p="prox" aria-label="Siguiente" title="Siguiente">${G.prox}</button>
         <ol class="ps-caps">${caps.map(c => `<li data-cap="${c}"><b>${c}</b>${paradas.filter(p => p.cap === c).map(p => `<i data-k="${paradas.indexOf(p)}"><u></u></i>`).join("")}</li>`).join("")}</ol>
-        <button type="button" class="orbe-nav" data-p="voz" aria-label="Voz" title="Voz">${conVoz ? G.voz : G.muda}</button><button type="button" class="btn" data-p="salir">Salir</button></div></div>`);
+        ${VOZ ? `<button type="button" class="orbe-nav" data-p="voz" aria-label="Voz" title="Voz">${conVoz ? G.voz : G.muda}</button>` : ""}<button type="button" class="btn" data-p="salir">Salir</button></div></div>`);
     document.body.appendChild(el); Fondo.ceder("paseo", true); if (typeof Reproductor !== "undefined" && Reproductor.callar) Reproductor.callar(true);
     el.addEventListener("click", e => {
       const b = e.target.closest("[data-p],[data-k]"); if (!b) return; const p = b.dataset.p;
@@ -96,12 +96,15 @@ const Paseo = (() => {
   };
   function cerrarTodo() { const m = $(".inicio"); if (m) m.remove(); }
   function callar() { clearTimeout(reloj); cancelAnimationFrame(vuelta); if (audio) { audio.onended = null; audio.pause(); audio = null; } }
+  /* 0.9.5: sin voz por ahora (la que había sonaba mal). Cuando haya una buena, VOZ = true y listo */
+  const VOZ = false;
   function decir(id, alFin) {
-    const mio = turno; audio = new Audio("voz/" + id + ".mp3"); audio.muted = !conVoz; let listo = false;
+    const mio = turno; audio = VOZ ? new Audio("voz/" + id + ".mp3") : null; if (audio) audio.muted = !conVoz; let listo = false;
     const fin = () => { if (!listo && mio === turno && el) { listo = true; alFin(); } };
-    audio.onended = fin; audio.ontimeupdate = () => avance(audio && audio.duration ? audio.currentTime / audio.duration : 0);
+    if (audio) audio.onended = fin; if (audio) audio.ontimeupdate = () => avance(audio && audio.duration ? audio.currentTime / audio.duration : 0);
     /* sin voz (no cargó, o el equipo no la deja sonar): el texto queda el tiempo de leerlo */
     const leer = () => { const p = paradas[i], ms = 2200 + (p.t + p.s).length * 52, z = performance.now(); const sigue = () => { if (mio !== turno || !el) return; if (!pausado) sigue.hecho = (sigue.hecho || 0) + 100; avance((sigue.hecho || 0) / ms); if (sigue.hecho >= ms) fin(); else reloj = setTimeout(sigue, 100); }; void z; sigue(); };
+    if (!audio) return leer();
     audio.onerror = () => { audio = null; leer(); }; audio.play().catch(() => { if (mio === turno) { audio = null; leer(); } });
   }
   const avance = f => { const u = el && q(`.ps-caps [data-k="${i}"] u`); if (u) u.style.transform = `scaleX(${Math.min(1, f)})`; };
@@ -152,7 +155,7 @@ const Paseo = (() => {
     if (Almacen.leer("paseoVisto", 0) || el || (navigator.webdriver && !window.ALO_PASEO)) return; /* a los robots de prueba no: test/prueba_paseo.js lo pide */
     if (nuevo) return abrir();
     if (Almacen.leer("paseoAvisado", 0)) return;
-    Almacen.escribir("paseoAvisado", Date.now()); App.toast({ titulo: "Nuevo: el Paseo por Aló!", texto: "Dos minutos con voz, y te llevo de la mano. Toca aquí para verlo, o búscalo en el orbe.", dura: 12000, alClick: abrir });
+    Almacen.escribir("paseoAvisado", Date.now()); App.toast({ titulo: "Nuevo: el Paseo por Aló!", texto: "Dos minutos, y te llevo de la mano. Toca aquí para verlo, o búscalo en el orbe.", dura: 12000, alClick: abrir });
   }
   return { abrir, salir, ofrecer, despues: f => (el ? alSalir.push(f) : f()), abierto: () => !!el, andando: () => !!el && !el.classList.contains("portada"), _: { ir, paradas: () => paradas, donde: () => (el ? paradas[i].id : "") } };
 })();

@@ -167,6 +167,27 @@ registerProcessor("alo-salida", Salida);`;
     return false;
   };
   /* url: ws(s)://…/_alo/llamadas/video?access_token=… · local: <video> (tu cámara) · lienzo: <canvas> (su video) */
+  /* 0.9.5 · hay cámaras (y celus) que mandan la imagen achicada dentro de un cuadro negro. Aquí se busca ese borde y se recorta: devuelve qué
+     pedazo es imagen de verdad, en fracciones, o null si no hay borde. Si está todo oscuro no se toca nada */
+  const LUPA = 48;
+  let lupa = null;
+  function marcoNegro(fuente) {
+    if (!lupa) { lupa = document.createElement("canvas"); lupa.width = lupa.height = LUPA; lupa.x = lupa.getContext("2d", { willReadFrequently: true }); }
+    lupa.x.drawImage(fuente, 0, 0, LUPA, LUPA);
+    const d = lupa.x.getImageData(0, 0, LUPA, LUPA).data, negro = (x, y) => { const i = (y * LUPA + x) * 4; return d[i] < 20 && d[i + 1] < 20 && d[i + 2] < 20; };
+    const fila = y => { for (let x = 0; x < LUPA; x++) if (!negro(x, y)) return false; return true; }, col = x => { for (let y = 0; y < LUPA; y++) if (!negro(x, y)) return false; return true; };
+    let a = 0, b = LUPA - 1, i = 0, e = LUPA - 1;
+    while (a < b && fila(a)) a++; while (b > a && fila(b)) b--; while (i < e && col(i)) i++; while (e > i && col(e)) e--;
+    const an = e - i + 1, al = b - a + 1;
+    if (an < LUPA * .25 || al < LUPA * .25) return null;
+    const par = (m, n) => Math.abs(m - n) <= 3 && Math.min(m, n) >= 2, lados = par(i, LUPA - 1 - e), arriba = par(a, LUPA - 1 - b); /* un marco es parejo a los dos lados; una sombra no */
+    if (!lados && !arriba) return null;
+    return { x: lados ? (i + .5) / LUPA : 0, y: arriba ? (a + .5) / LUPA : 0, w: lados ? (an - 1) / LUPA : 1, h: arriba ? (al - 1) / LUPA : 1 };
+  }
+  const casi = (a, b) => (!a && !b) || !!(a && b && ["x", "y", "w", "h"].every(k => Math.abs(a[k] - b[k]) < .05));
+  /* solo cambia si lo ve igual dos veces seguidas (que no salte la imagen) */
+  function vigia() { let n = 0, visto = null, corte = null; return f => { if (n++ % 20 === 0) { try { const m = marcoNegro(f); if (casi(m, visto) && !casi(m, corte)) corte = m; visto = m; } catch (e) { /* sin recorte */ } } return corte; }; }
+
   async function empezarVideo(url, local, lienzo, opc = {}) {
     pararVideo();
     const vp8 = !!opc.vp8, codec = vp8 ? "vp8" : CODEC, clave = vp8 ? (au => (au[0] & 1) === 0) : esClave; // Telegram: VP8
@@ -176,12 +197,14 @@ registerProcessor("alo-salida", Salida);`;
     ws.binaryType = "arraybuffer";
     v.ws = ws;
     /* su video */
-    const ctx = lienzo.getContext("2d");
+    const ctx = lienzo.getContext("2d"), suMarco = vigia();
     v.dec = new VideoDecoder({
       output: f => {
-        if (lienzo.width !== f.displayWidth || lienzo.height !== f.displayHeight) { lienzo.width = f.displayWidth; lienzo.height = f.displayHeight; }
-        ctx.drawImage(f, 0, 0); f.close();
-        lienzo.style.transform = v.giro ? "rotate(" + v.giro * 90 + "deg)" : "";
+        /* se gira y se recorta AQUÍ, al dibujar: girar el cuadro entero con CSS lo dejaba chico en medio de lo negro */
+        const c = suMarco(f) || { x: 0, y: 0, w: 1, h: 1 }, sw = Math.round(f.displayWidth * c.w), sh = Math.round(f.displayHeight * c.h), lado = v.giro % 2, an = lado ? sh : sw, al = lado ? sw : sh;
+        if (lienzo.width !== an || lienzo.height !== al) { lienzo.width = an; lienzo.height = al; if (opc.alMedir) opc.alMedir(an, al); }
+        ctx.setTransform(1, 0, 0, 1, an / 2, al / 2); ctx.rotate(v.giro * Math.PI / 2);
+        ctx.drawImage(f, f.displayWidth * c.x, f.displayHeight * c.y, sw, sh, -sw / 2, -sh / 2, sw, sh); f.close();
         if (opc.alVer) opc.alVer();
       },
       error: e => { if (opc.alError) opc.alError("decodificar: " + e.message); v.esperaClave = true; try { v.dec.reset(); v.dec.configure({ codec, optimizeForLatency: true }); } catch (er) { /* nada */ } }
@@ -196,7 +219,7 @@ registerProcessor("alo-salida", Salida);`;
       try { v.dec.decode(new EncodedVideoChunk({ type: esK ? "key" : "delta", timestamp: v.recibidos * 66666, data: au })); v.recibidos++; } catch (er) { v.esperaClave = true; }
     };
     /* tu cámara */
-    v.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" } });
+    v.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" } });
     local.srcObject = v.stream; local.muted = true; local.playsInline = true;
     await local.play().catch(() => {});
     v.enc = new VideoEncoder({
@@ -207,12 +230,18 @@ registerProcessor("alo-salida", Salida);`;
       },
       error: e => { if (opc.alError) opc.alError("codificar: " + e.message); }
     });
-    const ancho = local.videoWidth || 640, alto = local.videoHeight || 480;
+    /* la tuya va sin marco negro y llenando su cuadro, a lo más de 640 de largo (lo que aguanta la llamada) */
+    const miMarco = vigia(), salida = document.createElement("canvas"), sx = salida.getContext("2d"), k0 = Math.min(1, 640 / Math.max(local.videoWidth || 640, local.videoHeight || 480));
+    const ancho = Math.round((local.videoWidth || 640) * k0 / 2) * 2, alto = Math.round((local.videoHeight || 480) * k0 / 2) * 2;
+    salida.width = ancho; salida.height = alto;
     v.enc.configure(Object.assign({ codec, width: ancho - (ancho % 2), height: alto - (alto % 2), bitrate: 600000, framerate: 15, latencyMode: "realtime" }, vp8 ? {} : { avc: { format: "annexb" } }));
     /* 15 cuadros por segundo desde el <video> (anda igual en el PC y en el celu) */
     v.t = setInterval(() => {
       if (!v.camara || local.readyState < 2 || v.enc.encodeQueueSize > 2) return;
-      const f = new VideoFrame(local, { timestamp: v.n * 66666 });
+      const c = miMarco(local) || { x: 0, y: 0, w: 1, h: 1 }, vw = local.videoWidth * c.w, vh = local.videoHeight * c.h, k = Math.min(vw / ancho, vh / alto), rw = ancho * k, rh = alto * k;
+      sx.drawImage(local, local.videoWidth * c.x + (vw - rw) / 2, local.videoHeight * c.y + (vh - rh) / 2, rw, rh, 0, 0, ancho, alto);
+      local.style.transform = c.w < 1 || c.h < 1 ? "scale(" + (1 / Math.min(c.w, c.h)).toFixed(3) + ")" : "";
+      const f = new VideoFrame(salida, { timestamp: v.n * 66666 });
       v.enc.encode(f, { keyFrame: v.clave || v.n % 90 === 0 });
       v.clave = false; v.n++;
       f.close();
@@ -266,7 +295,7 @@ registerProcessor("alo-salida", Salida);`;
   }
   async function medios(r, video) {
     r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: video ? { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20 } } : false });
+      video: video ? { width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 20 } } : false });
     if (rtc !== r) { r.stream.getTracks().forEach(t => t.stop()); throw new Error("colgada"); } /* colgaste mientras se prendía el micrófono */
     r.stream.getTracks().forEach(t => r.pc.addTrack(t, r.stream));
     if (r.ui.local && video) { r.ui.local.srcObject = r.stream; r.ui.local.muted = true; r.ui.local.play().catch(() => {}); }
@@ -346,6 +375,6 @@ registerProcessor("alo-salida", Salida);`;
   function silenciarRTC(on) { if (rtc && rtc.stream) rtc.stream.getAudioTracks().forEach(t => { t.enabled = !on; }); }
   function camaraRTC(on) { if (rtc && rtc.stream) rtc.stream.getVideoTracks().forEach(t => { t.enabled = !!on; }); }
 
-  return { disponible, empezarAudio, pararAudio, silenciar, sonar, enCurso: () => audio, MUESTRAS, hayVideo, empezarVideo, pararVideo, camara, girar, videoEnCurso: () => video,
+  return { disponible, empezarAudio, pararAudio, silenciar, sonar, enCurso: () => audio, MUESTRAS, hayVideo, empezarVideo, pararVideo, camara, girar, marcoNegro, videoEnCurso: () => video,
     llamarRTC, senalRTC, contestarRTC, rechazarRTC, colgarRTC, silenciarRTC, camaraRTC, rtc: () => rtc, pendienteRTC: () => senalRTC.pendiente };
 })();

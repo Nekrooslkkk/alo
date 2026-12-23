@@ -382,6 +382,9 @@ func (salidaSegura) Write(b []byte) (int, error) {
 El equipo donde ya entraste pide un código de 6 números: dura 5 minutos y sirve una sola vez. En el otro equipo se
 escribe el código y queda adentro con la MISMA cuenta (y con su WhatsApp, Instagram… porque los puentes son de la
 cuenta, no del equipo). Contra el que quiera adivinar: 6 intentos fallidos por dirección cada 10 minutos.
+
+0.9.5 · el QR de «Conectar mi celu» lleva una LLAVE en vez del código: 32 letras al azar (imposible de adivinar), dura 30 minutos para que alcances
+a instalar la app, y también sirve una sola vez. Se escanea y el celu entra solo (celu.html ▸ alo://entrar ▸ js/entrada.js).
 */
 type codigoVincular struct {
 	usuario string
@@ -411,6 +414,8 @@ func (s *Servidor) rutasVincular(m *http.ServeMux) {
 				delete(codigosVinc, k)
 			}
 		}
+		llave := aleatorio(32)
+		codigosVinc[llave] = codigoVincular{usuario: ses.Usuario, vence: time.Now().Add(30 * time.Minute)}
 		codigosVinc[codigo] = codigoVincular{usuario: ses.Usuario, vence: time.Now().Add(5 * time.Minute)}
 		vincularMu.Unlock()
 		dirs := []string{}
@@ -423,7 +428,7 @@ func (s *Servidor) rutasVincular(m *http.ServeMux) {
 		for _, d := range direcciones() {
 			dirs = append(dirs, "http://"+d[0]+":"+strconv.Itoa(puerto))
 		}
-		responder(w, 200, map[string]any{"codigo": codigo, "segundos": 300, "direcciones": dirs})
+		responder(w, 200, map[string]any{"codigo": codigo, "llave": llave, "segundos": 300, "direcciones": dirs})
 	}))
 	m.HandleFunc("POST /_alo/vincular/entrar", func(w http.ResponseWriter, r *http.Request) {
 		var c struct {
@@ -450,6 +455,9 @@ func (s *Servidor) rutasVincular(m *http.ServeMux) {
 			}
 			return -1
 		}, c.Codigo)
+		if len(c.Codigo) == 32 { // la llave del QR
+			codigo = c.Codigo
+		}
 		v, ok := codigosVinc[codigo]
 		if !ok || time.Now().After(v.vence) {
 			intentosVinc[ip] = append(l, time.Now())
@@ -457,7 +465,11 @@ func (s *Servidor) rutasVincular(m *http.ServeMux) {
 			fallo(w, 403, "M_FORBIDDEN", "Ese código no sirve (o ya venció): pide uno nuevo en el equipo donde ya entraste")
 			return
 		}
-		delete(codigosVinc, codigo) // sirve una sola vez
+		for k, x := range codigosVinc { // sirve una sola vez, y se lleva a su pareja (el código o la llave del mismo momento)
+			if x.usuario == v.usuario {
+				delete(codigosVinc, k)
+			}
+		}
 		vincularMu.Unlock()
 		equipo := strings.TrimSpace(c.Equipo)
 		if equipo == "" {

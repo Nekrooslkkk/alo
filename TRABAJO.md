@@ -60,6 +60,11 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 23 dic 2026 · Claude · v0.9.5: lo que fallaba
+- Puentes 26.12.6 (mautrix 26.12; Instagram y Messenger, de la rama de desarrollo del 23 dic). Nuevos: `alo_etiqueta.go`, `alo_reel.go`, `tgconnector/alo_archivo.go`.
+- `js/ver-aqui.js`, `celu.html` (el QR único; Android abre `alo://entrar`), y el viaje nuevo en `js/rutas.js`.
+- Pruebas nuevas: `prueba_095.js`, `prueba_carga.js`, `prueba_viaje.js`. La lista completa de lo que pidió Vicente, con su estado, está en `PEDIDOS.md`.
+
 ### 23 dic 2026 · Claude · v0.9.4: el Paseo y el vidrio del logo
 - `js/paseo.js` + `voz/*.mp3` + el bloque «0.9.4» de `css/alo.css`. Prueba: `test/prueba_paseo.js` (PC y celu enteros) y una parada más en `prueba_ventanas.js`.
 - **Falta que alguien lo escuche:** la voz la revisó un transcriptor (entiende casi todo), no un oído. Lo ideal es que la grabe Vicente (`scripts/voz/LEEME.md`).

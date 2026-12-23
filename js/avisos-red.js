@@ -19,6 +19,7 @@ const AvisosRed = (() => {
     [/not found on your phone/i, "📵", "Ese archivo ya no está en el celu de donde venía", false],
     [/failed to (transfer|bridge|reupload|decrypt)|media/i, "⏳", "Un archivo que no alcanzó a llegar", true],
     [/unrecognized (\w+) attachment|unsupported|unknown message|not (yet )?supported/i, "✨", "Algo nuevo que Instagram muestra a su manera", true],
+    [/(use|open|see|view|check).{0,30}(instagram|messenger|facebook) (app|website)/i, "✨", "Algo que Instagram muestra a su manera", true],
     [/^empty message$/i, "💭", "Un mensaje vacío", false],
     [/hasn't been seen in over/i, "📱", "Hace días que no abres WhatsApp en el celu. Ábrelo un momento o se va a desconectar de Aló!", false]
   ];
@@ -43,6 +44,21 @@ const AvisosRed = (() => {
     Object.keys(c || {}).filter(k => /unsupported|undecryptable|raw/.test(k)).forEach(k => { const x = rescatar(c[k]); a.titulo = a.titulo || x.titulo; a.enlace = a.enlace || x.enlace; });
     return a;
   }
+  /* 0.9.5 · por qué la otra app no recibió un mensaje tuyo (lo dice el puente en inglés) */
+  const ENVIO = [
+    [/IGIDs|thread id|chat not found/i, "Instagram no encontró el chat: renueva tu conexión en Cuentas conectadas ▸ Instagram"],
+    [/logged out|not logged in|login_required|invalidated/i, "# cerró tu sesión: renueva la conexión en Cuentas conectadas"],
+    [/check your account|challenge|checkpoint/i, "# quiere que revises tu cuenta en su app (un aviso o un captcha)"],
+    [/rate limit|too many/i, "# pide ir más lento: prueba en unos minutos"],
+    [/not connected|failed to reach|no response|didn't respond|timed? ?out|deadline|connection/i, "# no contestó: prueba de nuevo"],
+    [/restricted your account|messaging new contacts/i, "# te limitó por un rato escribirle a gente nueva"],
+    [/permission|denied/i, "# no te deja hacer eso en este chat"],
+    [/convert|unsupported|not supported/i, "# no acepta este tipo de archivo"],
+    [/too large|too big/i, "es muy pesado para #"],
+    [/media|upload/i, "# no recibió el archivo"],
+    [/rejected/i, "# lo rechazó"]
+  ];
+  const envio = (dice, detalle, red) => { const t = dice + " " + detalle, r = ENVIO.find(x => x[0].test(t)); return (r ? r[1] : "# no lo recibió" + (dice ? " (" + dice.slice(0, 80) + ")" : "")).replace("#", NOMBRE[red] || "La otra app"); };
   const html = (a, id) => `<span class="ar"><span class="ar-ico">${emoHtml(a.icono)}</span><span class="ar-txt"><b>${esc(a.texto)}</b>${a.titulo ? `<span>${esc(a.titulo)}</span>` : ""}</span>${a.enlace ? `<a class="btn-aero" href="${esc(a.enlace)}" target="_blank" rel="noopener">Abrir</a>` : a.ver ? `<button type="button" class="btn-aero" data-ver-ig="${esc(id)}">Verlo aquí</button>` : ""}</span>`;
-  return { leer, html };
+  return { leer, html, envio };
 })();

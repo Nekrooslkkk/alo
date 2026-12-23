@@ -42,6 +42,25 @@ var reEnlaceDoble = regexp.MustCompile(`\[https?://[^\]\s]+\]\(https?://[^)\s]+\
 
 var reLlamadaWa = regexp.MustCompile(`(?i)^Incoming (\w+ )?call\. Use the WhatsApp app`)
 
+var (
+	reReel       = regexp.MustCompile(`^https://(www\.)?instagram\.com/([^/]+/)?(reels?|tv)/`)
+	reTiktok     = regexp.MustCompile(`^https://([a-z]+\.)?tiktok\.com/`)
+	reYoutube    = regexp.MustCompile(`^https://((www|m)\.)?(youtube\.com/(watch|shorts|live)|youtu\.be/)`)
+	reSoloEnlace = regexp.MustCompile(`^https://\S+$`)
+)
+
+func videoDeEnlace(t string) string {
+	switch {
+	case reReel.MatchString(t):
+		return "un reel de Instagram"
+	case reTiktok.MatchString(t):
+		return "un TikTok"
+	case reYoutube.MatchString(t):
+		return "un video de YouTube"
+	}
+	return ""
+}
+
 /* el resumen de un mensaje, como en la lista de chats */
 func resumenAviso(e *Evento) (texto string, llamada bool) {
 	var c struct {
@@ -70,6 +89,14 @@ func resumenAviso(e *Evento) (texto string, llamada bool) {
 	switch {
 	case strings.Contains(c.Ig.Tipo, "mention") || strings.Contains(c.Fuera, "reel_mention"):
 		return "📷 Te mencionó en su historia", false
+	case c.Ig.Tipo == "xma_clip" || reReel.MatchString(c.Fuera): // 0.9.5: es un reel, no «un video»
+		return "🎬 Te mandó un reel", false
+	case c.Ig.Tipo == "xma_media_share":
+		return "📷 Te mandó una publicación de Instagram", false
+	case c.Tipo == "m.text" && reSoloEnlace.MatchString(c.Body):
+		if q := videoDeEnlace(c.Body); q != "" {
+			return "🎬 Te mandó " + q, false
+		}
 	case c.Ig.Tipo == "xma_reel_share" && c.Tipo == "m.text":
 		return "Respondió a tu historia: " + c.Body, false
 	}

@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
         carpetaApp = actualizador.carpetaActual(VERSION);
         ig = new LlamadaInstagram(this);
         if (guardado == null && getIntent().getStringExtra("sala") != null) salaPendiente = getIntent().getStringExtra("sala");
+        if (guardado == null) guardarEnlace(getIntent());
         web = new WebView(this);
         web.setBackgroundColor(0xFF000000);
         setContentView(web);
@@ -133,10 +134,22 @@ public class MainActivity extends Activity {
 
     /* tocaste un aviso: abre ese chat */
     volatile String salaPendiente = "";
+    /* 0.9.5 · escaneaste el QR del PC (celu.html): la dirección y la llave para entrar. Solo la usa la pantalla de entrada, y preguntando */
+    volatile String enlacePendiente = "";
+
+    boolean guardarEnlace(Intent i) {
+        Uri u = i == null ? null : i.getData();
+        if (u == null || !"alo".equals(u.getScheme()) || !"entrar".equals(u.getHost())) return false;
+        String s = u.toString();
+        if (s.length() > 1200) return false;
+        enlacePendiente = s;
+        return true;
+    }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (guardarEnlace(i)) { avisar("window.AloEnlace&&window.AloEnlace()"); return; }
         String sala = i.getStringExtra("sala");
         if (sala == null || sala.isEmpty()) return;
         salaPendiente = sala;
@@ -488,6 +501,14 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 /* ese celu no tiene esa pantalla */
             }
+        }
+
+        /* el QR del PC (una vez) */
+        @JavascriptInterface
+        public String enlacePendiente() {
+            String s = enlacePendiente;
+            enlacePendiente = "";
+            return s;
         }
 
         /* el chat del aviso que tocaste (una vez) */

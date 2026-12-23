@@ -4,6 +4,8 @@
 //               Las tuyas vienen marcadas con «mia» (0.9): van en «Mi estado», no como si fueras otra persona.
 //   sesion    → las cookies de tu sesión, para que la ventana de llamadas no te pida entrar de nuevo (0.9). El Servidor de
 //               Aló! NO la deja pasar a la app: solo se la entrega a Aló!.exe o a la APK con la clave de administración.
+//   reel      → el video de un enlace de Instagram (0.9.5): alo_reel.go.
+//   estado    → si la sesión es «de la app» o de las web antiguas (0.9.5): Aló! ofrece renovarla.
 //   publicar  → tu «Mi estado» como historia de Instagram (0.9.1): instameow/alo_publicar.go.
 // Guarda la respuesta 10 minutos: pedirle a Instagram cada rato es la forma más rápida de que te miren raro.
 
@@ -58,6 +60,10 @@ func (ic *IGClient) AloPedir(ctx context.Context, que string, r *http.Request) (
 		delete(aloHistorias, ic.UserLogin.ID) // que la próxima vez se vea la nueva
 		aloMu.Unlock()
 		return map[string]any{"id": id}, nil
+	case "reel": // 0.9.5: un enlace de Instagram → su video, para verlo en Aló!
+		return ic.aloReel(ctx, r.URL.Query().Get("url"))
+	case "estado": // 0.9.5: ¿la sesión es de la app (deja todo) o de las web antiguas (sin estados, y a veces sin mandar)?
+		return map[string]any{"nativa": ic.Client.HasNativeSession()}, nil
 	case "sesion":
 		c := ic.LoginMeta.Cookies
 		if c == nil {

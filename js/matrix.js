@@ -223,25 +223,34 @@ const Matrix = (() => {
     const filtro = JSON.stringify({ room: { timeline: { limit: 30 }, state: { lazy_load_members: true } } });
     while (corriendo && ses) {
       ctrl = new AbortController();
+      /* 0.9.5 · con el PC apagado, el celu se quedaba minutos esperando sin decir nada. Antes de cargar (y después de una falla) se pregunta corto:
+         ¿hay alguien? Y una espera normal (30 s) que pasa de 50 s también es una falla */
+      let tarde = 0;
       try {
+        if (!since || sinConexion) await fetch(ses.hs + "/_matrix/client/versions", { signal: limite(6000), cache: "no-store" }).catch(() => { throw new TypeError("no contesta"); });
+        if (!corriendo) return;
+        if (since) { const c = ctrl; tarde = setTimeout(() => c.abort(), 50000); }
         const q = "?timeout=" + (since ? 30000 : 0) + "&filter=" + encodeURIComponent(filtro) + (since ? "&since=" + encodeURIComponent(since) : "");
         const inicial = !since;
         const d = await api("GET", "/_matrix/client/v3/sync" + q, null, inicial ? { signal: ctrl.signal, avance: (h, t) => App.entrada({ fase: "trayendo", hecho: h, total: t }) } : { signal: ctrl.signal });
         if (inicial) { App.entrada({ fase: "ordenando" }); await new Promise(ok => setTimeout(ok, 30)); } /* que alcance a pintarse antes de ponerse a ordenar */
+        clearTimeout(tarde);
         since = d.next_batch;
-        procesar(d, inicial);
+        await procesar(d, inicial);
         if (d["cl.alo"]) App.novedadServidor(d["cl.alo"], inicial);
         if (inicial || espera > 1000) App.conector(id, { ok: true, texto: "Conectado como " + ses.usuario + " · " + Object.keys(salas).length + " chats" });
         espera = 1000; fallas = 0; sinConexion = 0;
       } catch (e) {
+        clearTimeout(tarde);
         if (!corriendo) return;
+        if (e.name === "AbortError") e = new TypeError("se demoró demasiado");
         if (e.codigo === "M_UNKNOWN_TOKEN") { App.conector(id, { ok: false, texto: "La sesión expiró: vuelve a entrar." }); corriendo = false; Almacen.escribir("matrix", null); if (App.sesionExpirada) App.sesionExpirada(); return; }
         /* Aló! para Windows con el servidor en el mismo PC: si no responde es que está partiendo; se enciende y se reintenta al tiro */
         const enCelu = Motor.enUso(), local = enCelu || ((window.ALO_CONFIG || {}).servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(ses.hs));
         if (enCelu) Motor.despertar();
         if (local && typeof window.aloEncenderServidor === "function" && Date.now() - (bucle.encendido || 0) > 15000) { bucle.encendido = Date.now(); try { window.aloEncenderServidor(); } catch (er) { /* sin .exe */ } }
         const leyendo = e.codigo === "ALO_ENCENDIENDO", av = leyendo && e.datos && e.datos.avance > 0 ? " " + Math.round(e.datos.avance * 100) + " %" : "";
-        App.entrada({ fase: leyendo ? "encendiendo" : "buscando", hecho: leyendo ? Math.round((e.datos.avance || 0) * 100) : 0, total: leyendo ? 100 : 0 });
+        App.entrada({ fase: leyendo ? "encendiendo" : !local && sinConexion >= 1 ? "nadie" : "buscando", hecho: leyendo ? Math.round((e.datos.avance || 0) * 100) : 0, total: leyendo ? 100 : 0 });
         App.conector(id, { ok: false, cargando: true, fallas: ++sinConexion, local, texto: leyendo ? "Tu servidor se está encendiendo" + (av ? ": leyendo tus chats," + av : "…") : local ? "Encendiendo el servidor de este PC…" : "Buscando tu servidor… (se reintenta solo)" });
         if (leyendo) { await new Promise(r => setTimeout(r, 1200)); continue; }
         /* no contesta por esta dirección: ¿estará en otra? (saliste de la casa, volviste, o el router le cambió el número) */
@@ -252,7 +261,9 @@ const Matrix = (() => {
     }
   }
 
-  function procesar(d, inicial) {
+  /* 0.9.5 · suelta el hilo un momento: que alcancen a pasar tus clics y a dibujarse las cosas entre un chat y el siguiente */
+  const respiro = () => (window.scheduler && scheduler.yield ? scheduler.yield() : new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => ok(); c.port2.postMessage(0); }));
+  async function procesar(d, inicial) {
     const cuenta = (d.account_data && d.account_data.events) || [];
     const md = cuenta.find(e => e.type === "m.direct");
     if (md) { cuentaDirectos = md.content || {}; directos = {}; Object.entries(cuentaDirectos).forEach(([u, rs]) => (rs || []).forEach(r => { directos[r] = u; })); }
@@ -270,7 +281,9 @@ const Matrix = (() => {
     const unidas = (d.rooms && d.rooms.join) || {};
     let salasNuevas = 0, mensajes = 0;
     const deEstados = []; /* los estados van al final: primero hay que conocer los chats, para calzar cada estado con su persona */
-    Object.entries(unidas).forEach(([rid, r]) => {
+    const tocados = new Set();
+    let reloj = performance.now();
+    const unaSala = (rid, r) => {
       const nueva = !salas[rid];
       if (nueva && !inicial) salasNuevas++;
       const s = salas[rid] || (salas[rid] = { id: rid, miembros: {}, nombre: null, avatar: null, red: "alo", heroes: [], cifrada: false, otro: null,
@@ -301,7 +314,8 @@ const Matrix = (() => {
       if (!inicial) linea.forEach(e => { if (/^m\.call\./.test(e.type) && e.sender !== ses.usuario && Date.now() - (e.origin_server_ts || 0) < 90000) App.senalLlamada("mx:" + rid, e); });
       const nuevos = linea.map(e => aMensaje(s, e, inicial)).filter(Boolean);
       /* avisa solo lo que de verdad es nuevo: no el historial que trae el puente, ni lo archivado o silenciado */
-      nuevos.forEach(m => App.recibir(chat, m, { silencioso: inicial || nueva, sinAviso: callada || ignorados[m.de] || Date.now() - m.t > RECIENTE }));
+      if (nuevos.length) tocados.add(chat);
+      nuevos.forEach(m => App.recibir(chat, m, { sinPintar: true, silencioso: inicial || nueva, sinAviso: callada || ignorados[m.de] || Date.now() - m.t > RECIENTE }));
       /* lo no leído lo cuenta el servidor: al entrar, en chats nuevos y cuando lo leíste en otro lado (el celu) */
       const leidoAfuera = ((r.ephemeral && r.ephemeral.events) || []).some(e => e.type === "m.receipt" && Object.values(e.content || {}).some(x => x && x["m.read"] && x["m.read"][ses.usuario]));
       if (r.unread_notifications && (inicial || nueva || leidoAfuera)) App.noLeidos(chat, r.unread_notifications.notification_count || 0, !inicial && !nueva);
@@ -310,7 +324,12 @@ const Matrix = (() => {
         const otros = (tecleando.content.user_ids || []).filter(u => u !== ses.usuario);
         App.escribiendo(chat, otros.length > 0, otros.map(nombreDe(s)).join(", "));
       }
-    });
+    };
+    for (const [rid, r] of Object.entries(unidas)) {
+      try { unaSala(rid, r); } catch (e) { App.anotarError("leer un chat: " + ((e && e.message) || e)); } /* uno malo no se lleva a los demás */
+      if (performance.now() - reloj > 10) { if (tocados.size > 40) { App.tanda(new Set(tocados)); tocados.clear(); } await respiro(); if (!ses) return; reloj = performance.now(); }
+    }
+    App.tanda(tocados);
     deEstados.forEach(f => f());
     /* la presencia cambió: se repinta a quien corresponda */
     if (!inicial) (d.presence && d.presence.events || []).forEach(e => Object.values(salas).forEach(s => { if (s.otro === e.sender && !s.estados && !s.oculta) publicarSala(s); }));
@@ -549,7 +568,12 @@ const Matrix = (() => {
       return null;
     }
     if (e.type === "m.room.message" && rel.rel_type === "m.replace" && rel.event_id) {
-      App.editarMensaje(chat, rel.event_id, textoDe(c["m.new_content"] || c));
+      const nc = c["m.new_content"] || c, me = { "m.image": "imagen", "m.video": "video" }[nc.msgtype];
+      App.editarMensaje(chat, rel.event_id, textoDe(nc), { media: me && nc.url ? medio(nc, me) : null, callado: !!(c["com.beeper.dont_render_edited"] || nc["com.beeper.dont_render_edited"]) });
+      return null;
+    }
+    if (e.type === "com.beeper.message_send_status") { /* 0.9.5: ¿la otra app recibió lo que mandaste? */
+      if (rel.event_id) App.estadoEnvio(chat, rel.event_id, /^FAIL/.test(c.status || "") ? "mal" : "bien", AvisosRed.envio(c.message || c.reason || "", c.error || c.internal_error || "", s.red));
       return null;
     }
     const base = { id: e.event_id, t: e.origin_server_ts || Date.now(), de, nombre: nombreDe(s)(e.sender) };
@@ -580,6 +604,7 @@ const Matrix = (() => {
     if (c.msgtype === "m.notice") { m.aviso = true; const a = AvisosRed.leer(m.texto, c, s.red); if (a) { m.avisoRed = a; m.texto = a.texto; } }
     const resp = rel["m.in_reply_to"] && rel["m.in_reply_to"].event_id;
     if (resp) m.responde = resp;
+    if (c["com.beeper.unresolved_media"] && typeof c["com.beeper.unresolved_media"] === "object") m.pide = c["com.beeper.unresolved_media"];
     const cp = Compartido.leer(c, de); /* respondió tu historia, te mencionó, te mandó un reel… */
     if (cp) { m.comp = cp; const ti = cp.autor || (m.media ? "" : cp.titulo); if (ti && cp.que === "publicacion" && m.texto.replace(/^@/, "").startsWith(ti)) m.texto = m.texto.replace(/^@/, "").slice(ti.length).trim(); }
     const ci = c["cl.alo.cita"];

@@ -142,19 +142,11 @@ async function pruebas07(a, chatAna) {
   await a.screenshot({ path: OUT + 'p14-stickers.png' });
   await a.click('.panel-stickers .ps-st');
   revisar(await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'eco: Sticker de Beto'), chatAna, 15000), 'mandas un sticker y llega a la red');
-  /* 0.7.5 · «Llevar a Instagram»: el sticker sale como PNG transparente de 512 (en el celu se abre directo en Instagram) */
+  /* 0.9.5 · sin botones que te manden a otra app: el sticker sale solo por el chat, en la app que sea (js/stickers.js lo convierte) */
   await a.click('#pChat [data-a="stickers"]');
   await hasta(a, () => document.querySelectorAll('.panel-stickers .ps-st').length > 0);
-  await a.click('.panel-stickers [data-ps="llevar"]');
-  await a.screenshot({ path: OUT + 'p14b-llevar-instagram.png' });
-  const [bajada] = await Promise.all([a.waitForEvent('download', { timeout: 15000 }).catch(() => null), a.click('.panel-stickers .ps-st')]);
-  let pngOk = false, pngInfo = 'sin descarga';
-  if (bajada) {
-    const b = fs.readFileSync(await bajada.path());
-    pngInfo = bajada.suggestedFilename() + ' ' + b.length + 'B';
-    pngOk = b.slice(1, 4).toString() === 'PNG' && b.readUInt32BE(16) === 512 && b.readUInt32BE(20) === 512 && b[25] === 6; /* RGBA: con transparencia */
-  }
-  revisar(pngOk, '0.7.5: «Llevar a Instagram» deja el sticker como PNG transparente de 512: ' + pngInfo);
+  revisar(await a.evaluate(() => !document.querySelector('.panel-stickers [data-ps="llevar"]')), 'el panel de stickers ya no te manda a Instagram');
+  await a.evaluate(() => { const p = document.querySelector('.panel-stickers'); if (p) p.remove(); });
   /* editar un mensaje tuyo */
   await a.fill('#pChat textarea', 'te respondo mal'); await a.keyboard.press('Enter');
   await hasta(a, id => App._S.chats[id].mensajes.some(m => m.texto === 'te respondo mal' && /^\$/.test(m.id)), chatAna, 10000);

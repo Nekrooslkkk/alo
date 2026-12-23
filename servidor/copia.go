@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -399,7 +400,7 @@ func (p *pedidoCopia) bajar(ruta, destino string, bytes int64) error {
 		if i.Size() > 0 {
 			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", i.Size()))
 		}
-		resp, err := (&http.Client{Timeout: 30 * time.Minute}).Do(req)
+		resp, err := (&http.Client{Timeout: 30 * time.Minute, Transport: alPC}).Do(req)
 		if err != nil {
 			f.Close()
 			ultima = err
@@ -428,12 +429,56 @@ func (p *pedidoCopia) bajar(ruta, destino string, bytes int64) error {
 	return fmt.Errorf("se cortó la conexión con el PC: %w", ultima)
 }
 
+/* con el PC apagado, Android se quedaba más de dos minutos esperando antes de decir que no contesta */
+var alPC = &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}).DialContext, TLSHandshakeTimeout: 8 * time.Second}
+
+const sinPC = "tu PC no contesta. Revisa que esté prendido, con Aló! abierto y en el mismo WiFi que este celu"
+
+/* pcVivo pregunta por todas las direcciones conocidas a la vez y se queda con la primera que contesta (el router le pudo cambiar el número) */
+func pcVivo(dirs []string, tope time.Duration) string {
+	ctx, listo := context.WithTimeout(context.Background(), tope)
+	defer listo()
+	r := make(chan string, len(dirs)+1)
+	n := 0
+	for _, d := range dirs {
+		d = strings.TrimRight(d, "/")
+		if !strings.HasPrefix(d, "http://") && !strings.HasPrefix(d, "https://") {
+			continue
+		}
+		n++
+		go func() {
+			req, err := http.NewRequestWithContext(ctx, "GET", d+"/_alo/estado", nil)
+			if err == nil {
+				if resp, e := (&http.Client{Transport: alPC}).Do(req); e == nil {
+					resp.Body.Close()
+					if resp.StatusCode == 200 || resp.StatusCode == 503 { // 503: se está encendiendo, pero ahí está
+						r <- d
+						return
+					}
+				}
+			}
+			r <- ""
+		}()
+	}
+	for ; n > 0; n-- {
+		if d := <-r; d != "" {
+			return d
+		}
+	}
+	return ""
+}
+
 func (s *Servidor) traerCopia(p pedidoCopia) error {
+	if hs := pcVivo(append([]string{p.HS}, p.Direcciones...), 7*time.Second); hs != "" {
+		p.HS = hs
+	} else {
+		return errors.New(sinPC)
+	}
 	req, _ := http.NewRequest("POST", p.HS+"/_alo/copia", strings.NewReader("{}"))
 	req.Header.Set("Authorization", "Bearer "+p.Token)
-	resp, err := (&http.Client{Timeout: 10 * time.Minute}).Do(req)
+	resp, err := (&http.Client{Timeout: 10 * time.Minute, Transport: alPC}).Do(req)
 	if err != nil {
-		return errors.New("el PC no contesta")
+		return errors.New(sinPC)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 404 {

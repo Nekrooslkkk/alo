@@ -6,6 +6,7 @@ package igconv
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"path"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/instameow"
 	"go.mau.fi/mautrix-meta/pkg/instameow/slidetypes"
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
+	"go.mau.fi/mautrix-meta/pkg/metaid"
 	"go.mau.fi/mautrix-meta/pkg/msgconv/mediadl"
 )
 
@@ -50,6 +52,16 @@ func (mc *MessageConverter) aloHistoria(ctx context.Context, cm *bridgev2.Conver
 		p.Extra = map[string]any{}
 	}
 	p.Extra["cl.alo.ig"] = d
+}
+
+/* aloPendiente: Instagram no soltó el video ahora. Se deja marcado para pedirlo de nuevo cuando la persona lo toque (antes quedaba perdido) */
+func aloPendiente(parte *bridgev2.ConvertedMessagePart, titulo string, destino *url.URL, id int64, historia bool, por error) {
+	meta, ok := parte.DBMetadata.(*metaid.MessageMetadata)
+	if !ok || errors.Is(por, ErrPostUnavailable) || errors.Is(por, ErrStoryUnavailable) {
+		return
+	}
+	parte.Extra["com.beeper.unresolved_media"] = &UnresolvedMediaContent{Kind: "permanent", Base: filterUnresolvedMediaContent(parte.Content), FullTitle: titulo}
+	meta.XMAFetchMeta = &metaid.XMAFetchMeta{TargetURL: destino.String(), TargetID: id, IsStory: historia}
 }
 
 func aloEsHistoria(u *url.URL) bool {

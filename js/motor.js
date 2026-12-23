@@ -52,7 +52,7 @@ const Motor = (() => {
     for (;;) {
       await espera(300);
       r = await pedir("copia");
-      if (r.fase === "falla") throw new Error(r.error);
+      if (r.fase === "falla") throw new Error(String(r.error || "se cortó la copia").replace(/^./, x => x.toUpperCase()));
       if (r.errcode || r.fase === "lista" || !r.fase) break; /* se está reiniciando con lo copiado */
       const f = FASES[r.fase] || FASES.chats;
       c.poner({ titulo: f[0] + (r.fase === "puentes" && r.que ? ": " + r.que : ""), nota: r.eventos ? r.eventos.toLocaleString("es-CL") + " mensajes de " + r.chats + " chats" : "", hecho: r.hecho || 0, total: r.total || 0, unidad: "bytes" });

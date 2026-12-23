@@ -215,7 +215,8 @@ const App = (() => {
     $("[data-tema-btn]", L).addEventListener("click", () => ponerTema(S.prefs.tema === "oscuro" ? "claro" : "oscuro"));
     $("#lgAyuda").addEventListener("click", mostrarAyudaEnLogin);
     if (facil) return Entrada.pintar(modoLogin, { panel: $("#lgFacil"), usuario: c && c.modo === "servidor" ? c : null, modo: m => { modoLogin = m; pintarLogin(); },
-      entrarCon: async (servidor, datos) => { Sonido.despertar(); Almacen.escribir("servidor", servidor); terminarEntrada(await Matrix.entrarConDatos(servidor, datos), { recordar: true }); } });
+      entrarCon: async (servidor, datos) => { Sonido.despertar(); Almacen.escribir("servidor", servidor); terminarEntrada(await Matrix.entrarConDatos(servidor, datos), { recordar: true }); },
+      entrarLlave: async (servidor, llave) => { Sonido.despertar(); Almacen.escribir("servidor", servidor); terminarEntrada(await Matrix.entrarConCodigo(servidor, llave), { recordar: true }); } });
     if (Entrada.ventanaVieja()) { const v = nodo('<div class="lg-facil"></div>'); $(".lg-form", L).before(v); Entrada.avisarVentanaVieja(v); }
     $(".lg-form", L).addEventListener("submit", e => { e.preventDefault(); entrar(); });
     if ($("#lgFacilVolver")) $("#lgFacilVolver").addEventListener("click", () => { const m = Entrada.modoInicial(); modoLogin = m === "entrar" ? "iphone" : m; pintarLogin(); });
@@ -450,10 +451,8 @@ const App = (() => {
   }
   function refrescarPuentes() { pintarLista(); pintarCuentas(); }
   const avisadas = new Set();
-  /* 0.7, una sola vez por cuenta: el servidor antes no guardaba archivados, fijados ni silenciados. Se le pide al
-     puente de WhatsApp que los vuelva a traer del celu («sync appstate»), y quedan como en tu teléfono. */
-  /* 0.7.2: «sync appstate» solo pone al día la memoria del puente; «sync groups» vuelve a leer cada grupo y ahí sí le
-     pone su etiqueta (archivado, fijado) y su silencio. Los chats de personas se corrigen solos cuando llega algo. */
+  /* 0.9.5 · los chats que tienes archivados o fijados en el WhatsApp del celu quedan igual aquí. Una vez por cuenta (antes, al archivar, el
+     puente deshacía la etiqueta solo) y a mano en Opciones ▸ WhatsApp. El puente ya sabe cómo está cada chat: contesta al tiro (alo_etiqueta.go) */
   async function ordenarComoElCelu(aMano) {
     const ses = Matrix.sesion();
     if (!ses || !Puentes.hay() || !Matrix.listo()) return false;
@@ -462,7 +461,13 @@ const App = (() => {
     const ruta = "/_matrix/client/v3/user/" + encodeURIComponent(ses.usuario) + "/account_data/cl.alo.migracion";
     let hecho = {};
     try { hecho = await Matrix.alo("GET", ruta); } catch (e) { if (e.status !== 404) return false; }
-    if (!aMano && hecho && hecho.wa_orden_072) return false;
+    if (!aMano && hecho && hecho.wa_orden_095) return false;
+    try {
+      const r = await Matrix.alo("POST", "/_alo/puentes/whatsapp/v3/alo/orden", {}), n = r.archivados || 0, f = r.fijados || 0;
+      await Matrix.alo("PUT", ruta, Object.assign({}, hecho, { wa_orden_072: hecho.wa_orden_072 || Date.now(), wa_orden_095: Date.now() }));
+      if (n || f || aMano) toast({ id: "ordenando", titulo: "Aló! · WhatsApp", red: "wa", dura: 7000, texto: n || f ? "Tus chats quedaron como en el celu: " + n + " archivado" + (n === 1 ? "" : "s") + " y " + f + " fijado" + (f === 1 ? "" : "s") + "." : "En tu WhatsApp no hay chats archivados ni fijados." });
+      if (!aMano) return true;
+    } catch (e) { if (!aMano) return false; /* puente apagado o de antes: se prueba en la próxima entrada */ }
     try {
       toast({ id: "ordenando", titulo: "Aló! · WhatsApp", texto: "Ordenando tus chats como en el celu (archivados, fijados y silenciados)…", red: "wa", dura: 6000 });
       const desde = Date.now();
@@ -514,11 +519,18 @@ const App = (() => {
   /* cómo va la conexión con tus apps: una franja arriba de la lista. Se ve mientras dure, no un aviso que se va */
   /* 0.9 · la entrada: se ve qué está pasando (buscando → encendiendo → trayendo → ordenando) y cuánto falta */
   let escena = null, entradaVa = { fase: "buscando" };
-  const ENTRADAS = { buscando: ["Conectándose", "Buscando tu servidor"], encendiendo: ["Encendiendo tu servidor", "Está leyendo tus chats"], trayendo: ["Trayendo tus chats", "Vienen de tu servidor a este equipo"], ordenando: ["Ordenando tus chats", "Ya casi"] };
+  const ENTRADAS = { nadie: ["Tu PC no contesta", "Sigo probando solo"], buscando: ["Conectándose", "Buscando tu servidor"], encendiendo: ["Encendiendo tu servidor", "Está leyendo tus chats"], trayendo: ["Trayendo tus chats", "Vienen de tu servidor a este equipo"], ordenando: ["Ordenando tus chats", "Ya casi"] };
   function entrada(x) {
     entradaVa = x;
     if (!escena || !escena.el.isConnected) return;
     const t = ENTRADAS[x.fase] || ENTRADAS.buscando;
+    /* 0.9.5: si no contesta se dice al tiro, con lo que hay que mirar; apenas vuelve, se borra solo */
+    let ojo = $(".cp-nadie", escena.el);
+    if (x.fase !== "nadie") { if (ojo) ojo.remove(); }
+    else if (!ojo) {
+      escena.el.insertAdjacentHTML("beforeend", `<div class="cp-nadie" role="alert"><ol class="le-pasos"><li>¿El PC está <b>prendido</b> y con Aló! abierto?</li><li>¿Están en el <b>mismo WiFi</b>? ${CFG.nativo === "android" ? "Fuera de tu casa, el celu solo llega si activaste la entrada de afuera (está en la Ayuda)." : ""}</li></ol></div>`);
+      const b = $(".cp-sinpc", escena.el); if (b) b.hidden = false;
+    }
     escena.poner({ titulo: t[0], nota: t[1], hecho: x.hecho || 0, total: x.total || 0, unidad: x.fase === "trayendo" ? "bytes" : "" });
   }
   function pintarEntrada(caja) {
@@ -623,6 +635,12 @@ const App = (() => {
     $("#conex").addEventListener("click", e => { const b = e.target.closest("[data-reconectar]"); if (b) Puentes.asistente(b.dataset.reconectar); if (e.target.closest("[data-sin-pc]")) Motor.abrir(); });
     $("#tipos").addEventListener("click", e => { const b = e.target.closest("[data-tipo]"); if (b) { S.tipo = b.dataset.tipo; caja0().scrollTop = 0; pintarLista(); } });
     $("#items").addEventListener("click", clicLista);
+    /* al bajar aparecen los chats más viejos (de a 90) */
+    document.addEventListener("scroll", e => {
+      const c = $("#items"), s = e.target;
+      if (!c || !s || s.nodeType !== 1 || !(s === c || s.contains(c)) || s.scrollHeight - s.scrollTop - s.clientHeight > 900) return;
+      const hay = c.querySelectorAll("[data-chat]").length; if (hay >= (S.filas || FILAS) - 5) { S.filas = hay + 90; repintar(); }
+    }, { capture: true, passive: true });
     $("#items").addEventListener("contextmenu", e => {
       const f = e.target.closest("[data-chat]");
       if (!f || esVistaCorreo()) return;
@@ -1260,12 +1278,30 @@ const App = (() => {
       const comunidades = S.tipo === "comunidades" && !S.carpeta && !busca;
       /* arriba, como en WhatsApp: Archivados y Solicitudes primero; «Nuevo chat» chiquito debajo */
       if (cargandoInicio) pintarEntrada(caja);
-      else ponerHtml(caja, arriba + (S.carpeta || comunidades ? "" : nuevo + puentes) + (comunidades ? porComunidad(lista) || vacio : lista.length ? agrupar(lista) : vacio));
+      else if (comunidades) ponerHtml(caja, arriba + (porComunidad(lista) || vacio));
+      else ponerFilas(caja, [arriba + (S.carpeta ? "" : nuevo + puentes)].concat(lista.length ? agrupar(lista) : vacio));
       if (!S.actual) pintarVacio();
     }
     actualizarTitulo();
   }
   /* solo se toca la página si el contenido cambió (las listas largas no parpadean ni gastan) */
+  /* 0.9.5 · la lista, fila por fila: solo se cambia la que cambió, y ninguna se rehace si está igual. Antes se borraba y se escribía entera con
+     cada mensaje: mientras cargaban los chats se trababa, y el clic se perdía porque la fila que estabas apretando ya no existía */
+  function ponerFilas(caja, piezas) {
+    if (caja._html !== "filas") { caja.textContent = ""; caja._filas = new Map(); caja._html = "filas"; }
+    const antes = caja._filas, ahora = new Map();
+    piezas.forEach((html, i) => {
+      if (!html) return;
+      const k = (/ data-chat="([^"]+)"/.exec(html) || /class="g-cab">([^<]+)/.exec(html) || [0, "p" + i])[1];
+      let f = antes.get(k);
+      if (!f || f.html !== html) { const t = document.createElement("template"); t.innerHTML = html; f = { html, els: [...t.content.childNodes] }; } else antes.delete(k);
+      ahora.set(k, f);
+    });
+    antes.forEach(f => f.els.forEach(e => e.remove()));
+    let pos = caja.firstChild;
+    ahora.forEach(f => f.els.forEach(e => { if (e === pos) pos = pos.nextSibling; else caja.insertBefore(e, pos); }));
+    caja._filas = ahora;
+  }
   function ponerHtml(caja, html) {
     if (caja._html === html) return false;
     caja.innerHTML = html;
@@ -1285,6 +1321,7 @@ const App = (() => {
       <span class="f-msj">${previaHtml(texto, false)}</span>
       <span class="f-der"><button type="button" class="hm-star${ch.destacado ? " on" : ""}" data-estrella="${esc(ch.id)}" title="${ch.destacado ? "Quitar destacado" : "Destacar correo"}" aria-label="Destacar">${ch.destacado ? "★" : "☆"}</button>${n ? `<span class="perla">${conteo(n)}</span>` : ""}</span></div>`;
   }
+  const FILAS = 90, busco = () => !!S.busqueda.trim();
   /* grupos como en el Explorador: Sin leer, Hoy, Ayer, Esta semana, Antes */
   function agrupar(lista) {
     const h = new Date(); h.setHours(0, 0, 0, 0);
@@ -1293,7 +1330,9 @@ const App = (() => {
       const t = horaChat(ch), n = silenciado(ch) ? 0 : ch.noLeidos || 0;
       grupos[ch.fijado && !S.carpeta ? 0 : n ? 1 : t >= h0 ? 2 : t >= h0 - DIA ? 3 : t >= h0 - 6 * DIA ? 4 : 5][1].push(ch);
     });
-    return grupos.filter(g => g[1].length).map(([t, l]) => `<div class="g-cab">${esc(t)} <small>(${l.length})</small></div>` + l.map(itemChat).join("")).join("");
+    /* de los más viejos se dibuja un pedazo; el resto aparece al bajar */
+    let quedan = busco() ? 400 : S.filas || FILAS;
+    return grupos.filter(g => g[1].length).flatMap(([t, l]) => { const v = l.slice(0, Math.max(0, quedan)); quedan -= v.length; return v.length ? [`<div class="g-cab">${esc(t)} <small>(${l.length})</small></div>`].concat(v.map(itemChat)) : []; });
   }
   /* el correo, por fecha como en Windows Live Mail (lo no leído va en negrita, en su día) */
   function agruparCorreo(lista) {
@@ -1447,9 +1486,8 @@ const App = (() => {
     }
     const conectar = Matrix.sesion() && Puentes.hay() && Puentes.conectadas() === 0;
     p.innerHTML = `<div class="c-vacio"><img src="img/logo.svg" alt=""><h3>${conectar ? "Trae tus chats a Aló!" : "Elige una conversación"}</h3>
-      <p>Todos tus chats en un solo lugar: Aló!, WhatsApp, Instagram, Messenger, Telegram y correo. Sin reels, sin feed. Solo tu gente.</p>
-      ${conectar ? '<div class="c-vacio-apps" id="vacioApps"></div>' : ""}
-      <div class="reels">Reels vistos hoy en Aló!: <b>0</b> ${emoHtml("😎")}</div></div>`;
+      <p>Todos tus chats en un solo lugar: Aló!, WhatsApp, Instagram, Messenger, Telegram y correo. Solo tu gente.</p>
+      ${conectar ? '<div class="c-vacio-apps" id="vacioApps"></div>' : ""}</div>`;
     if (conectar) Puentes.tarjetas($("#vacioApps", p), { compacta: true });
   }
 
@@ -1743,9 +1781,9 @@ const App = (() => {
       const ci = m.cita;
       const cita = ci ? `<span class="cita-est">${ci.red ? icoRed(ci.red) : ""}<span>${m.de === "yo" ? "Respondiste a su estado" : "Respondió a tu estado"}: ${previaHtml(((ci.foto ? "📷 Foto " : "") + (ci.emoji || "") + " " + (ci.texto || "")).trim(), false)}</span></span>` : "";
       const pegado = m.comp && !m.borrado ? Compartido.html(m, icoRed(ch.red), id => (S.misHistorias.find(h => h.id === ch.red + ":" + id || (h.enRed || {})[ch.red] === ch.red + ":" + id) || {}).foto || "") : "";
-      const estado = m.error ? " · ⚠ no se envió" : m.pendiente ? " · enviando…" : "";
+      const estado = m.noLlego ? ` · ⚠ no llegó: ${m.noLlego}` : m.error ? " · ⚠ no se envió" : m.pendiente ? " · enviando…" : "";
       const cuerpo = m.borrado ? '<span class="borrado">🚫 Se eliminó este mensaje</span>'
-        : m.avisoRed ? AvisosRed.html(m.avisoRed, m.id) : (m.lugar ? Mapa.tarjeta(m) : "") + medioHtml(m) + (m.texto ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
+        : m.avisoRed ? AvisosRed.html(m.avisoRed, m.id) : (m.lugar ? Mapa.tarjeta(m) : "") + medioHtml(m) + (m.texto && !(m.comp && m.comp.solo) ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
       const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Opciones del mensaje" title="Reaccionar, responder, editar, borrar…">${glifo("g-engranaje", "")}</button>` : "";
       const clases = (!ci && !m.comp && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.avisoRed ? " aviso-red" : m.aviso ? " aviso-puente" : "") + (m.media || m.lugar ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
       g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}">${acc}<span class="txt">${cita}${m.comp && m.comp.que === "enlace" ? "" : pegado}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}${m.comp && m.comp.que === "enlace" ? pegado : ""}</span><span class="hora">${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
@@ -1777,6 +1815,11 @@ const App = (() => {
   function medioHtml(m) {
     const d = m.media;
     if (!d) return "";
+    /* 0.9.5: de los reels de antes Instagram manda solo la foto. Se ve con su ▶, y al tocarla llega el video */
+    if (d.tipo === "imagen" && ((m.comp && m.comp.ver && m.comp.reel) || (m.pide && m.pide.media_type === "video"))) {
+      const k = Math.min(1, 264 / (d.w || 200), 340 / (d.h || 340)), li = d.local || Matrix.medioListo(d.mxc) || "";
+      return `<button type="button" class="m-medio m-video" data-ver-aqui="${esc(m.id)}" style="--an:${Math.max(150, Math.round((d.w || 200) * k))}px;--al:${Math.max(120, Math.round((d.h || 340) * k))}px"><img class="mv-mini" ${li ? `src="${esc(li)}"` : `data-mxc="${esc(d.mxc)}"`} alt=""><span class="m-play">▶</span><span class="mv-txt">${m.comp && m.comp.reel ? "Reel" : "Historia"}</span></button>`;
+    }
     const src = d.local || (d.mxc && Matrix.medioListo(d.mxc)) || "";
     if (d.tipo === "imagen" || d.tipo === "sticker") {
       const max = d.tipo === "sticker" ? 140 : 240;
@@ -1924,7 +1967,7 @@ const App = (() => {
       return;
     }
     const img = t.closest(".m-img");
-    if (img && !img.classList.contains("m-sticker")) { const b = img.closest(".burbuja"); return b && abrirMedioDe(v.chatId, b.dataset.id); }
+    if (img && !img.classList.contains("m-sticker")) { const b = img.closest(".burbuja"), mi = b && ch.mensajes.find(x => x.id === b.dataset.id); return b && (mi && mi.pide ? verAqui(v.chatId, mi.id) : abrirMedioDe(v.chatId, b.dataset.id)); }
     const ha = t.closest("[data-hablar]");
     if (ha) return hablarCon(ha.dataset.hablar, ha.dataset.nombre);
     const dev = t.closest("[data-devolver]");
@@ -1933,6 +1976,8 @@ const App = (() => {
     if (lug) { if (t.closest(".mp-credito")) return; const m = ch.mensajes.find(x => x.id === lug.dataset.lugar); return m && Mapa.ver(m.lugar, m.de === "yo" ? "" : nombreAutor(m, S.contactos[ch.contacto])); }
     const vig = t.closest("[data-ver-ig]");
     if (vig) return llamarIg(v.chatId, false, true); /* la ventana de Instagram de Aló!, en ese chat */
+    const va = t.closest("[data-ver-aqui]");
+    if (va) return verAqui(v.chatId, va.dataset.verAqui);
     const cp = t.closest("[data-cmp]");
     if (cp) { const m = ch.mensajes.find(x => x.id === cp.dataset.cmp), i = $("img", cp); return m && Visor.fotos([{ nombre: m.comp.frase, mime: "image/jpeg", url: i ? i.src : "", traer: () => Matrix.bajarMedio(m.comp.foto) }], 0); }
     const vid = t.closest("[data-video]");
@@ -2039,6 +2084,23 @@ const App = (() => {
     if (ta) ta.focus();
   }
   function verFoto(url, alt) { Visor.fotos([{ url, nombre: alt || "Foto" }], 0); }
+  /* 0.9.5 · lo que Instagram no soltó a la primera: se le pide de nuevo al tocarlo. Llega como una corrección del mensaje y queda en el chat */
+  async function verAqui(chatId, id) {
+    const ch = S.chats[chatId], m = ch && ch.mensajes.find(x => x.id === id);
+    if (!m) return;
+    if (m.pide && /^\$/.test(m.id) && ch.red === "ig" && !m.pidiendo) {
+      m.pidiendo = true;
+      toast({ id: "reel", titulo: "Pidiéndoselo a Instagram…", texto: "Puedes seguir usando Aló! mientras llega.", red: "ig", dura: 30000 });
+      try {
+        await Matrix.alo("POST", "/_alo/puentes/instagram/v3/resolve_media/" + encodeURIComponent(m.id), { "com.beeper.unresolved_media": m.pide });
+        for (let i = 0; i < 40 && m.pide; i++) await new Promise(ok => setTimeout(ok, 150)); /* la corrección viene por el mismo camino que los mensajes */
+      } catch (e) { anotarError("pedir de nuevo a Instagram: " + e.message); if (!(m.comp && m.comp.ver)) toast({ titulo: "Instagram no lo entregó", texto: /isn't available|not found/i.test(e.message) ? "Ya no está disponible: lo borraron o era una historia de más de 24 horas." : "Prueba de nuevo en un rato.", red: "ig" }); }
+      finally { m.pidiendo = false; quitarToast("reel"); }
+      if (!m.pide) return abrirMedioDe(chatId, id);
+    }
+    if (m.comp && m.comp.ver) return VerAqui.abrir(m.comp.ver);
+    if (m.media) return abrirMedioDe(chatId, id);
+  }
   /* abre una foto (con todas las del chat para pasar con las flechas) o un video del chat */
   function abrirMedioDe(chatId, id) {
     const ch = S.chats[chatId], m = ch && ch.mensajes.find(x => x.id === id);
@@ -2154,7 +2216,7 @@ const App = (() => {
     const ig = Matrix.sesion() && Puentes.deRed("ig") && (Puentes.deRed("ig").cuentas || []).length;
     const tabs = ig ? `<div class="ps-tabs"><button type="button" data-ps-tab="mios" aria-pressed="${pestana === "mios"}">Mis stickers</button><button type="button" data-ps-tab="ig" aria-pressed="${pestana === "ig"}">${icoRed("ig", false)} Instagram</button></div>` : "";
     const grilla = (l, desde = 0) => l.map((x, i) => `<button type="button" class="ps-st" data-st="${i + desde}" title="${esc(x.nombre || "Sticker")}"><img ${Matrix.medioListo(x.mxc) ? `src="${esc(Matrix.medioListo(x.mxc))}"` : `data-mxc="${esc(x.mxc)}"`} alt="${esc(x.nombre || "Sticker")}" loading="lazy"></button>`).join("");
-    const p = nodo(`<div class="panel-stickers" role="dialog" aria-label="Stickers">${tabs}<div class="ps-cab"><b>${pestana === "ig" ? "Stickers de Instagram" : "Stickers"}</b><small>${pestana === "ig" ? "Salen como sticker de Instagram" : S.stickers.length ? S.stickers.length + " de tus chats y los tuyos" : ""}</small>${pestana === "mios" ? '<button type="button" class="btn" data-ps="crear">＋ Crear de una foto</button><button type="button" class="btn" data-ps="llevar" aria-pressed="false" title="Convierte un sticker (de WhatsApp o de donde sea) en un sticker tuyo de Instagram">' + icoRed("ig", false) + ' Llevar a Instagram</button><input type="file" accept="image/*" hidden>' : ""}</div>
+    const p = nodo(`<div class="panel-stickers" role="dialog" aria-label="Stickers">${tabs}<div class="ps-cab"><b>${pestana === "ig" ? "Stickers de Instagram" : "Stickers"}</b><small>${pestana === "ig" ? "Salen como sticker de Instagram" : S.stickers.length ? S.stickers.length + " de todos tus chats · sirven en cualquier app" : ""}</small>${pestana === "mios" ? '<button type="button" class="btn" data-ps="crear">＋ Crear de una foto</button>' + '<input type="file" accept="image/*" hidden>' : ""}</div>
       <div class="ps-grilla">${pestana === "ig" ? '<p class="nota">Trayendo tus paquetes de Instagram…</p>' : S.stickers.length ? grilla(S.stickers) : '<p class="nota">Aquí van a aparecer los stickers que te manden, para que los reutilices. También puedes crear uno con cualquier foto.</p>'}</div></div>`);
     p._boton = boton;
     let lista = pestana === "mios" ? S.stickers : [];
@@ -2196,10 +2258,7 @@ const App = (() => {
       const pk = e.target.closest("[data-pk]");
       if (pk) return verPaquete((await paquetesIg())[+pk.dataset.pk]);
       const st = e.target.closest("[data-st]");
-      if (st && p._llevar) { cerrarStickers(); return llevarAInstagram(lista[+st.dataset.st]); }
       if (st) { cerrarStickers(); return enviarSticker(v, lista[+st.dataset.st]); }
-      const ll = e.target.closest("[data-ps=llevar]");
-      if (ll) { p._llevar = !p._llevar; ll.setAttribute("aria-pressed", p._llevar); $(".ps-cab small", p).textContent = p._llevar ? "Elige el sticker que quieres llevar" : ""; return; }
       if (e.target.closest("[data-ps=crear]") && inp) inp.click();
     });
     if (inp) inp.addEventListener("change", async () => {
@@ -2209,36 +2268,6 @@ const App = (() => {
       enviarSticker(v, { archivo: f, nuevo: true });
     });
     setTimeout(() => docDe(p).addEventListener("pointerdown", function fuera(e) { if (!p.contains(e.target) && e.target !== boton) { cerrarStickers(); document.removeEventListener("pointerdown", fuera, true); } }, true), 0);
-  }
-  /* 0.7.5 · «Llevar a Instagram»: Instagram no deja subir stickers propios desde afuera, pero sí crear un «recorte» con
-     una imagen. Aló! deja el sticker listo (PNG transparente de 512) y en el celu lo abre directo en Instagram: ahí tocas
-     «Crear recorte» y queda como sticker tuyo para siempre (y aparece en la pestaña Instagram de este panel). */
-  async function stickerComoPng(st) {
-    let url = st.archivo ? URL.createObjectURL(st.archivo) : (Matrix.medioListo(st.mxc) || await Matrix.bajarMedio(st.mxc));
-    if (!url) throw new Error("No se pudo bajar el sticker");
-    const img = new Image();
-    img.decoding = "async";
-    await new Promise((ok, mal) => { img.onload = ok; img.onerror = () => mal(new Error("El sticker no se pudo abrir")); img.src = url; });
-    const c = document.createElement("canvas"); c.width = c.height = 512;
-    const k = Math.min(512 / (img.naturalWidth || 512), 512 / (img.naturalHeight || 512)), w = (img.naturalWidth || 512) * k, h = (img.naturalHeight || 512) * k;
-    c.getContext("2d").drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h);
-    return new Promise((ok, mal) => c.toBlob(b => (b ? ok(b) : mal(new Error("No se pudo convertir"))), "image/png"));
-  }
-  async function llevarAInstagram(st) {
-    try {
-      const png = await stickerComoPng(st), nombre = "sticker-alo-" + Date.now().toString(36) + ".png";
-      const A = window.AloAndroid;
-      if (A && typeof A.compartirImagen === "function") {
-        const b64 = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(png); });
-        A.compartirImagen(b64, "image/png", nombre, "com.instagram.android");
-        toast({ titulo: "Llevar a Instagram", texto: "Se abrió Instagram con tu sticker. Elige un chat, toca el sticker ☺ ▸ Recortes ▸ Crear, y queda tuyo para siempre.", dura: 12000, red: "ig" });
-        return;
-      }
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(png); a.download = nombre; docActivo().body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      toast({ titulo: "Sticker listo para Instagram", texto: "Se guardó como PNG transparente. En el celu: Instagram ▸ un chat ▸ ☺ ▸ Recortes ▸ Crear ▸ elige esta imagen (o usa «Llevar a Instagram» desde Aló! en el celu y se abre solo).", dura: 14000, red: "ig" });
-    } catch (e) { toast({ titulo: "No se pudo llevar el sticker", texto: (e && e.message) || "" }); anotarError("llevar sticker a Instagram: " + ((e && e.message) || e)); }
   }
   /* los paquetes de Instagram (los pide al puente; se guardan mientras la app esté abierta) */
   async function paquetesIg() {
@@ -2607,9 +2636,10 @@ const App = (() => {
       if (!cuerpo.isConnected) return;
       const l = redes.map(r => [r, h.envio[r]]), van = l.some(([, x]) => x.e === "va"), malas = l.filter(([, x]) => x.e === "mal");
       cuerpo.innerHTML = `<div class="v-scroll ev"><h2 class="ev-tit">${van ? "Publicando tu estado…" : malas.length ? (malas.length === l.length ? "No se pudo publicar" : "Publicado, menos en " + esc(malas.map(([r]) => red(r).nombre).join(" y "))) : "¡Tu estado ya está arriba!"}</h2>
-        ${l.map(([r, x]) => `<div class="ev-red ${x.e}" data-red="${r}" style="--rc:${red(r).rc}">${icoRed(r)}<div><b>${esc(red(r).nombre)}</b>${x.e === "va" ? '<span class="vista-progreso"><i></i></span>' : `<small>${x.e === "listo" ? (r !== "alo" ? "Publicado" : Matrix.sesion() ? "Lo ven tus contactos de Aló!" : "Queda en este equipo (estás sin servidor)") : esc(x.msj)}</small>`}</div>${x.e === "listo" ? '<span class="ev-ok" aria-label="Listo">✓</span>' : x.e === "mal" ? `<button type="button" class="btn" data-otra="${r}">Reintentar</button>` : ""}</div>`).join("")}
+        ${l.map(([r, x]) => `<div class="ev-red ${x.e}" data-red="${r}" style="--rc:${red(r).rc}">${icoRed(r)}<div><b>${esc(red(r).nombre)}</b>${x.e === "va" ? '<span class="vista-progreso"><i></i></span>' : `<small>${x.e === "listo" ? (r !== "alo" ? "Publicado" : Matrix.sesion() ? "Lo ven tus contactos de Aló!" : "Queda en este equipo (estás sin servidor)") : esc(x.msj)}</small>`}</div>${x.e === "listo" ? '<span class="ev-ok" aria-label="Listo">✓</span>' : x.e === "mal" ? `${r === "ig" && /renueva/i.test(x.msj) ? '<button type="button" class="btn-aero" data-renovar-ig>Renovar</button>' : ""}<button type="button" class="btn" data-otra="${r}">Reintentar</button>` : ""}</div>`).join("")}
         ${van ? '<p class="nota">Puedes cerrar esta ventana: sigue subiendo igual.</p>' : `<div class="pt-acciones"><button type="button" class="btn-aero" data-listo>Listo</button></div>`}</div>`;
       $$("[data-otra]", cuerpo).forEach(b => { b.onclick = () => subir([b.dataset.otra]); });
+      const rn = $("[data-renovar-ig]", cuerpo); if (rn) rn.onclick = () => Puentes.renovar("ig");
       const f = $("[data-listo]", cuerpo); if (f) f.onclick = () => Ventanas.cerrar("nuevo-estado");
     };
     const subir = async rs => {
@@ -2805,6 +2835,7 @@ const App = (() => {
     colgar: (txt = "Colgar") => `<button type="button" class="ll-colgar" data-ll="colgar" title="${txt}">${glifo("g-tel", "")}<span>${txt}</span></button>`,
     contestar: video => `<button type="button" class="ll-contestar" data-ll="contestar" title="Contestar">${glifo(video ? "g-video" : "g-tel", "")}<span>Contestar</span></button>`,
     mudo: () => `<button type="button" class="ll-mudo" data-ll="mudo" aria-pressed="${!!vistaLlamada.mudo}" title="Silenciar mi micrófono">${glifo("g-mic", "")}<span>Silenciar</span></button>`,
+    llenar: () => '<button type="button" class="ll-mudo ll-llenar" data-ll="llenar" title="Ver el video completo o llenando la ventana" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Entero</span></button>',
     camara: on => `<button type="button" class="ll-mudo ll-cam" data-ll="camara" aria-pressed="${!!on}" title="Prender o apagar mi cámara">${glifo("g-video", "")}<span>Cámara</span></button>`
   };
   const duracionLl = desde => { const s = Math.max(0, Math.floor((Date.now() - desde) / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") : Math.floor(s / 60)) + ":" + String(s % 60).padStart(2, "0"); };
@@ -2816,8 +2847,21 @@ const App = (() => {
     if (el != null) { poner("#llEl", el); const m = $("#llVoz", vista); if (m) { m.style.opacity = Math.min(1, el * 4); m.style.transform = "scale(" + (1 + Math.min(.16, el * .4)) + ")"; } }
   }
   /* con video: los controles se esconden solos, tu cámara se arrastra a cualquier esquina y doble clic = pantalla completa */
+  /* 0.9.5 · su video llena la ventana. Si es muy angosto o muy ancho para ella, se recorta un poco (mirando a la cara, no al centro exacto);
+     con «Entero» se ve completo, y atrás va la misma imagen borrosa en vez de negro */
+  function acomodarVideo(cuerpo) {
+    const caja = $("#llVideo", cuerpo), v = caja && ($("#llRemoto", caja) || $("#llRemotoV", caja)), an = v && (v.videoWidth || v.width), al = v && (v.videoHeight || v.height);
+    if (!an || !al || !caja.clientWidth) return;
+    const r = an / al, R = caja.clientWidth / caja.clientHeight, pierde = 1 - Math.min(r / R, R / r), entero = acomodarVideo.modo ? acomodarVideo.modo === "entero" : pierde > .55;
+    v.style.objectFit = entero ? "contain" : "cover"; v.style.objectPosition = r < R ? "50% 32%" : "50% 50%";
+    caja.classList.toggle("entero", entero && pierde > .03);
+    const b = $('[data-ll="llenar"]', cuerpo); if (b) { b.hidden = pierde < .06; b.setAttribute("aria-pressed", String(!entero)); $("span", b).textContent = entero ? "Llenar" : "Entero"; }
+  }
   function moverVideoLlamada(cuerpo, mio) {
     const ll = $(".llamada", cuerpo);
+    { const cv = $(".ll-video", cuerpo), atras = $("#llAtras", cuerpo); acomodarVideo.modo = "";
+      if (cv) new ResizeObserver(() => acomodarVideo(cuerpo)).observe(cv);
+      if (atras) { const x = atras.getContext("2d"), tic = setInterval(() => { if (!atras.isConnected) return clearInterval(tic); if (!cv.classList.contains("entero")) return; const f = $("#llRemoto", cv) || $("#llRemotoV", cv); try { x.drawImage(f, 0, 0, 24, 24); } catch (e) { /* aún sin imagen */ } }, 400); } }
     let t = 0;
     const despertar = () => { ll.classList.remove("quieta"); clearTimeout(t); t = setTimeout(() => { if (ll.classList.contains("viendo") && ll.classList.contains("activa")) ll.classList.add("quieta"); }, 3500); };
     ["pointermove", "pointerdown", "keydown", "focusin"].forEach(e => ll.addEventListener(e, despertar));
@@ -2855,7 +2899,7 @@ const App = (() => {
     vistaLlamada.mudo = false;
     Ventanas.cerrar("llamada");
     Reproductor.callar(true);
-    Ventanas.abrir({ id: "llamada", titulo: (e.video ? "Videollamada · " : "Llamada · ") + c.nombre, icono: glifo(e.video ? "g-video" : "g-tel", ""), ancho: e.video ? 640 : 400, alto: e.video ? 600 : 520, clase: "v-llamada", sinMax: !e.video, redimensionable: !!e.video,
+    Ventanas.abrir({ id: "llamada", titulo: (e.video ? "Videollamada · " : "Llamada · ") + c.nombre, icono: glifo(e.video ? "g-video" : "g-tel", ""), ancho: e.video ? 560 : 400, alto: e.video ? 680 : 520, clase: "v-llamada", sinMax: !e.video, redimensionable: !!e.video,
       /* cerrar con la X (o «atrás» en el celu) cuelga y suelta el micrófono: antes la llamada seguía sin ventana */
       alCerrar: () => {
         clearInterval(LL.sondeo); Llamadas.sonar(false); Llamadas.pararAudio(); Llamadas.pararVideo(); Reproductor.callar(false);
@@ -2865,14 +2909,15 @@ const App = (() => {
       contenido: cuerpo => {
         cuerpo.innerHTML = vistaLlamada({ c, red: LL.red, video: e.video, niveles: true,
           texto: e.saliente ? "Llamando…" : (e.video ? "Videollamada de " : "Te está llamando por ") + red(LL.red).nombre,
-          medios: `<div class="ll-video" id="llVideo"${e.video ? "" : " hidden"}><canvas id="llRemoto"></canvas><video id="llLocal" class="ll-yo" autoplay muted playsinline></video></div>` });
-        moverVideoLlamada(cuerpo, $("#llLocal", cuerpo));
+          medios: `<div class="ll-video" id="llVideo"${e.video ? "" : " hidden"}><canvas id="llAtras" class="ll-atras" width="24" height="24" aria-hidden="true"></canvas><canvas id="llRemoto"></canvas><span class="ll-yo"><video id="llLocal" autoplay muted playsinline></video></span></div>` });
+        moverVideoLlamada(cuerpo, $(".ll-yo", cuerpo));
         LL.vista = cuerpo;
         pintarBotonesLlamada();
         cuerpo.addEventListener("click", ev => {
           const b = ev.target.closest("[data-ll]");
           if (!b) return;
           const a = b.dataset.ll;
+          if (a === "llenar") { acomodarVideo.modo = b.getAttribute("aria-pressed") === "true" ? "entero" : "llenar"; return acomodarVideo(cuerpo); }
           if (a === "contestar") contestarLlamada();
           else if (a === "colgar") colgarLlamada();
           else if (a === "mudo") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); vistaLlamada.mudo = on; Llamadas.silenciar(on); if (LL.red !== "tg") Matrix.alo("POST", rutaLl("silencio"), { on }).catch(() => {}); }
@@ -2893,7 +2938,8 @@ const App = (() => {
     if (!b) return;
     const sonando = LL.estado.entrante && LL.estado.estado === "sonando";
     LL.vista.querySelector(".llamada").classList.toggle("sonando", sonando);
-    b.innerHTML = sonando ? btnLl.colgar("Rechazar") + btnLl.contestar(LL.estado.video) : btnLl.mudo() + (Llamadas.hayVideo() ? btnLl.camara(LL.videoVivo) : "") + btnLl.colgar();
+    b.innerHTML = sonando ? btnLl.colgar("Rechazar") + btnLl.contestar(LL.estado.video) : btnLl.mudo() + (Llamadas.hayVideo() ? btnLl.camara(LL.videoVivo) + btnLl.llenar() : "") + btnLl.colgar();
+    acomodarVideo(LL.vista);
   }
   function actualizarVentanaLlamada(info) {
     if (!LL.vista || !LL.vista.isConnected) { clearInterval(LL.sondeo); return; }
@@ -2936,7 +2982,7 @@ const App = (() => {
     LL.vista.querySelector(".llamada").classList.add("con-video");
     const url = s.hs.replace(/^http/, "ws").replace(/\/$/, "") + rutaLl("video") + "?access_token=" + encodeURIComponent(s.token);
     try {
-      await Llamadas.empezarVideo(url, $("#llLocal", caja), $("#llRemoto", caja), { vp8: LL.red === "tg", alError: t => anotarError("video de la llamada: " + t), alVer: () => { caja.classList.add("viendo"); if (caja.parentNode) caja.parentNode.classList.add("viendo"); } });
+      await Llamadas.empezarVideo(url, $("#llLocal", caja), $("#llRemoto", caja), { vp8: LL.red === "tg", alError: t => anotarError("video de la llamada: " + t), alMedir: () => LL.vista && acomodarVideo(LL.vista), alVer: () => { caja.classList.add("viendo"); if (caja.parentNode) caja.parentNode.classList.add("viendo"); } });
       if (!LL.vista) return Llamadas.pararVideo();
       const b = $('[data-ll="camara"]', LL.vista); if (b) b.setAttribute("aria-pressed", "true");
     } catch (e) { LL.videoVivo = false; anotarError("cámara: " + e.message); toast({ titulo: "Sin cámara", texto: "Aló! no pudo usar tu cámara: " + e.message }); }
@@ -3031,9 +3077,9 @@ const App = (() => {
       },
       contenido: cuerpo => {
         cuerpo.innerHTML = vistaLlamada({ c, red: "alo", video, niveles: true, texto: saliente ? "Llamando…" : "Te está llamando por Aló!",
-          medios: `<div class="ll-video" id="llVideo"${video ? "" : " hidden"}><video id="llRemotoV" autoplay playsinline></video><video id="llLocalV" class="ll-yo" autoplay muted playsinline></video></div>` });
-        moverVideoLlamada(cuerpo, $("#llLocalV", cuerpo));
-        { const rv = $("#llRemotoV", cuerpo), ver = () => { if (rv.videoWidth) { $("#llVideo", cuerpo).classList.add("viendo"); $(".llamada", cuerpo).classList.add("viendo"); } }; ["loadedmetadata", "resize", "playing"].forEach(x => rv.addEventListener(x, ver)); }
+          medios: `<div class="ll-video" id="llVideo"${video ? "" : " hidden"}><canvas id="llAtras" class="ll-atras" width="24" height="24" aria-hidden="true"></canvas><video id="llRemotoV" autoplay playsinline></video><span class="ll-yo"><video id="llLocalV" autoplay muted playsinline></video></span></div>` });
+        moverVideoLlamada(cuerpo, $(".ll-yo", cuerpo));
+        { const rv = $("#llRemotoV", cuerpo), ver = () => { if (rv.videoWidth) { $("#llVideo", cuerpo).classList.add("viendo"); $(".llamada", cuerpo).classList.add("viendo"); acomodarVideo(cuerpo); } }; ["loadedmetadata", "resize", "playing"].forEach(x => rv.addEventListener(x, ver)); }
         AL.vista = cuerpo;
         if (!video) { const r = $("#llRemotoV", cuerpo); cuerpo.querySelector(".llamada").appendChild(r); r.hidden = true; } // sin video: el <video> solo suena
         pintarBotonesAlo();
@@ -3041,6 +3087,7 @@ const App = (() => {
           const b = ev.target.closest("[data-ll]");
           if (!b) return;
           const a = b.dataset.ll, manda = mandaAlo(chatId);
+          if (a === "llenar") { acomodarVideo.modo = b.getAttribute("aria-pressed") === "true" ? "entero" : "llenar"; return acomodarVideo(cuerpo); }
           if (a === "contestar") { Llamadas.sonar(false); Llamadas.contestarRTC(manda, uiAlo()).catch(er => { if (er.message === "colgada") return; anotarError("contestar Aló!: " + er.message); toast({ titulo: "No se pudo contestar", texto: er.message }); }); }
           else if (a === "colgar") { Llamadas.sonar(false); if (Llamadas.pendienteRTC()) { Llamadas.rechazarRTC(manda); uiAlo().alEstado({ estado: "terminada" }); } else Llamadas.colgarRTC(); }
           else if (a === "mudo") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); vistaLlamada.mudo = on; Llamadas.silenciarRTC(on); }
@@ -3053,7 +3100,8 @@ const App = (() => {
     if (!b) return;
     const sonando = !AL.saliente && AL.estado === "sonando", r = Llamadas.rtc();
     AL.vista.querySelector(".llamada").classList.toggle("sonando", sonando);
-    b.innerHTML = sonando ? btnLl.colgar("Rechazar") + btnLl.contestar($(".llamada", AL.vista).classList.contains("con-video")) : btnLl.mudo() + (r && r.video ? btnLl.camara(true) : "") + btnLl.colgar();
+    b.innerHTML = sonando ? btnLl.colgar("Rechazar") + btnLl.contestar($(".llamada", AL.vista).classList.contains("con-video")) : btnLl.mudo() + (r && r.video ? btnLl.camara(true) + btnLl.llenar() : "") + btnLl.colgar();
+    acomodarVideo(AL.vista);
   }
   const mandaAlo = chatId => (tipo, contenido) => Matrix.evento(S.chats[chatId], tipo, contenido);
   async function llamarAlo(chatId, video) {
@@ -3217,7 +3265,7 @@ const App = (() => {
             ${(r.direcciones || []).length ? `<p class="nota">Si el celu te pregunta el servidor, usa ${r.direcciones.length > 1 ? "una de estas (la primera si estás fuera de la casa)" : "esta"}:</p><ul class="vc-dirs">${r.direcciones.map(d => `<li><code>${esc(d)}</code></li>`).join("")}</ul>` : ""}
             <div class="pt-acciones"><button type="button" class="btn" id="vcOtro">Otro código</button></div></div>`;
           $("#vcOtro", cuerpo).onclick = pedir;
-          if (Entrada.enPC()) Entrada.guiaCelu($(".vincular", cuerpo));
+          Entrada.guiaCelu($(".vincular", cuerpo), r);
           pestanas("android");
           const i = $(".vista-progreso i", cuerpo), q = $("#vcQueda", cuerpo);
           const tic = () => {
@@ -3810,11 +3858,26 @@ const App = (() => {
   function cerrarInicio() { $$(".inicio").forEach(m => m.remove()); const o = $("#orbe"); if (o) o.setAttribute("aria-expanded", "false"); }
 
   /* ================= API PARA LOS CONECTORES ================= */
-  const repintar = (() => { let f = 0; return () => { if (!f) f = requestAnimationFrame(() => { f = 0; pintarLista(); S.vistasChat.forEach(pintarCabecera); }); }; })();
+  /* 0.9.5 · se dibuja a lo más una vez por cuadro, y si dibujar costó caro (un equipo lento, o cientos de chats llegando) se espera más: así siempre
+     queda tiempo para lo que tú aprietas. Con el dedo o el mouse apretado en la lista no se mueve nada: no vas a abrir el chat de al lado */
+  let apretando = 0;
+  ["pointerdown", "pointerup", "pointercancel"].forEach(t => document.addEventListener(t, e => { apretando = t === "pointerdown" && e.target.closest && e.target.closest("#items") ? performance.now() : 0; }, true));
+  const repintar = (() => {
+    let f = 0, libre = 0;
+    const ya = () => {
+      if (apretando && performance.now() - apretando < 1500) { f = setTimeout(ya, 60); return; }
+      f = 0; const a = performance.now();
+      pintarLista(); S.vistasChat.forEach(pintarCabecera);
+      const b = performance.now(); libre = b + Math.min(900, (b - a) * 5);
+    };
+    return () => { if (f) return; const falta = libre - performance.now(); f = document.hidden ? setTimeout(ya, 250) : falta > 16 ? setTimeout(ya, falta) : requestAnimationFrame(ya); };
+  })();
+  /* llegó una tanda del servidor: cada chat que esté a la vista se dibuja UNA vez */
+  function tanda(ids) { ids.forEach(id => vistasDe(id).forEach(v => { if (v.correo) montarCorreo(v.cont, id, v.enVentana); else { pintarMensajes(v); pintarEscribiendo(v); } })); if (ids.size || ids.length) { repintar(); guardarDatos(); } }
   function recibir(chatId, msg, opc = {}) {
     const ch = S.chats[chatId];
     if (!ch || ch.mensajes.some(m => m.id === msg.id)) return;
-    const i = ch.mensajes.findIndex(m => m.t > msg.t);
+    const ult = ch.mensajes[ch.mensajes.length - 1], i = !ult || ult.t <= msg.t ? -1 : ch.mensajes.findIndex(m => m.t > msg.t);
     if (i < 0) ch.mensajes.push(msg); else ch.mensajes.splice(i, 0, msg);
     const pend = S.relPend[chatId + "|" + msg.id];
     if (pend) { delete S.relPend[chatId + "|" + msg.id]; pend.forEach(f => f()); }
@@ -3842,7 +3905,7 @@ const App = (() => {
     if (on) S.escribiendo[chatId] = nombre || (S.contactos[ch.contacto] || {}).nombre || "Alguien";
     else delete S.escribiendo[chatId];
     vistasDe(chatId).forEach(pintarEscribiendo);
-    pintarLista();
+    repintar();
   }
   const zumbidosRecientes = [];
   function zumbidoRecibido(chatId, contactoId) {
@@ -3951,7 +4014,7 @@ const App = (() => {
   }
   function quitarChat(chatId) {
     delete S.chats[chatId];
-    if (S.actual === chatId) { S.actual = null; pintarVacio(); }
+    if (S.actual === chatId) { const A = app(); if (A) A.classList.remove("en-chat"); /* en el celu quedabas adentro de un chat que ya no existe, mirando el panel vacío del PC */ S.actual = null; pintarVacio(); }
     Ventanas.cerrar("chat:" + chatId);
     repintar();
   }
@@ -3996,13 +4059,29 @@ const App = (() => {
     actualizar(chatId);
     repintar();
   }
-  function editarMensaje(chatId, id, texto) {
+  function editarMensaje(chatId, id, texto, mas) {
     const m = buscarMsj(chatId, id);
-    if (!m) return esperarMsj(chatId, id, () => editarMensaje(chatId, id, texto));
+    if (!m) return esperarMsj(chatId, id, () => editarMensaje(chatId, id, texto, mas));
     if (m.borrado) return;
-    m.texto = texto; m.editado = true;
+    if (mas && mas.media) { m.media = mas.media; m.pide = null; m.avisoRed = null; } /* llegó el video que faltaba */
+    if (!(mas && mas.media && m.comp)) m.texto = texto;
+    if (!(mas && mas.callado)) m.editado = true;
     actualizar(chatId);
     repintar();
+  }
+  /* 0.9.5 · el puente avisa si la otra app recibió tu mensaje. Si no, se marca ESE mensaje con el motivo (antes llegaba otro mensaje, en inglés) */
+  function estadoEnvio(chatId, id, est, motivo) {
+    const m = buscarMsj(chatId, id);
+    if (!m) return est === "mal" && esperarMsj(chatId, id, () => estadoEnvio(chatId, id, est, motivo));
+    if (est === "mal" ? m.noLlego === motivo : !m.noLlego) return;
+    m.noLlego = est === "mal" ? motivo : "";
+    m.error = est === "mal";
+    actualizar(chatId); repintar();
+    const ch = S.chats[chatId];
+    if (est === "mal" && Date.now() - m.t < 5 * 60000) {
+      anotarError("no llegó a " + red(ch.red).nombre + ": " + motivo);
+      toast({ id: "nollego:" + chatId, titulo: "No le llegó a " + ((S.contactos[ch.contacto] || {}).nombre || "tu contacto"), texto: motivo, red: ch.red, dura: 9000, alClick: ch.red === "ig" && /renuev/i.test(motivo) ? () => Puentes.renovar("ig") : () => window.aloAbrirChat(chatId) });
+    }
   }
   function confirmarEnvio(chatId, txn, eventId) {
     const ch = S.chats[chatId], m = ch && ch.mensajes.find(x => x.id === txn);
@@ -4141,6 +4220,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
+  return { quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

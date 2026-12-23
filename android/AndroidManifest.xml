@@ -49,6 +49,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 0.9.5: el QR del PC: alo://entrar#h=…&c=… (la app pregunta antes de entrar) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="alo" android:host="entrar" />
+            </intent-filter>
         </activity>
         <service android:name=".ServicioAvisos" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".ServicioAvisos$AlEncender" android:exported="false">

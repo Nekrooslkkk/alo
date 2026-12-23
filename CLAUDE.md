@@ -154,6 +154,13 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.5: la lista, los videos y el viaje
+- **La lista de chats** se pinta con `ponerFilas` (una pieza de HTML por fila, con su `data-chat`). No la reescribas con `innerHTML`: se pierden los clics.
+  Lo que llega del servidor pasa por `App.tanda` + `repintar`; `pintarLista()` directo es solo para lo que hace la persona.
+- **Un enlace que se puede ver aquí** se agrega en `js/ver-aqui.js ▸ leer` (Compartido y los avisos ya lo usan). Avisos del celu: `servidor/avisos.go`.
+- **Mapa:** todo viaje nuevo parte con `irA(lugar)`; cambiarlo, con `viajar()`. Las marcas se ponen con `marcaViva` (no se recrean mientras se arrastran).
+- Pruebas: `prueba_095.js`, `prueba_carga.js`, `prueba_viaje.js`.
+
 ### 0.9.4: el Paseo y el vidrio
 - **Paseo** (`js/paseo.js`): cada parada es una escena (`cine`) o algo que hace la persona (`mira`: el elemento de verdad; `ya()`: ¿lo hizo?). Si cambias un
   botón que el Paseo muestra, `test/prueba_paseo.js` falla: arregla la parada. Texto nuevo = `scripts/voz/textos.json` + `scripts/voz/hacer.py`.

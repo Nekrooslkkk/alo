@@ -141,8 +141,36 @@ const Entrada = (() => {
     };
   }
 
+  /* 0.9.5 · llegaste con el QR del PC (alo://entrar): se prueban todas las direcciones a la vez y se entra con la llave */
+  function leerEnlace(t) {
+    const m = /^alo:\/\/entrar\/?[#?](.+)$/.exec(t || ""); if (!m) return null;
+    const q = new URLSearchParams(m[1]), llave = q.get("c") || "", dirs = (q.get("h") || "").split(",").filter(x => /^https?:\/\/[^\s"'<>]{3,120}$/.test(x)).slice(0, 4);
+    return /^[A-Za-z0-9]{32}$/.test(llave) && dirs.length ? { llave, dirs } : null;
+  }
+  const tomarEnlace = () => { try { return enCelu() && typeof window.AloAndroid.enlacePendiente === "function" ? leerEnlace(window.AloAndroid.enlacePendiente()) : null; } catch (e) { return null; } };
+  function pintarEnlace(o, x) {
+    const p = o.panel, donde = x.dirs[0].replace(/^https?:\/\//, "");
+    p._pidiendo = true;
+    p.innerHTML = cartel("¿Entrar al Aló! de tu PC?", `Está en <b>${esc(donde)}</b>. Es el del código que acabas de escanear.`, '<div class="le-error" role="alert"></div><div class="le-botones"><button type="button" class="btn-aero grande" data-e="entrarQr">Entrar</button><button type="button" class="btn" data-e="noQr">No</button></div>');
+    oir(p, {
+      noQr: () => { p._pidiendo = false; o.modo("buscar"); },
+      entrarQr: async b => {
+        b.disabled = true; b.textContent = "Entrando…";
+        const mal = t => { b.disabled = false; b.textContent = "Probar de nuevo"; $(".le-error", p).textContent = t; };
+        const c = new AbortController(), t = setTimeout(() => c.abort(), 7000);
+        let hs = "";
+        try { hs = await Promise.any(x.dirs.map(d => fetch(d.replace(/\/$/, "") + "/_alo/estado", { signal: c.signal }).then(r => { if (!r.ok && r.status !== 503) throw new Error("no"); return d.replace(/\/$/, ""); }))); } catch (e) { /* ninguna */ } finally { clearTimeout(t); }
+        if (!hs) return mal("Tu PC no contesta. Revisa que esté prendido, con Aló! abierto, y que este celu esté en el mismo WiFi.");
+        try { await o.entrarLlave(hs, x.llave); } catch (e) { mal(e.status === 403 ? "Ese QR ya se usó o venció. En el PC toca «Otro código» y escanéalo de nuevo." : e.message || "No se pudo entrar."); }
+      }
+    });
+  }
+
   /* el celu */
   async function pintarBuscar(o) {
+    const conQr = tomarEnlace();
+    window.AloEnlace = () => { const x = tomarEnlace(); if (x && o.panel.isConnected) pintarEnlace(o, x); };
+    if (conQr) return pintarEnlace(o, conQr);
     const p = o.panel, hallados = [];
     const aqui = Motor.puede() ? `<button type="button" class="le-cuenta le-aqui" data-e="aqui"><span class="le-logo"><img src="img/logo-chico.svg" alt=""></span><span><b>Usar Aló! en este celu</b><small>Sin computador: conectas tus apps y listo</small></span>${glifo("g-flecha", "")}</button>` : "";
     const otras = `<div class="le-enlaces">${enlace("clave", "Entrar con usuario y contraseña")}${enlace("codigo", "Tengo un código de 6 números")}${enlace("direccion", "Escribir la dirección del servidor")}${enlace("solo", "Usar Aló! sin servidor")}</div>`;
@@ -162,7 +190,7 @@ const Entrada = (() => {
       const l = await buscar(s => { hallados.push(s); if (p.isConnected && !p._pidiendo) pintarHallados(true); });
       if (!p.isConnected || p._pidiendo) return;
       if (hallados.length) return pintarHallados(false);
-      p.innerHTML = aqui + cartel("No encontré el de tu PC en este WiFi", "", `<ol class="le-pasos"><li>El PC tiene que estar prendido y con Aló! abierto${l.redes === 0 ? ", y <b>este celu conectado al WiFi</b> (ahora no lo está)" : ""}.</li><li>Los dos en el <b>mismo WiFi</b> (no el de invitados).</li><li>En el PC: orbe de Aló! ▸ <b>Conectar mi celu</b>. Ahí le das permiso en Windows.</li></ol>
+      p.innerHTML = aqui + cartel("No encontré el de tu PC en este WiFi", "", `<ol class="le-pasos"><li>El PC tiene que estar prendido y con Aló! abierto${l.redes === 0 ? ", y <b>este celu conectado al WiFi</b> (ahora no lo está)" : ""}.</li><li>Los dos en el <b>mismo WiFi</b> (no el de invitados).</li><li>Lo más fácil: en el PC, orbe de Aló! ▸ <b>Conectar mi celu</b>, y escanea ese QR con la cámara.</li><li>En el PC: orbe de Aló! ▸ <b>Conectar mi celu</b>. Ahí le das permiso en Windows.</li></ol>
         <div class="le-botones"><button type="button" class="btn-aero" data-e="buscar">Buscar de nuevo</button></div>`) + `<details class="le-otras"><summary>Otras formas de entrar</summary>${otras}</details>`;
     };
     /* pedir permiso: sale un número aquí y en el PC, y en el PC dices que sí */
@@ -225,12 +253,16 @@ const Entrada = (() => {
   }
 
   /* ---------- «Conectar mi celu» (en el PC): el permiso de Windows y los pasos ---------- */
-  function guiaCelu(cuerpo) {
-    const apk = "https://nekrooslkkk.github.io/alo/descargas/Alo.apk";
+  function guiaCelu(cuerpo, r = {}) {
+    /* 0.9.5: un solo QR para todo: baja la app y entra sola. Lo de atrás del # no sale del celu (la página no lo manda a ninguna parte) */
+    const apk = r.llave ? "https://nekrooslkkk.github.io/alo/celu.html#h=" + encodeURIComponent((r.direcciones || []).slice(0, 4).join(",")) + "&c=" + r.llave : "https://nekrooslkkk.github.io/alo/descargas/Alo.apk";
     let qr = "";
-    try { qr = QR.svg(apk, { nivel: "L", tam: 120, etiqueta: "Código QR para bajar Aló! en el celu" }); } catch (e) { /* sin QR: queda el enlace */ }
+    try { qr = QR.svg(apk, { nivel: "L", tam: 190, etiqueta: "Código QR para entrar a Aló! en el celu" }); } catch (e) { /* sin QR: queda el enlace */ }
+    if (r.llave && qr) {
+      cuerpo.insertAdjacentHTML("afterbegin", `<div class="le-permiso" id="lePermiso" hidden></div><div class="le-unqr"><span class="le-qr">${qr}</span><div><b class="le-tit">Escanéalo con la cámara del celu</b><ol class="le-pasos"><li>Baja Aló! (si no la tienes).</li><li>Toca <b>Abrir Aló!</b> y listo: entra sola a tu cuenta.</li></ol><p class="nota">El celu tiene que estar en <b>este mismo WiFi</b>. Dura 30 minutos y sirve una vez: no se lo mandes a nadie, es la llave de tu cuenta.</p></div></div>`);
+    } else
     cuerpo.insertAdjacentHTML("afterbegin", `<div class="le-permiso" id="lePermiso" hidden></div><ol class="le-pasos le-guia"><li><span>Pon el celu en <b>este mismo WiFi</b> y abre Aló!. <small>¿No lo tienes? Escanea este código para bajarlo.</small></span><span class="le-qr">${qr}</span></li><li>Te va a mostrar <b>tu Aló!</b>: tócalo.</li><li>Aquí te pregunto si lo dejas entrar. Dices que sí y listo.</li></ol>`);
-    if (typeof window.aloCeluPuede !== "function") return;
+    if (typeof window.aloCeluPuede !== "function" || !enPC()) return;
     const caja = $("#lePermiso", cuerpo);
     window.AloCeluPuede = puede => {
       if (!caja.isConnected || puede) return;
