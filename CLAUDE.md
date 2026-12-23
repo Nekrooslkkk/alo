@@ -154,6 +154,13 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.4: el Paseo y el vidrio
+- **Paseo** (`js/paseo.js`): cada parada es una escena (`cine`) o algo que hace la persona (`mira`: el elemento de verdad; `ya()`: ¿lo hizo?). Si cambias un
+  botón que el Paseo muestra, `test/prueba_paseo.js` falla: arregla la parada. Texto nuevo = `scripts/voz/textos.json` + `scripts/voz/hacer.py`.
+- La conversación de práctica usa `App.practica()`: nunca toca una cuenta. Con `navigator.webdriver` no se ofrece solo (salvo `window.ALO_PASEO`).
+- **Vidrio:** `--gota` (brillo curvo), `--gota-b` (con letras blancas encima), `--gota-s` (suave) van **encima** de cualquier color; `--canto` es el borde. Botón o
+  ficha nueva: usa esas, no inventes otro degradado. Nada de animaciones permanentes.
+
 ### 0.9.3: el mapa y sus direcciones
 - `js/mapa/direcciones.js` (corre en el hilo) entiende lo escrito y busca; `clave()` es la misma función que en `scripts/mapa/direcciones.py`: **si cambias una,
   cambia la otra y rearma los datos**. Los números van × 2, + 1 si llevan cero adelante (el 0728 y el 728 son casas distintas).
@@ -193,7 +200,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 1. `node --check js/*.js sw.js`
 2. `python3 -m http.server 8731 &` y `node test/prueba_ui.js` → tiene que decir **Todo verde** (sale con código 1 si no).
    Si agregas algo a la interfaz, **agrega su chequeo** a `test/prueba_ui.js`.
-2a. `node test/prueba_ventanas.js` (ventanas de Windows), `node test/prueba_tunel.js` (iPhone), `node test/prueba_publicar.js` (estados) y `node test/prueba_compartido.js` (historias respondidas).
+2a. `node test/prueba_ventanas.js` (ventanas de Windows), `node test/prueba_paseo.js` (el Paseo), `node test/prueba_tunel.js` (iPhone), `node test/prueba_publicar.js` (estados) y `node test/prueba_compartido.js` (historias respondidas).
 2b. `node test/prueba_nueve.js` (portadas, grupos, avisos chicos, tus historias), `node test/prueba_ocho.js` (candado, mapas, actualizarse sola, conexión) y `node test/prueba_igual.js` (stickers, GIF y ubicaciones en cada app).
 3. `node test/prueba_musica.js` (el cerebro del reproductor: nombres de canciones y Tu año en Aló!).
 4. Si tocas `js/matrix.js` o `servidor/`: `bash scripts/empaquetar.sh servidor` y `node test/prueba_servidor.js`

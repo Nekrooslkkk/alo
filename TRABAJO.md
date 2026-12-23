@@ -60,6 +60,11 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 23 dic 2026 · Claude · v0.9.4: el Paseo y el vidrio del logo
+- `js/paseo.js` + `voz/*.mp3` + el bloque «0.9.4» de `css/alo.css`. Prueba: `test/prueba_paseo.js` (PC y celu enteros) y una parada más en `prueba_ventanas.js`.
+- **Falta que alguien lo escuche:** la voz la revisó un transcriptor (entiende casi todo), no un oído. Lo ideal es que la grabe Vicente (`scripts/voz/LEEME.md`).
+- **Lo que sigue:** cazar bugs para la 1.0 (la dice Vicente), cifrado de punta a punta en los chats de Aló!, y el menú de gráficos por partes.
+
 ### 23 dic 2026 · Claude · v0.9.3: avisos afuera, direcciones y lugares guardados
 - **Comprobado en el Windows 11 de Vicente** (versión de prueba aislada): los avisos salen dibujados con Aló! minimizada; el mapa abre en 4 s la primera vez, se
   arrastra y va de 56 a 61 cuadros por segundo (Radeon Vega 8).

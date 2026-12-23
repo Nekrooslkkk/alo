@@ -32,6 +32,10 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.4 · 23 dic 2026 · Claude
+Lo encontré haciendo el vidrio: en el celu con tema claro, el filtro **«Todo»** elegido salía con letras blancas sobre blanco (venía de antes). Arreglado en
+`css/alo.css ▸ el vidrio del logo`.
+
 ### 0.9.3 · 23 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|

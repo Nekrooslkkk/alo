@@ -31,6 +31,9 @@ var guionAvisos string
 //go:embed prueba_mapa.js
 var guionMapa string
 
+//go:embed prueba_paseo.js
+var guionPaseo string
+
 var (
 	gdi32          = windows.NewLazySystemDLL("gdi32.dll")
 	pPrintWindow   = user32.NewProc("PrintWindow")
@@ -75,7 +78,10 @@ func correrGuion(w webview2.WebView) {
 		guion = guionAvisos
 	case "mapa":
 		guion = guionMapa
+	case "paseo":
+		guion = guionPaseo
 	}
+	w.Init("try{localStorage.setItem('alo1_paseoVisto','1')}catch(e){}") // el Paseo no se ofrece encima de la prueba
 	if m := os.Getenv("ALO_PRUEBA_MAPA"); m != "" { // los datos del mapa, de otra parte (los que todavía no se publican)
 		b, _ := json.Marshal(m)
 		w.Init("window.ALO_MAPA=" + string(b))

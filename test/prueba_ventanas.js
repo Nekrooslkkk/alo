@@ -51,5 +51,9 @@ const hasta = async (f, s = 8) => { const z = Date.now() + s * 1000; while (Date
   await p.evaluate(() => Ventanas.cerrar('rutas')); revisar(await p.evaluate(() => !Rutas._.mapa), 'al cerrarla se apaga el mapa');
   /* escribir en una ventana de afuera cuenta como estar usando Aló! (el candado y las actualizaciones lo miraban solo en la principal) */
   revisar(await p.evaluate(() => typeof Afuera.enTodos === 'function'), 'candado y actualizaciones escuchan todas las ventanas');
+  /* 0.9.4 · el Paseo en Windows tiene una parada más: sacar una conversación de la app */
+  await p.evaluate(() => { Paseo.abrir(); document.querySelector('#paseo [data-p=partir]').click(); }); await p.waitForTimeout(300); await p.evaluate(() => Paseo._.ir(Paseo._.paradas().findIndex(x => x.id === 'afuera'))); await p.waitForSelector('#paseo.mano .ps-t'); await p.waitForTimeout(900);
+  await p.dblclick('.fila[data-chat=paseo]'); await p.waitForSelector('#paseo.hecho', { timeout: 8000 }).catch(() => {}); revisar(await p.evaluate(() => Ventanas.existe('chat:paseo') && document.querySelector('#paseo').classList.contains('hecho')), 'el Paseo: con doble clic la conversación sale de la app');
+  await p.evaluate(() => Paseo.salir()); await p.waitForTimeout(500); revisar(await p.evaluate(() => !Ventanas.existe('chat:paseo') && !App._S.chats.paseo), 'y al salir se la lleva');
   revisar(!errores.length, 'sin errores' + (errores.length ? ': ' + [...new Set(errores)].slice(0, 4).join(' | ') : '')); await b.close();
 })().catch(e => revisar(false, 'la prueba se cayó: ' + e.message.split('\n')[0])).finally(() => { console.log(fallas.length ? '\nFALLAS: ' + fallas.length : '\nTODO BIEN'); process.exit(fallas.length ? 1 : 0); });

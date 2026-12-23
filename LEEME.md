@@ -48,6 +48,12 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.4: el Paseo por Aló! y el vidrio del logo
+- **Paseo por Aló!**, como el «Paseo por Windows XP»: escenas animadas **con voz**, y partes **de la mano** donde el foco se pone sobre el botón de verdad y tú
+  lo aprietas (el orbe, abrir una conversación, contestar, mandar un zumbido, sacar una ventana de la app). Practicas con una conversación de mentira: nada le
+  llega a nadie, y desaparece al terminar. A quien recién llega se le ofrece solo; después está en el orbe ▸ *Paseo por Aló!*. En el PC, el celu y el iPhone.
+- **El vidrio del logo, en todo:** botones, fichas del menú, contadores, filtros, la conversación elegida, los orbes y los títulos, en oscuro y en claro.
+
 ## Lo nuevo de la 0.9.3: avisos afuera, y un mapa que encuentra tu casa
 - **Los avisos salen afuera de verdad.** Con Aló! minimizada antes solo parpadeaba y sonaba: ahora aparece la ventanita abajo a la derecha, con quién te
   escribió y dónde contestarle. Y el chat que dejaste abierto ya no se marca leído si no lo estás mirando.
@@ -399,6 +405,7 @@ node test/prueba_matrix.js                       # entra, recibe, envía, zumbid
   íconos ni fondos de Microsoft.
 - **Fuente Alo Sans:** DejaVu Sans Condensed (Bitstream Vera / DejaVu, licencia libre; `fonts/DEJAVU-LICENCIA.txt`),
   recortada a los caracteres del español. En Windows se usa la Tahoma del sistema (no se distribuye).
+- **Voz del Paseo:** «ald» (español de México) de **Piper** (`rhasspy/piper-voices`), con datos de dominio público (Unlicense). Se puede cambiar por la tuya: `scripts/voz/LEEME.md`.
 - **Direcciones:** © **Instituto Nacional de Estadísticas (INE)**, Marco Geoestadístico (dic. 2023), CC BY 4.0, distribuidas por AddressForAll y OpenAddresses; y © colaboradores de OpenStreetMap (ODbL).
 - **Mapa:** datos © colaboradores de **OpenStreetMap** (ODbL); dibujo con **MapLibre GL** (BSD-3), **PMTiles** y estilos de **Protomaps** (BSD-3);
   recorridos y horarios de la **Red Metropolitana de Movilidad** (GTFS del DTPM); tarifas de red.cl (`mapa/precios.json` dice la fecha).

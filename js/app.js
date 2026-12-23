@@ -411,14 +411,14 @@ const App = (() => {
     const B = $("#bienvenida");
     B.hidden = false;
     B.innerHTML = `<div class="rueda" aria-hidden="true"></div><div>¡Aló, ${esc(S.cuenta.nombre)}!</div>`;
-    setTimeout(() => { B.hidden = true; mostrarApp(); }, 1100);
+    setTimeout(() => { B.hidden = true; mostrarApp(true); }, 1100);
   }
 
   /* ================= LA APP (pantalla completa) ================= */
   /* el fondo se mueve también dentro de la app: lo dibuja un hilo aparte, así que no da lag.
      En el celular queda quieto (la app lo tapa entero: animarlo solo gastaría batería). */
   const fondoQuieto = () => esMovil() || !S.prefs.fondoVivo;
-  function mostrarApp() {
+  function mostrarApp(recienLlega) {
     document.documentElement.classList.remove("en-login");
     $("#login").hidden = true;
     montarApp();
@@ -430,11 +430,12 @@ const App = (() => {
     if (enServidor()) {
       if (!Matrix.sesion()) return pintarLogin("Tu sesión se cerró: vuelve a entrar.");
       Matrix.presencia(yo());
-      Puentes.cargar().then(r => { revisarPuentesCaidos(); if (r) Puentes.bienvenida(S.cuenta.usuario); setTimeout(resincronizarWhatsApp, 12000); });
+      Puentes.cargar().then(r => { revisarPuentesCaidos(); if (r) Paseo.despues(() => Puentes.bienvenida(S.cuenta.usuario)); setTimeout(resincronizarWhatsApp, 12000); });
       clearInterval(mostrarApp.t);
       /* cada 5 minutos: ¿alguna app se desconectó? (por ejemplo, cerraron la sesión desde el celular) */
       mostrarApp.t = setInterval(() => Puentes.cargar().then(() => { revisarPuentesCaidos(); resincronizarWhatsApp(); }), 5 * 60000);
     }
+    if (recienLlega === true && !Almacen.leer("paseoVisto", 0) && !S.volviendo) Paseo.ofrecer(true); else setTimeout(() => { if (!Candado.puesto()) Paseo.ofrecer(false); }, 9000);
     setTimeout(ofrecerExeNuevo, 4000);
     Candado.alPartir();
     setTimeout(traerStickers, 6000);
@@ -3606,6 +3607,7 @@ const App = (() => {
       id: "ayuda", titulo: "Ayuda de Aló!", icono: glifo("g-ayuda", ""), ancho: 580, alto: 660,
       contenido: cuerpo => {
         cuerpo.innerHTML = `<div class="v-scroll">
+          <p style="margin:0 0 12px"><button type="button" class="btn-aero" data-paseo>▶ Hacer el Paseo por Aló!</button></p>
           <h2 class="sec">¿Qué es Aló!?</h2>
           <p class="nota">Un solo lugar para los mensajes que te manda la gente por WhatsApp, Instagram, Messenger, Telegram, correo y la red propia de Aló!. Sin reels, sin feed, sin publicidad. Cada chat lleva el icono de la app por la que llegó, y al responder se envía por esa misma app.</p>
           <h2 class="sec">Dónde está cada cosa</h2>
@@ -3641,6 +3643,7 @@ const App = (() => {
           • «<b>Nuevo chat</b>», arriba de la lista, busca a la gente de tu servidor.</p>
           <h2 class="sec">En qué va esto</h2>
           <p class="nota">Prototipo ${VERSION}. Funciona: diseño, estados con fotos, zumbido, emoticonos, avisos, cuentas reales en el servidor de Aló! (tu PC) con chats entre personas, y la conexión a cualquier servidor Matrix (con sus puentes). Hay versión para Windows (.exe con instalador) y para Android (APK). Falta: salas cifradas, fotos y audios dentro del chat, correo real, publicar estados en las otras apps y avisos con la app cerrada.</p></div>`;
+        $("[data-paseo]", cuerpo).onclick = () => { Ventanas.cerrar("ayuda"); Paseo.abrir(); };
       }
     });
   }
@@ -3788,7 +3791,7 @@ const App = (() => {
     const estados = Object.keys(ESTADOS).map(k => `<button type="button" role="menuitemradio" data-est="${k}" aria-checked="${y.estado === k}"><i class="punto" style="background:${COLOR_ESTADO[k]};color:${COLOR_ESTADO[k]}"></i>${esc(nombreEstado(k))}</button>`).join("");
     const m = nodo(`<div class="inicio" role="menu" aria-label="Menú de Aló!">
       <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("mapa", "g-lugar", "Mapa de Aló!", "Micro, Metro, auto, bici: cómo llegar", "#12829c")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}
-        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("graficos", "g-tema", S.prefs.liviano ? "Subir los gráficos" : "Bajar los gráficos", S.prefs.liviano ? "Vuelven el vidrio y el fondo animado" : "Para que vuele en un PC lento", "#0f8a5f")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${enServidor() ? prog("vincular", "g-cuentas", "Conectar mi celu", "Te encuentra solo, sin contraseña", "#1f7a3a") : ""}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
+        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("graficos", "g-tema", S.prefs.liviano ? "Subir los gráficos" : "Bajar los gráficos", S.prefs.liviano ? "Vuelven el vidrio y el fondo animado" : "Para que vuele en un PC lento", "#0f8a5f")}${prog("paseo", "g-estrella", "Paseo por Aló!", "Dos minutos con voz: te llevo de la mano", "#c2185b")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${enServidor() ? prog("vincular", "g-cuentas", "Conectar mi celu", "Te encuentra solo, sin contraseña", "#1f7a3a") : ""}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
       <div class="inicio-der"><div class="yo">${avatarHtml(y, 40, { punto: false })}<b>${esc(y.nombre)}</b></div>
         <div class="tit">Mi estado</div>${estados}<hr>
         <button class="apagar" data-m="salir" role="menuitem">${glifo("g-salir", "")} Cerrar sesión</button></div></div>`);
@@ -3801,7 +3804,7 @@ const App = (() => {
       const x = e.target.closest("[data-m]");
       if (!x) return;
       cerrarInicio();
-      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), mapa: () => Rutas.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, graficos: alternarGraficos, reporte: reportarError, vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
+      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), mapa: () => Rutas.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, paseo: () => Paseo.abrir(), graficos: alternarGraficos, reporte: reportarError, vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
     });
   }
   function cerrarInicio() { $$(".inicio").forEach(m => m.remove()); const o = $("#orbe"); if (o) o.setAttribute("aria-expanded", "false"); }
@@ -3957,6 +3960,8 @@ const App = (() => {
     Object.keys(S.contactos).forEach(k => { if (S.contactos[k].con === id) delete S.contactos[k]; });
     repintar();
   }
+  /* 0.9.4 · la conversación de práctica del Paseo (js/paseo.js): vive solo mientras dura */
+  function practica(contacto, chat, con) { CONECTORES[chat.con] = con; S.contactos[contacto.id] = contacto; S.chats[chat.id] = chat; S.carpeta = null; S.busqueda = ""; irA("chats", "todo"); pintarLista(); }
   function conector(id, estado) { S.conectores[id] = estado; pintarCuentas(); pintarCinta(); if (id === "matrix") pintarConexion(); }
   /* reacciones, ediciones y borrados (si su mensaje no llegó todavía, quedan esperándolo) */
   const buscarMsj = (chatId, id) => { const ch = S.chats[chatId]; return ch && ch.mensajes.find(m => m.id === id); };
@@ -4136,6 +4141,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
+  return { recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();
