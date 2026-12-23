@@ -32,6 +32,14 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.9 · 23 dic 2026 · Claude (el mapa, reportado por Vicente)
+- **Salía un Ekono donde hay un Líder Express.** El mapa solo leía OpenStreetMap, donde nadie lo había cambiado (hay miles de datos de 2016). La base de Meta (Overture) también trae los
+  Ekono, y con 98 % de «seguridad»: ninguna fuente sola sirve. `scripts/mapa/lugares.py` cruza tres y manda la lista de la misma cadena.
+- **«Me devolvía todo para atrás».** «Volver» borraba el viaje entero, y en el celu el botón atrás cerraba el mapa. Ahora hay una pila de pantallas (`js/rutas.js ▸ entrar / atras`).
+- **No se podía mover la cámara:** el giro estaba apagado a propósito, y cada señal del GPS la traía de vuelta. Apenas la tocas, deja de seguirte.
+- **El GPS «por la izquierda»:** se mostraba el punto crudo. Ahora se pega a tu camino si estás cerca, y una señal mala no te mueve.
+- **Lo pilló la prueba:** las micros se dibujaban corridas porque el CSS les ponía `position: relative` (MapLibre necesita `absolute`).
+
 ### 0.9.8 · 23 dic 2026 · Claude
 - **La búsqueda de YouTube a veces decía «no encontré nada» y era mentira** (lo encontré al repetir la prueba con internet, ya publicada la 0.9.7). Cuando YouTube rechaza un
   pedido, yt-dlp devuelve una lista con un hueco (`[null]`): se leía como cero resultados, y se recordaba tres horas. Ahora se insiste hasta tres veces, si no se puede se

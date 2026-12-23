@@ -48,6 +48,15 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.9: el mapa, después de usarlo en la calle
+- **Micros en vivo:** en cada paradero sale qué viene, en cuántos minutos, a cuántos metros y su patente, y **se ven moverse en el mapa**. También en el recorrido completo, en la
+  ruta que elegiste («la 507 llega en 3 min; la de antes no la alcanzas») y mientras vas en camino. Son los datos de «¿Cuándo llega?» de red.cl, y avisa si un paradero está inhabilitado.
+- **Lugares al día:** ya no salen Ekono, OK Market ni otras marcas que cerraron. Los Líder, Unimarc, Santa Isabel, Copec, BCI, Starbucks y más salen de la lista de cada cadena. Cada
+  lugar dice **si está abierto ahora**, de dónde sale el dato y de qué año es. ¿Cambió? Lo corriges ahí mismo.
+- **La cámara es tuya:** se gira y se inclina con dos dedos (o con el botón derecho), también andando. «Volver a mi camino» te sigue de nuevo, y la brújula deja el norte arriba.
+- **Volver va de a un paso.** Mirar un paradero o una micro no borra tu viaje, y el botón atrás del celu tampoco cierra el mapa. Con la ✕, tu viaje queda a un toque.
+- **El GPS no te cruza a la calle del lado:** si vas en tu camino, se te muestra en tu camino, mirando hacia donde sigues.
+
 ## Lo nuevo de la 0.9.8 y la 0.9.7: el doctor
 - **Buscar en YouTube** ya no dice «no encontré nada» cuando en verdad YouTube rechazó el pedido (0.9.8). Si te frena por pedir
   muy seguido, la Disquera busca en SoundCloud y te avisa.

@@ -1,49 +1,49 @@
 {
-  "version": "0.9.8",
+  "version": "0.9.9",
   "fecha": "2026-12-23",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 17864873,
-    "sha256": "70c28d1c7828a9022607e9425caa4cea8a11e5c8a41966320a0216749c498817"
+    "bytes": 17892945,
+    "sha256": "24d4e8a00b3b4624737e76f677882c2fca2259243ed850da56482174fa42d53b"
   },
   "android": {
-    "version": "0.9.8",
+    "version": "0.9.9",
     "nativo": "0.9.5",
     "archivo": "Alo.apk",
-    "bytes": 2864313,
-    "sha256": "6304bca136bca07da23c7893de34839f5a6e89e16f718196115b92770ab0304d"
+    "bytes": 2876747,
+    "sha256": "0a54b4ec40cc758feaaebdb8af87d53046cee7811c90d1604c7c59c9b1f2318e"
   },
   "app": {
-    "version": "0.9.8",
+    "version": "0.9.9",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 2497569,
-    "sha256": "808f0df204d7d740751aa7c8cde10372e9576628a9dbcbcdcb37737b1a68a2ca"
+    "bytes": 2512861,
+    "sha256": "f6308aaa18001b38e245f27805771ada2f6bffe37b1efb819d90fd44b7a9c4aa"
   },
   "servidor": {
-    "version": "0.9.8",
-    "nativo": "0.9.8",
+    "version": "0.9.9",
+    "nativo": "0.9.9",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 19774976,
-        "sha256": "428c5c3bb64000038f88db2c91045420ef29956cdc10904c22fd4c4933be66a0"
+        "bytes": 19843072,
+        "sha256": "950e2db565d354f2461650f4409d201b779cf8f90a70af2ac9515da5669907d2"
       },
       "android-arm64": {
         "archivo": "servidor/AloServidor-android-arm64",
-        "bytes": 19873216,
-        "sha256": "1ffad2d346b3c6a7c7a43ccdb455065b51087c054e814a49e1a972a45e21e06a"
+        "bytes": 19943392,
+        "sha256": "e4663163224e887cdc2a8207ea4c25f64e10867e1edc13388f57ec79dcccf790"
       }
     }
   },
   "escritorio": {
-    "version": "0.9.8",
+    "version": "0.9.9",
     "nativo": "0.9.4",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 12365824,
-        "sha256": "29061921ab4fd6bef4c774e0c7d186126ab09b113a5ccc5518811514cf1e03c4"
+        "bytes": 12406272,
+        "sha256": "bcd635a4ba5b190b2f408ebd81544d4b3165827f086fd807c89c13ae0ee99164"
       }
     }
   },

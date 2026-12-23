@@ -60,6 +60,9 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 23 dic 2026 · Claude · v0.9.9: el mapa de verdad
+- `servidor/micros.go` (red.cl), `js/mapa/vivo.js`, `js/mapa/iconos.js`, `scripts/mapa/lugares.py` + `ubicar.js`, `mapa/lugares-2612.json.gz`. Prueba: `test/prueba_vivo.js`.
+
 ### 23 dic 2026 · Claude · v0.9.7: el doctor y la habilidad
 - `js/doctor.js` + `test/prueba_doctor.js`; la habilidad del proyecto en `.claude/skills/alo/SKILL.md`; `scripts/suites.sh` y `scripts/publicar.sh`.
 

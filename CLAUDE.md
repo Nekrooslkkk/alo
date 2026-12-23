@@ -157,6 +157,14 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.9: el mapa
+- **Lugares:** `mapa/lugares-AAMM.json.gz` lo arma `scripts/mapa/lugares.py` (OpenStreetMap + listas de cadenas de AllThePlaces + Overture). Rehacerlo cada uno o dos meses: archivo con
+  otro nombre, y cambiar `LUGARES` y `PESOS` en `js/mapa/hilo.js`. Una marca que murió va en `MUERTAS`, **con su fuente**. No confíes en una sola base.
+- **Micros en vivo:** `servidor/micros.go` pregunta a red.cl solo por los paraderos que se están mirando (12 s de memoria, ocho por pedido). No es una API con documentación: si cambia, el
+  mapa sigue con las frecuencias. No le agregues datos de la persona ni preguntes «por si acaso».
+- **Pantallas del mapa:** la que muestre algo nuevo llama a `entrar(clave, cómo mostrarla)` al partir, y pinta con `cuerpo(html, vivo)`. Las marcas de MapLibre no llevan `position` en el CSS.
+- **La cámara es de la persona:** solo `seguirCamara` la mueve andando, y solo si `E.sigo`.
+
 ### 0.9.7: el doctor
 - `js/doctor.js ▸ LISTA`: una ficha por revisión. **Todo sistema nuevo que pueda fallar en el equipo de la persona agrega la suya** (con su botón si se puede arreglar) y su
   caso en `test/prueba_doctor.js`. El informe nunca lleva usuario, dirección ni llaves.

@@ -174,6 +174,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	s.rutasPush(m)
 	s.rutasDisco(m)
 	s.rutasBajador(m)
+	s.rutasMicros(m)
 	s.rutasInvitar(m)
 	m.HandleFunc("GET /_alo/avisos", s.auth(s.avisos))
 	m.HandleFunc("GET /_alo/mapa/{z}/{x}/{y}", s.auth(s.cuadritoMapa))

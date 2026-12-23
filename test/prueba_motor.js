@@ -27,7 +27,7 @@ const PC = 'http://localhost:8191' /* no 127.0.0.1: así la app sabe que ese NO 
       return JSON.stringify(await J('POST', CE + '/_alo/admin/' + r, JSON.parse(j), null, { 'X-Alo-Admin': llave(carpeta) }).catch(() => ({ errcode: 'ALO_APAGADO' })));
     });
     await p.addInitScript(() => { let s = '{"puede":true,"puerto":8192}'; const mira = () => window._motor('estado').then(x => { s = x; }).catch(() => {}); setInterval(mira, 100); mira(); window.ALO_CONFIG_PRUEBA = 1;
-      window.AloAndroid = { version: () => '0.9.8', motor: () => s, motorPartir: () => { window._motor('partir'); }, motorParar: () => {}, motorPedir: (id, r, j) => { window._motor('pedir', id, r, j).then(x => window.AloMotor(id, x)); }, buscarServidor: () => { setTimeout(() => window.AloBusquedaFin(1), 300); }, avisos: () => {}, avisosEstado: () => '{"permiso":true,"bateria":true}', avisosAjustes: () => {} }; });
+      window.AloAndroid = { version: () => '0.9.9', motor: () => s, motorPartir: () => { window._motor('partir'); }, motorParar: () => {}, motorPedir: (id, r, j) => { window._motor('pedir', id, r, j).then(x => window.AloMotor(id, x)); }, buscarServidor: () => { setTimeout(() => window.AloBusquedaFin(1), 300); }, avisos: () => {}, avisosEstado: () => '{"permiso":true,"bateria":true}', avisosAjustes: () => {} }; });
     await p.route('**/alo-config.js*', r => r.fulfill({ contentType: 'text/javascript', body: 'window.ALO_CONFIG = { nativo: "android" };' }));
     return p;
   };

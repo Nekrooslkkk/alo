@@ -229,3 +229,20 @@ button.rt-fila:hover,button.rt-fila:focus-visible{background:var(--hover)}
 .rt-chips button:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 0 9px rgba(var(--ac),.6)}
 .rt-num{display:grid;place-items:center;width:22px;height:22px;margin:0 auto;border-radius:50%;font:700 12px var(--f-t);color:#fff;background:#d8202e}
 @media (max-width:760px){.rt-pto>[data-de]{height:40px;font-size:15px}.rt-quitar{width:40px}.rt-chips button{padding:8px 13px}}
+/* ---------- 0.9.9 · volver un paso, cámara libre, micros en vivo, lugares al día ---------- */
+.rt-volver{width:36px;height:36px;flex:none;padding:0;display:grid;place-items:center;background:none;border:0;color:var(--ink)}.rt-volver[hidden],.rt-lupa[hidden],.rt-norte[hidden]{display:none!important}.rt-volver svg{width:22px;height:22px}.rt-volver:hover{color:rgb(var(--ac))}
+.rt-norte svg{transition:transform .12s linear}
+.rt-centrar{position:absolute;left:50%;bottom:26px;z-index:3;transform:translateX(-50%);padding:11px 20px;font-size:14px;box-shadow:0 3px 14px rgba(0,0,0,.6)}.rt-centrar[hidden]{display:none}
+/* ojo: MapLibre pone sus marcas en absolute; cambiarles el «position» las corre de lugar */
+.rt-marca.yo u{position:absolute;left:50%;top:50%;width:0;height:0;margin:-31px 0 0 -11px;border:11px solid transparent;border-top:0;border-bottom:19px solid #1d84f0;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 1px 3px rgba(0,0,0,.6));opacity:0;transition:opacity .2s}.rt-marca.yo.apunta u{opacity:1}
+.viajando .rt-marca.yo i{width:36px;height:36px}.viajando .rt-marca.yo u{margin:-12px 0 0 -9px;border:9px solid transparent;border-top:0;border-bottom:21px solid #fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));z-index:1}
+.rt-bus{display:grid;place-items:center;min-width:40px;height:26px;padding:0 7px;border:2px solid #fff;border-radius:5px;color:var(--t);background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,.08) 48%,rgba(0,0,0,.18) 50%,rgba(0,0,0,0)),var(--c);box-shadow:0 0 0 1px rgba(0,0,0,.6),0 3px 9px rgba(0,0,0,.55);cursor:pointer;z-index:2}
+.rt-bus b{font:700 13px/1 var(--f-t);text-shadow:0 1px 1px rgba(0,0,0,.45)}.rt-bus i{position:absolute;left:50%;top:50%;width:0;height:0;z-index:-1}.rt-bus i::before{content:"";position:absolute;left:-8px;top:-32px;border:8px solid transparent;border-top:0;border-bottom:12px solid #fff;filter:drop-shadow(0 0 1px #000)}
+.rt-bus::after{content:"";position:absolute;right:-5px;top:-5px;width:9px;height:9px;border-radius:50%;background:#39d353;border:1.500px solid #fff;animation:rt-vivo 1.6s ease-in-out infinite}@keyframes rt-vivo{50%{opacity:.35}}
+.rt-horas li{flex-wrap:nowrap}.rt-horas li span small{display:block;color:var(--ink2);font-size:11.500px}.rt-horas li span small.ojo{color:#d98200}.rt-horas .viva b{color:#2fae3e}:root[data-tema="claro"] .rt-horas .viva b{color:#1b7d28}
+.rt-envivo.si,.rt-vivo,.rt-gv{color:#3fce55!important}:root[data-tema="claro"] :is(.rt-envivo.si,.rt-vivo,.rt-gv){color:#157a25!important}.rt-vivo{margin:0;padding:2px 10px 8px;font-size:12.500px;font-weight:600}.rt-gv{font-weight:700}
+.rt-abre{margin:2px 0 8px;font-weight:600}.rt-abre.si{color:#35b84a}.rt-abre.luego{color:#e09000}.rt-abre.no{color:#e0483c}:root[data-tema="claro"] .rt-abre.si{color:#157a25}
+.rt-fuente{margin:12px 0 4px;font-size:11.500px;color:var(--ink2)}.rt-corrige{display:flex;gap:8px;align-items:end;margin:12px 0 6px}.rt-corrige label{flex:1;display:grid;gap:4px;font-size:12px}.rt-corrige input{width:100%}
+.rt-dejado{width:100%;margin-bottom:8px;border-color:rgb(var(--ac))}
+@media (max-width:760px){.rt-centrar{bottom:calc(30px + env(safe-area-inset-bottom))}.rt-volver{width:42px;height:42px}}
+@media (prefers-reduced-motion:reduce){.rt-bus::after{animation:none}}

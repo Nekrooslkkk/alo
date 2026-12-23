@@ -4132,6 +4132,7 @@ const App = (() => {
     if ($(".emo-panel")) { cerrarPanelEmo(); return true; }
     if ($(".inicio")) { cerrarInicio(); return true; }
     const ult = Ventanas.lista().sort((a, b) => (+b.el.style.zIndex) - (+a.el.style.zIndex))[0];
+    if (ult && ult.id === "rutas" && Rutas.atras()) return true; /* el mapa vuelve un paso; recién al final se cierra */
     if (ult) { Ventanas.cerrar(ult.id); return true; }
     const A = app();
     if (esMovil() && A && !A.hidden && A.classList.contains("en-chat")) { cerrarChatMovil(); return true; }
