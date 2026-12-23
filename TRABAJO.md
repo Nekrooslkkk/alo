@@ -60,6 +60,11 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 23 dic 2026 · Claude · v0.9.6: videos, Disquera, unir e invitar
+- `servidor/bajador.go`: yt-dlp + Deno, comprobados con la huella que publican sus autores. Buscar y bajar canciones. Prueba con internet: `ALO_REAL=1 go test -run BajadorReal .`
+- `js/videos.js`, `js/disquera.js`, `js/unir.js`, `js/invitar.js` + `servidor/invitar.go`, y el Paseo completo en `js/paseo.js`.
+- Pruebas nuevas: `prueba_videos.js`, `prueba_disquera.js`, `prueba_unir.js`; `prueba_paseo.js` rehecha (hace las 32 paradas).
+
 ### 23 dic 2026 · Claude · v0.9.5: lo que fallaba
 - Puentes 26.12.6 (mautrix 26.12; Instagram y Messenger, de la rama de desarrollo del 23 dic). Nuevos: `alo_etiqueta.go`, `alo_reel.go`, `tgconnector/alo_archivo.go`.
 - `js/ver-aqui.js`, `celu.html` (el QR único; Android abre `alo://entrar`), y el viaje nuevo en `js/rutas.js`.

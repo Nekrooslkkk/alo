@@ -2515,3 +2515,6 @@ button.cmp-ver{padding:0;border:0;background:none;color:rgb(var(--ac));font:inhe
 @media (max-width:760px){.e-unir,.e-musica{flex-direction:column;gap:1.4em}.cinta{flex-wrap:wrap;justify-content:center;width:27em}.e-musica em{bottom:14em}.vid{width:20em}}
 @media (prefers-reduced-motion:reduce){.cd,.eq i,.e-musica em,.e-llamada .onda,.vid .cabeza{animation:none}}
 :root:has(#paseo) .fila[data-chat="paseo"] .f-menu{display:inline-grid!important;visibility:visible!important;opacity:1!important}
+/* 0.9.6 · el menú del orbe siempre cabe: en pantallas bajas se aprieta, y si aún no alcanza, se desliza */
+.inicio{max-height:calc(100vh - 52px)}.inicio-izq{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+@media (max-height:740px) and (min-width:761px){.inicio .prog small{display:none}.inicio .prog{padding-top:3px;padding-bottom:3px;align-items:center}.inicio .prog b{align-self:center;grid-row:1/-1}}

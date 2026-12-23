@@ -102,7 +102,7 @@ const Paseo = (() => {
   function tapa() { /* antes de partir: la portada (el navegador pide un toque para dejar sonar la voz). El destello de las letras parte aquí a propósito: la tarjeta de video
        prepara ese efecto la primera vez que se usa (1 a 2 s en el PC de Vicente) y así no traba la primera escena */
     el.className = "ps portada";
-    q(".ps-escena").innerHTML = `<div class="e-portada"><img class="fono" src="img/logo.webp" alt=""><h1><small>Paseo por</small><span class="letras"><img src="img/alo-letras.webp" alt="Aló!"><i></i></span></h1><p>Dos minutos, y te llevo de la mano.</p><div class="ps-fin-bts"><button type="button" class="btn-aero grande" data-p="partir">${G.sigue} Empezar</button><button type="button" class="btn" data-p="salir">Ahora no</button></div></div>`;
+    q(".ps-escena").innerHTML = `<div class="e-portada"><img class="fono" src="img/logo.webp" alt=""><h1><small>Paseo por</small><span class="letras"><img src="img/alo-letras.webp" alt="Aló!"><i></i></span></h1><p>Cada parte y cada botón, de la mano. Unos cinco minutos, y te sales cuando quieras.</p><div class="ps-fin-bts"><button type="button" class="btn-aero grande" data-p="partir">${G.sigue} Empezar</button><button type="button" class="btn" data-p="salir">Ahora no</button></div></div>`;
     q("[data-p=partir]").focus();
   }
   function abrir() {
@@ -192,7 +192,7 @@ const Paseo = (() => {
     if (Almacen.leer("paseoVisto", 0) || el || (navigator.webdriver && !window.ALO_PASEO)) return; /* a los robots de prueba no: test/prueba_paseo.js lo pide */
     if (nuevo) return abrir();
     if (Almacen.leer("paseoAvisado", 0)) return;
-    Almacen.escribir("paseoAvisado", Date.now()); App.toast({ titulo: "Nuevo: el Paseo por Aló!", texto: "Dos minutos, y te llevo de la mano. Toca aquí para verlo, o búscalo en el orbe.", dura: 12000, alClick: abrir });
+    Almacen.escribir("paseoAvisado", Date.now()); App.toast({ titulo: "Nuevo: el Paseo por Aló!", texto: "Cada parte y cada botón, de la mano. Toca aquí para verlo, o búscalo en el orbe.", dura: 12000, alClick: abrir });
   }
   return { abrir, salir, ofrecer, despues: f => (el ? alSalir.push(f) : f()), abierto: () => !!el, andando: () => !!el && !el.classList.contains("portada"), _: { ir, paradas: () => paradas, donde: () => (el ? paradas[i].id : "") } };
 })();

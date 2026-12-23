@@ -32,6 +32,15 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.6 · 23 dic 2026 · Claude
+- **El Paseo mostraba botones que no estaban.** La prueba solo miraba el marco, y quedaba pintado el de la parada anterior. Ahora el marco se borra al cambiar, y la
+  prueba exige que la cosa exista de verdad: así salieron dos paradas malas (el menú del orbe se cerraba solo con «Siguiente») y cuatro botones que faltaban.
+- **Elegir otro chat rehacía su fila** (un clic justo ahí se podía perder): ahora solo cambia la marca.
+- **YouTube a veces niega el primer pedido** (403) y acepta el siguiente: `servidor/bajador.go` reintenta hasta tres veces, y si no, lo dice en castellano.
+- **Una prueba fallaba a veces** («el primer mensaje no llegó»). No era Aló!: «Nuevo chat» parte mostrando a todos, y la prueba tocaba al primero antes de que llegara lo
+  buscado, así que le escribía a otra persona. Ahora toca a la que buscó, y `test/prueba_primero.js` comprueba que los primeros mensajes llegan con el equipo 6 veces más lento.
+- **Falta confirmar en el PC de Vicente:** activar yt-dlp en Windows. Aquí se probó en Linux con internet de verdad (buscó en YouTube y bajó una canción).
+
 ### 0.9.5 · 23 dic 2026 · Claude (lo que reportó Vicente)
 - **Archivaba en WhatsApp y en Aló! no.** WhatsApp manda dos órdenes al archivar («archivado» y «sin pin»); el puente leía la segunda como «sin etiqueta» y lo
   desarchivaba. `scripts/puentes-alo/waconnector/alo_etiqueta.go`, con prueba. Opciones ▸ WhatsApp ▸ «Ordenar como en el celu» repara lo de antes.

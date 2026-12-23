@@ -15,6 +15,9 @@
 > **Errores:** lee `ERRORES.md` (los de la app quedan en `errores.jsonl`, en el servidor de Vicente; GitHub quedó fuera).
 > Todo arreglo deja su prueba y su línea en `ERRORES.md`.
 
+> **Cómo trabajar aquí** (orden, estándar y errores que no se repiten): `.claude/skills/alo/SKILL.md`. Léela siempre, y súmale lo que aprendas.
+> Los pedidos de Vicente, con su estado: `PEDIDOS.md`. Pruebas: `bash scripts/suites.sh`. Publicar: `bash scripts/publicar.sh`.
+
 ## Lo primero de cada sesión (sin que Vicente lo pida)
 **`bash scripts/rutina.sh`** (menos de un minuto): los lemas, quién anda y si hay avances de Gemini sin juntar, seguridad (llaves
 filtradas, fallas conocidas de lo que usamos, los candados que no se aflojan), salud (sintaxis, versión, huellas, sitio publicado)
@@ -153,6 +156,13 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - Tiene que poder vivir sin internet: si se cae la red, se degrada, no se rompe.
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
+
+### 0.9.6: Videos, Disquera, unir, invitar y el Paseo
+- **yt-dlp vive en el servidor** (`servidor/bajador.go`), no en la app: la app solo pregunta por `/_alo/bajador/…`. Lo que escribe la persona va siempre después de `--`,
+  y los enlaces pasan por `sitioBueno` (lista de sitios): no la saques, es lo que impide que alguien use el servidor para mirar la red de la casa.
+- **Videos de YouTube se ven en su reproductor oficial.** No se tapan ni se saltan sus anuncios.
+- **Contactos unidos:** `Unir.vivos(id)` da los chats de la persona. Lo que manda algo usa el chat elegido en «Se envía por», no `S.actual` a secas.
+- **Paseo:** una parada es `cine` (escena), `mira` + `ya()` (la persona lo hace) o `mira` + `ver: 1` (solo mirar). Si agregas un botón a la app, dale su parada.
 
 ### 0.9.5: la lista, los videos y el viaje
 - **La lista de chats** se pinta con `ponerFilas` (una pieza de HTML por fila, con su `data-chat`). No la reescribas con `innerHTML`: se pierden los clics.

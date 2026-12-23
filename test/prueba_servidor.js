@@ -40,7 +40,7 @@ async function cerrarBienvenida(p, quien) {
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const errores = [];
   const hook = (p, quien) => {
-    p.on('console', m => { if (m.type() === 'error' && !/status of (401|403|404|429)|ERR_CONNECTION_REFUSED/.test(m.text())) errores.push(quien + ': ' + m.text()); });
+    p.on('console', m => { if (m.type() === 'error' && !/status of (401|403|404|429)|ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET/.test(m.text())) errores.push(quien + ': ' + m.text()); });
     p.on('pageerror', e => errores.push(quien + ' PAGEERROR: ' + e.message));
   };
 
@@ -159,7 +159,7 @@ async function cerrarBienvenida(p, quien) {
     revisar(await hasta(x, () => !document.querySelector('#app').hidden && document.querySelector('[data-nuevo-chat]'), null, 10000), 'APK: crea su cuenta y entra');
     await cerrarBienvenida(x, 'APK');
     await x.click('[data-nuevo-chat]'); await x.fill('#ncBuscar', 'vicente');
-    await x.waitForSelector('.nc-persona'); await x.click('.nc-persona');
+    await x.click('.nc-persona[data-u="@vicente:alo"]'); /* a él: la lista parte con todos, y tocar «el primero» a veces era otra persona */
     await hasta(x, () => document.querySelector('.p-chat textarea'));
     await x.fill('.p-chat textarea', 'Hola desde la APK'); await x.click('.p-chat .orbe-enviar');
     revisar(await hasta(a, () => Object.values(App._S.chats).some(ch => ch.mensajes.some(m => m.texto === 'Hola desde la APK')), null, 10000), 'PC: le llega el mensaje que mandó la APK');

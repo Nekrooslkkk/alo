@@ -48,6 +48,18 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.6: videos, cualquier canción, y una persona = un chat
+- **Videos** (en el panel y en el orbe): cinco al día según tus temas, de más de 10 minutos, y se acaba. Busca en YouTube **sin cuenta, sin clave y sin tope**, o en
+  «Sin anuncios» (PeerTube e Internet Archive). El reproductor retoma donde quedaste, repite un trozo, marca momentos y se achica a una esquina.
+- **La Disquera** (en el Reproductor): busca cualquier canción, ponla con ▶ o bájala a tu biblioteca con ⬇. También sirve pegar un enlace de YouTube, SoundCloud o Bandcamp.
+  Usa [yt-dlp](https://github.com/yt-dlp/yt-dlp), un programa libre que corre **en tu PC**: se activa una vez con un botón. YouTube no permite bajar en sus reglas, y la
+  música tiene dueño: lo que bajes es para ti.
+- **«♪ escuchando…»**: como en MSN, tus contactos de Aló! ven la canción que tienes puesta (se apaga en Opciones).
+- **La misma persona en varias apps, en un solo chat:** los unes, y con «Se envía por» eliges por dónde le contestas. Orbe ▸ Ordenar mis contactos.
+- **Invitar a alguien a Aló!** desde su chat: le llega un enlace, crea su cuenta, y su chat queda unido al de siempre.
+- **El Paseo, completo:** 32 paradas, cada parte y cada botón, y varias se hacen de verdad.
+- **«Tu año en Aló!»** es solo eso: el resumen de cada año.
+
 ## Lo nuevo de la 0.9.5: lo que fallaba, arreglado
 - **Archivar archiva:** el chat se va de la lista y deja de avisar. Los que ya habías archivado en el celu vuelven solos a Archivados. También en Telegram.
 - **Instagram:** los stickers salen aunque Instagram no conteste a la primera, sin botones que te manden a otra app. Si tu conexión es de las antiguas, Aló! te

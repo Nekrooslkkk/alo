@@ -1,0 +1,63 @@
+---
+name: alo
+description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram, Telegram y correo, de Vicente). Úsala siempre que se toque este repo, por cualquier motivo (arreglar, agregar, diseñar, publicar, responder dudas de Aló!). Trae el orden de trabajo, el estándar de calidad y los errores que ya se cometieron, convertidos en reglas.
+---
+
+# Trabajar en Aló!
+
+`CLAUDE.md` dice cómo está hecho. Esto dice **cómo trabajar** para que quede bien a la primera.
+
+## El orden
+1. `bash scripts/rutina.sh`. Lo que salga con ✘ va primero.
+2. `PEDIDOS.md`: la lista de Vicente, con su estado. Lo nuevo que pida se anota ahí **antes** de partir, con sus palabras. Al terminar algo, cambia su estado.
+3. Reproduce el error antes de arreglarlo. Si no puedes, dilo, y deja un registro que lo muestre la próxima vez.
+4. Arregla la causa, deja la prueba que lo habría cazado y su línea en `ERRORES.md`.
+5. `bash scripts/suites.sh <las que toca>` mientras trabajas; todas antes de publicar.
+6. Mira las capturas con tus ojos: PC, PC bajo (620 de alto) y celu; claro y oscuro si tocaste colores.
+7. `bash scripts/publicar.sh <versión> <mensaje.txt>`. Publica temprano: algo listo sin publicar no le sirve a nadie.
+
+## Estándar: algo está listo cuando
+- Funciona con el servidor de verdad y con datos **con la forma de los de verdad**, no solo con la muestra.
+- Responde al tiro. Si se demora, muestra avance real; si falla, dice en castellano qué pasó y qué tocar.
+- Se puede usar mientras lo demás carga, en un PC lento (`prueba_carga.js` lo mide a 4 veces más lento).
+- Sirve con mouse, con el dedo y con el teclado. Nada queda fuera de la pantalla.
+- Se ve como Aló!: Dark Aero, cuadrado, letra de Windows antigua, cada acción en un solo lugar.
+- Tiene su parada en el Paseo si es un botón nuevo.
+- Lo que no se pudo probar está dicho, con lo que tiene que hacer Vicente para confirmarlo.
+
+## Errores que ya cometí, y la regla que dejaron
+**Creer que funciona**
+- La prueba usaba contactos con número; los de verdad vienen como `@whatsapp_lid-…`, y durante semanas nadie pudo llamar. → Copia la forma de los datos reales.
+- La prueba del mapa decía «todo bien» con el mapa vacío, y la del Paseo con botones que no existían. → Prueba lo que se ve, no que el código corrió.
+- Decía «publicado» en Instagram sin haber publicado. → Un ✓ solo con la respuesta de la otra app.
+- Una prueba que falla a veces es un error que todavía no entiendes. No la repitas hasta que pase: búscalo. Provócalo a propósito (muchas veces, con el equipo lento)
+  y que diga qué había en pantalla: así salió que una prueba tocaba «al primero de la lista» y le escribía a otra persona.
+
+**Entender mal lo que pidió**
+- Pidió descargar música y le hice una tienda de discos libres; quería cualquier canción. → Haz lo que pidió, no una versión más chica. Si hay un límite, dilo en una frase y ofrece lo más cercano.
+- Hice ventanas «externas» que eran dibujos adentro de la app. → Si la palabra puede ser dos cosas, la más literal.
+- Le puse un botón que lo mandaba a Instagram, cuando la idea es no abrir Instagram. → Relee los lemas antes de poner un botón.
+- Puse una voz mala porque «tenía voz». → Si no está a la altura, no sale. Que falte es mejor que que suene mal.
+
+**Lo que se rompe siempre**
+- Rehacer con `innerHTML` algo que la persona puede estar tocando: se pierden clics, videos y el cursor. → Cambia solo lo que cambió.
+- Cerrar algo sin soltar lo que usaba: micrófono, chat de práctica, procesos, llaves. → Todo lo que se abre tiene su `alCerrar`.
+- Suponer dónde está un archivo, un puerto o una ventana: Aló! se actualiza y corre desde otra carpeta. → Se busca, no se supone.
+- Dos cosas a la vez: dos puentes, dos lecturas, dos servidores. → ¿Qué pasa si esto corre dos veces?
+- Escribir encima de un archivo de datos. → Se escribe aparte y se cambia de una vez.
+- Disco lleno, sin internet, PC suspendido o apagado. → Se prueba, y se avisa.
+- Reemplazos de texto en scripts: si no calzan una sola vez, que fallen fuerte.
+
+**Con Vicente**
+- Le pedí permisos a cada rato. → Avanza. Pregunta solo si es suyo decidirlo, y junta las preguntas al final.
+- Su PC es suyo: solo mirar, nada de pantallas ni mensajes, no borrar nada sin preguntar, y si dice que no se usa, no se usa.
+- Tiene un límite de uso. → Comandos cortos, pruebas en paralelo, publicar por partes.
+
+## No se negocia
+- Nada de llaves ni datos personales en el repo. Nunca aflojar un candado para que pase una prueba.
+- Sin logos reales de otras empresas; recursos solo con licencia libre.
+- Los anuncios de YouTube no se tapan ni se saltan. Los programas de afuera se comprueban con su huella.
+- No se reescribe lo publicado, no se crean PR sin que los pida. **La 1.0 la da Vicente.**
+
+## Cómo hablarle
+Español chileno, de amigo, sin tecnicismos sueltos. Primero qué quedó, después qué no y por qué, y qué tiene que tocar él. Si algo no se puede: por qué, y cómo se soluciona.

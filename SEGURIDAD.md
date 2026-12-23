@@ -2,6 +2,10 @@
 
 Revisión del 21 dic 2026 (0.8). Se repite sola: `bash scripts/rutina.sh` corre al empezar cada sesión.
 
+## yt-dlp y Deno (0.9.6)
+Aló! no los trae adentro: el dueño los activa y el servidor los baja de GitHub, de sus autores, y compara la huella SHA-256 que publican. Si no calza, no se usan. Corren sin
+ajustes de afuera (`--ignore-config`), lo que escribe la persona no puede volverse una opción, y solo se aceptan enlaces de una lista de sitios conocidos.
+
 ## Cómo se entra a una cuenta, y qué cuida cada puerta
 | Puerta | Quién puede usarla | Qué la cuida |
 |---|---|---|
