@@ -157,6 +157,10 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.7: el doctor
+- `js/doctor.js ▸ LISTA`: una ficha por revisión. **Todo sistema nuevo que pueda fallar en el equipo de la persona agrega la suya** (con su botón si se puede arreglar) y su
+  caso en `test/prueba_doctor.js`. El informe nunca lleva usuario, dirección ni llaves.
+
 ### 0.9.6: Videos, Disquera, unir, invitar y el Paseo
 - **yt-dlp vive en el servidor** (`servidor/bajador.go`), no en la app: la app solo pregunta por `/_alo/bajador/…`. Lo que escribe la persona va siempre después de `--`,
   y los enlaces pasan por `sitioBueno` (lista de sitios): no la saques, es lo que impide que alguien use el servidor para mirar la red de la casa.

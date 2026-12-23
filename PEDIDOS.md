@@ -18,7 +18,7 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 12 | La notificación de un reel dice «te envió un video»: tiene que decir reel | ✅ 0.9.5 |
 | 13 | Los videos de Instagram compartidos por WhatsApp se tienen que ver como video | ✅ 0.9.5 |
 | 14 | La voz del Paseo suena mal: una voz femenina mejor (también para el mapa). Pasarle los guiones | 🔨 sin voz por ahora; falta elegir una buena. Los guiones están en `js/paseo.js` |
-| 15 | Crear una habilidad que sirva para siempre en este proyecto | ⬜ |
+| 15 | Crear una habilidad que sirva para siempre en este proyecto | ✅ `.claude/skills/alo/SKILL.md`: se carga sola al trabajar en este repo |
 | 16 | El Paseo completo, cada parte y cada botón, sin voz por ahora, con animaciones buenas y ventanas de verdad | ✅ 0.9.6: 32 paradas |
 | 17 | Al final del Paseo, «agrega tu primera app» cae en el panel de la derecha | ✅ 0.9.5 |
 | 18 | Sacar «0 reels vistos» | ✅ 0.9.5 |
@@ -29,6 +29,6 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 23 | Siguen saliendo «unable to see message» y chats que no cargan | 👀 0.9.5: al tocarlos se le piden de nuevo a Instagram |
 | 24 | El resumen de Aló!: solo el de cada año. El semanal y el mensual, cuando él dé los detalles | ✅ 0.9.6 |
 | 25 | Música: poder descargar si se puede, o integrarla, no solo un reproductor suelto | ✅ 0.9.6: cualquier canción, con yt-dlp (lo aclaró Vicente: nadie quiere solo Creative Commons) |
-| 26 | Revisar todo buscando errores míos, y un «doctor» de la app | ⬜ |
+| 26 | Revisar todo buscando errores míos, y un «doctor» de la app | ✅ 0.9.7: errores míos en la habilidad, y «Revisar Aló!» en el orbe |
 | 27 | No pedirle más permisos | — |
-| 28 | Seguir mejorando durante la noche, cada cosa a prueba de bugs | 🔨 |
+| 28 | Seguir mejorando durante la noche, cada cosa a prueba de bugs | 🔨 programada una pasada para el 24 dic, 3:22 (deja lo hecho en la rama, sin publicar) |

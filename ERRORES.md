@@ -32,6 +32,11 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.7 · 23 dic 2026 · Claude
+- **El panel de emojis a veces no se cerraba con un clic afuera** (también los menús): si en ese instante llegaba un mensaje, lo de abajo se redibujaba y el navegador no
+  avisaba del clic. Con el mouse ahora se cierra al apretar. `prueba_ventanas.js` lo provoca a propósito.
+- **«Revisar Aló!»** (`js/doctor.js`): si algo vuelve a fallar en silencio, se le agrega su revisión ahí.
+
 ### 0.9.6 · 23 dic 2026 · Claude
 - **El Paseo mostraba botones que no estaban.** La prueba solo miraba el marco, y quedaba pintado el de la parada anterior. Ahora el marco se borra al cambiar, y la
   prueba exige que la cosa exista de verdad: así salieron dos paradas malas (el menú del orbe se cerraba solo con «Siguiente») y cuatro botones que faltaban.

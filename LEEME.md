@@ -48,6 +48,11 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.7: el doctor
+- **Revisar Aló!** (en el orbe): mira tu servidor, tus apps, los avisos, el micrófono, el disco, la fluidez y los errores anotados. Dice en castellano qué encontró, y al lado
+  pone el botón que lo arregla. No manda nada a ninguna parte.
+- Los menús y los emojis se cierran al tiro, aunque justo llegue un mensaje.
+
 ## Lo nuevo de la 0.9.6: videos, cualquier canción, y una persona = un chat
 - **Videos** (en el panel y en el orbe): cinco al día según tus temas, de más de 10 minutos, y se acaba. Busca en YouTube **sin cuenta, sin clave y sin tope**, o en
   «Sin anuncios» (PeerTube e Internet Archive). El reproductor retoma donde quedaste, repite un trozo, marca momentos y se achica a una esquina.

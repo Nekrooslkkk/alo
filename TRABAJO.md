@@ -60,6 +60,9 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 23 dic 2026 · Claude · v0.9.7: el doctor y la habilidad
+- `js/doctor.js` + `test/prueba_doctor.js`; la habilidad del proyecto en `.claude/skills/alo/SKILL.md`; `scripts/suites.sh` y `scripts/publicar.sh`.
+
 ### 23 dic 2026 · Claude · v0.9.6: videos, Disquera, unir e invitar
 - `servidor/bajador.go`: yt-dlp + Deno, comprobados con la huella que publican sus autores. Buscar y bajar canciones. Prueba con internet: `ALO_REAL=1 go test -run BajadorReal .`
 - `js/videos.js`, `js/disquera.js`, `js/unir.js`, `js/invitar.js` + `servidor/invitar.go`, y el Paseo completo en `js/paseo.js`.

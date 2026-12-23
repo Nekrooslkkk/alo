@@ -22,7 +22,9 @@ const hasta = async (f, s = 8) => { const z = Date.now() + s * 1000; while (Date
   revisar(await p.evaluate(() => !document.querySelector('.ventana') && window.pedidos.some(x => x[0] === 'lista')), 'adentro de la app no queda nada, y se muestra recién cuando está lista');
   await w.waitForTimeout(500); await w.screenshot({ path: OUT + 'ventanas_chat.png' });
   await w.fill('.ventana textarea', 'desde afuera'); await w.press('.ventana textarea', 'Enter'); revisar(!!await hasta(() => w.evaluate(() => [...document.querySelectorAll('.burbuja')].some(x => /desde afuera/.test(x.textContent)))), 'se escribe y se manda desde ahí');
-  await w.click('.ventana [data-a=emo]'); revisar(!!await hasta(() => w.evaluate(() => { const e = document.querySelector('.emo-panel'); if (!e) return false; const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0; })), 'los emojis se abren en esa ventana, sin salirse'); await w.screenshot({ path: OUT + 'ventanas_emojis.png' }); await w.mouse.click(330, 100);
+  await w.click('.ventana [data-a=emo]'); revisar(!!await hasta(() => w.evaluate(() => { const e = document.querySelector('.emo-panel'); if (!e) return false; const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0; })), 'los emojis se abren en esa ventana, sin salirse'); await w.screenshot({ path: OUT + 'ventanas_emojis.png' });
+  /* justo mientras haces clic llega un mensaje y se redibuja lo de abajo: igual se tiene que cerrar */
+  await w.mouse.move(450, 300); await w.mouse.down(); await w.evaluate(() => { const c = document.querySelector('.ventana .c-msjs'); c.innerHTML = c.innerHTML; }); await w.mouse.up();
   revisar(!!await hasta(() => w.evaluate(() => !document.querySelector('.emo-panel'))), 'y se cierran con un clic afuera');
   /* mover, achicar, minimizar */
   await w.mouse.move(200, 14); await w.mouse.down(); await w.mouse.up(); await w.click('.cb.min'); await w.click('.cb.max'); const bo = await w.$('.af-se'); const r = await bo.boundingBox(); await w.mouse.move(r.x + 6, r.y + 6); await w.mouse.down(); await w.mouse.up();

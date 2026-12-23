@@ -22,7 +22,7 @@ description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram,
 - Se puede usar mientras lo demás carga, en un PC lento (`prueba_carga.js` lo mide a 4 veces más lento).
 - Sirve con mouse, con el dedo y con el teclado. Nada queda fuera de la pantalla.
 - Se ve como Aló!: Dark Aero, cuadrado, letra de Windows antigua, cada acción en un solo lugar.
-- Tiene su parada en el Paseo si es un botón nuevo.
+- Tiene su parada en el Paseo si es un botón nuevo, y su revisión en `js/doctor.js` si es algo que puede fallar en el equipo de la persona.
 - Lo que no se pudo probar está dicho, con lo que tiene que hacer Vicente para confirmarlo.
 
 ## Errores que ya cometí, y la regla que dejaron
@@ -32,6 +32,7 @@ description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram,
 - Decía «publicado» en Instagram sin haber publicado. → Un ✓ solo con la respuesta de la otra app.
 - Una prueba que falla a veces es un error que todavía no entiendes. No la repitas hasta que pase: búscalo. Provócalo a propósito (muchas veces, con el equipo lento)
   y que diga qué había en pantalla: así salió que una prueba tocaba «al primero de la lista» y le escribía a otra persona.
+- Una prueba nueva tiene que **fallar con la versión anterior**. Compruébalo (`git archive` a otra carpeta y otro puerto): una mía hacía clic en el lugar equivocado.
 
 **Entender mal lo que pidió**
 - Pidió descargar música y le hice una tienda de discos libres; quería cualquier canción. → Haz lo que pidió, no una versión más chica. Si hay un límite, dilo en una frase y ofrece lo más cercano.

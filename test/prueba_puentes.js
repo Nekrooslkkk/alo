@@ -241,7 +241,7 @@ async function pruebas07(a, chatAna) {
   revisar(anotado, '0.7.4: un error de la app queda anotado solo en el servidor (errores.jsonl), sin apretar nada');
   const rep = await a.evaluate(() => Matrix.alo('POST', '/_alo/reporte', { titulo: 'prueba', texto: 'prueba del reporte de un amigo' }));
   revisar(rep.guardado && fs.readFileSync(path.join(datos, 'reportes.jsonl'), 'utf8').includes('prueba del reporte'), '0.7.4: «Contar un problema» queda guardado en el servidor (reportes.jsonl)');
-  await a.click('#orbe'); await a.click('.inicio [data-m="reporte"]');
+  await a.click('#orbe'); await a.click('.inicio [data-m="reporte"]'); await a.waitForSelector('.dr-cab:not(.n-va)', { timeout: 20000 }); await a.screenshot({ path: OUT + 'p20-doctor.png' }); await a.click('#drContar'); /* 0.9.7: el registro se abre desde el doctor */
   revisar(await hasta(a, () => { const r = document.querySelector('.registro'); return !!r && /algo falló a propósito/.test(r.textContent) && /prueba del reporte de un amigo/.test(r.textContent) && !!document.querySelector('#rgCopiar'); }, null, 10000), '0.7.4: el dueño ve el registro (errores solos + lo que le contaron) con «Copiar todo»');
   revisar(await a.evaluate(() => !/(as|hs)_token["'=: ]+[A-Za-z0-9]{8}/.test(document.querySelector('.registro').textContent) && !/github\.com\/.*issues/.test(document.body.innerHTML)), '0.7.4: sin tokens y sin mandar nada a GitHub');
   await a.screenshot({ path: OUT + 'p20-registro.png' });

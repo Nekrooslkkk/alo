@@ -4200,11 +4200,13 @@ const App = (() => {
     guardarPrefs();
     const enTodas = fn => { fn(document); Afuera.alNacer(fn); };
     enTodas(d => d.addEventListener("keydown", teclado));
-    enTodas(d => d.addEventListener("click", e => {
+    /* con el mouse se cierra al apretar: si justo llega un mensaje y se redibuja lo que hay debajo, el navegador no avisa del clic */
+    const afueraDe = e => {
       if (!e.target.closest(".emo-panel,[data-a=emo]")) cerrarPanelEmo();
       if (!e.target.closest(".menu,[aria-haspopup=menu]")) cerrarMenus();
       if (!e.target.closest(".inicio,#orbe") && $(".inicio")) cerrarInicio();
-    }));
+    };
+    enTodas(d => { d.addEventListener("click", afueraDe); d.addEventListener("pointerdown", e => { if (e.pointerType === "mouse" && !e.target.closest("#paseo")) afueraDe(e); }); });
     enTodas(d => d.addEventListener("pointerdown", () => Sonido.despertar(), { passive: true }));
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.actual && S.chats[S.actual] && estaViendo(S.actual)) { marcarLeido(S.chats[S.actual]); pintarLista(); } });
     window.addEventListener("resize", () => { const A = app(); if (A && !A.hidden) Fondo.congelar(fondoQuieto()); }, { passive: true });
