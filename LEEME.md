@@ -48,13 +48,15 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
-## Lo nuevo de la 0.9.7: el doctor
+## Lo nuevo de la 0.9.8 y la 0.9.7: el doctor
+- **Buscar en YouTube** ya no dice «no encontré nada» cuando en verdad YouTube rechazó el pedido (0.9.8). Si te frena por pedir
+  muy seguido, la Disquera busca en SoundCloud y te avisa.
 - **Revisar Aló!** (en el orbe): mira tu servidor, tus apps, los avisos, el micrófono, el disco, la fluidez y los errores anotados. Dice en castellano qué encontró, y al lado
   pone el botón que lo arregla. No manda nada a ninguna parte.
 - Los menús y los emojis se cierran al tiro, aunque justo llegue un mensaje.
 
 ## Lo nuevo de la 0.9.6: videos, cualquier canción, y una persona = un chat
-- **Videos** (en el panel y en el orbe): cinco al día según tus temas, de más de 10 minutos, y se acaba. Busca en YouTube **sin cuenta, sin clave y sin tope**, o en
+- **Videos** (en el panel y en el orbe): cinco al día según tus temas, de más de 10 minutos, y se acaba. Busca en YouTube **sin cuenta y sin clave**, o en
   «Sin anuncios» (PeerTube e Internet Archive). El reproductor retoma donde quedaste, repite un trozo, marca momentos y se achica a una esquina.
 - **La Disquera** (en el Reproductor): busca cualquier canción, ponla con ▶ o bájala a tu biblioteca con ⬇. También sirve pegar un enlace de YouTube, SoundCloud o Bandcamp.
   Usa [yt-dlp](https://github.com/yt-dlp/yt-dlp), un programa libre que corre **en tu PC**: se activa una vez con un botón. YouTube no permite bajar en sus reglas, y la

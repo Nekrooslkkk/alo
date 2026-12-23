@@ -12,7 +12,7 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 6 | Mapa: que muestre las caminatas, que se pueda cambiar el destino, lo mejor de cada mapa (Apple Maps, Google) | ✅ 0.9.5 |
 | 7 | Los stickers hacia Instagram están rotos (ahora no se mandan) | 👀 0.9.5 |
 | 8 | Si el PC no contesta, avisar altiro. Entrar desde el celu igual de simple que en el PC | ✅ 0.9.5 (falta escanear el QR con un celu de verdad) |
-| 9 | YouTube: buscador y 5 videos, sin cuenta, con videos de más de 10 minutos, reproductor bueno, sin que molesten los anuncios | ✅ 0.9.6: Videos. Sin cuenta, sin clave y sin tope (yt-dlp en su PC). Falta activarlo en su Windows. Los anuncios que ponga YouTube se ven |
+| 9 | YouTube: buscador y 5 videos, sin cuenta, con videos de más de 10 minutos, reproductor bueno, sin que molesten los anuncios | ✅ 0.9.6: Videos. Sin cuenta ni clave (yt-dlp en su PC). YouTube frena si se le pide muy seguido: **preguntarle si así le sirve** (dijo «real e ilimitado, si no, no»). Falta activarlo en su Windows. Los anuncios que ponga YouTube se ven |
 | 10 | A futuro, como un WeChat. Está pensando en cambiarle el nombre a **Wenapo** | idea |
 | 11 | Mejorar los reproductores de música y de video, con nostalgia | 🔨 0.9.6: Disquera, «♪ escuchando…» y el reproductor de Videos. Se puede seguir puliendo |
 | 12 | La notificación de un reel dice «te envió un video»: tiene que decir reel | ✅ 0.9.5 |

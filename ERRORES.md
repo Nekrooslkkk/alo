@@ -32,6 +32,13 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.8 · 23 dic 2026 · Claude
+- **La búsqueda de YouTube a veces decía «no encontré nada» y era mentira** (lo encontré al repetir la prueba con internet, ya publicada la 0.9.7). Cuando YouTube rechaza un
+  pedido, yt-dlp devuelve una lista con un hueco (`[null]`): se leía como cero resultados, y se recordaba tres horas. Ahora se insiste hasta tres veces, si no se puede se
+  dice, y «nada» no se recuerda. **YouTube frena a quien le pide muy seguido** (medido: después de unas decenas de búsquedas, rechazó 9 de 10): no se le insiste más, y la
+  Disquera busca en SoundCloud y lo dice. SoundCloud también terminó frenando a la máquina de pruebas (contesta 202 vacío): es la dirección de un centro de datos.
+  **Falta confirmar desde la casa de Vicente** cuánto aguantan los dos con uso normal. `ALO_REAL=1` se corre a lo más una vez por sesión. `servidor/bajador_test.go` lo imita.
+
 ### 0.9.7 · 23 dic 2026 · Claude
 - **El panel de emojis a veces no se cerraba con un clic afuera** (también los menús): si en ese instante llegaba un mensaje, lo de abajo se redibujaba y el navegador no
   avisaba del clic. Con el mouse ahora se cierra al apretar. `prueba_ventanas.js` lo provoca a propósito.

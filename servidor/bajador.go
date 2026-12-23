@@ -1,4 +1,4 @@
-// Servidor de Aló! · bajador.go — yt-dlp dentro de Aló! (0.9.6, pedido de Vicente): buscar en YouTube sin cuenta, sin clave y sin tope, y bajar
+// Servidor de Aló! · bajador.go — yt-dlp dentro de Aló! (0.9.6, pedido de Vicente): buscar en YouTube sin cuenta ni clave, y bajar
 // canciones a tu biblioteca.
 //
 // yt-dlp es software libre (Unlicense) de https://github.com/yt-dlp/yt-dlp. No viene adentro de Aló!: el dueño lo activa con un botón y el servidor baja el
@@ -7,7 +7,7 @@
 //
 //	GET  /_alo/bajador                     → {puede, listo, version, bajando, avance, falla, dueno}
 //	POST /_alo/bajador/activar             (dueño)
-//	GET  /_alo/bajador/buscar?q=&n=&min=   → {videos: [{id, titulo, canal, canalId, seg, vistas, foto}]}
+//	GET  /_alo/bajador/buscar?q=&n=&min=   → {videos: [{id, titulo, canal, canalId, seg, vistas, foto}]}   (&en=sc: en SoundCloud, con «url»)
 //	POST /_alo/bajador/cancion {url}       → {id}      GET …/cancion/{id} → {avance, listo, falla, titulo, artista, album, foto}
 //	GET  /_alo/bajador/cancion/{id}/audio  → el archivo (y se borra del servidor a la hora)
 package main
@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,6 +53,7 @@ type Video struct {
 	Seg     int    `json:"seg"`
 	Vistas  int64  `json:"vistas"`
 	Foto    string `json:"foto"`
+	URL     string `json:"url,omitempty"` // solo lo que no es de YouTube
 }
 
 type cancionBajada struct {
@@ -303,7 +305,7 @@ func (b *Bajador) ponerAlDia() {
 
 /* el pedido va después de «--»: nadie puede colar una opción. Y nunca se leen ajustes de otra parte */
 func (b *Bajador) mandar(ctx context.Context, args []string, que string) *exec.Cmd {
-	a := append([]string{"--ignore-config", "--no-warnings", "--no-playlist", "--socket-timeout", "15", "--retries", "3", "--no-cache-dir"}, args...)
+	a := append([]string{"--ignore-config", "--no-warnings", "--no-playlist", "--socket-timeout", "15", "--retries", "3", "--cache-dir", filepath.Join(b.dir, "recuerdo")}, args...)
 	if deno := filepath.Join(b.dir, exeDe("deno")); b.programa == "" {
 		if _, err := os.Stat(deno); err == nil {
 			a = append(a, "--js-runtimes", "deno:"+deno)
@@ -318,6 +320,8 @@ func (b *Bajador) mandar(ctx context.Context, args []string, que string) *exec.C
 func fallaBajador(t string) error {
 	l := strings.ToLower(t)
 	switch {
+	case strings.Contains(l, "client id") || strings.Contains(l, "[soundcloud") && strings.Contains(l, "http error 4"):
+		return errTropiezo
 	case strings.Contains(l, "not a bot") || strings.Contains(l, "http error 429") || strings.Contains(l, "http error 403"):
 		return errPasajera
 	case strings.Contains(l, "private") || strings.Contains(l, "unavailable") || strings.Contains(l, "removed"):
@@ -348,6 +352,11 @@ type entradaYtdlp struct {
 	Views     float64 `json:"view_count"`
 	Thumbnail string  `json:"thumbnail"`
 	Live      string  `json:"live_status"`
+	Pagina    string  `json:"webpage_url"`
+	Fotos     []struct {
+		ID  string `json:"id"`
+		URL string `json:"url"`
+	} `json:"thumbnails"`
 }
 
 func primero(l ...string) string {
@@ -359,15 +368,15 @@ func primero(l ...string) string {
 	return ""
 }
 
-func (b *Bajador) buscar(ctx context.Context, q string, n, minimo int) ([]Video, error) {
-	k := fmt.Sprintf("%d|%d|%s", n, minimo, strings.ToLower(q))
+func (b *Bajador) buscar(ctx context.Context, donde, q string, n, minimo int) ([]Video, error) {
+	k := fmt.Sprintf("%s|%d|%d|%s", donde, n, minimo, strings.ToLower(q))
 	b.mu.Lock()
 	g, ok := b.cajon[k]
 	if len(b.cajon) > 300 {
 		b.cajon = map[string]videosGuardados{}
 	}
 	b.mu.Unlock()
-	if ok && time.Since(g.cuando) < 3*time.Hour {
+	if ok && time.Since(g.cuando) < 12*time.Hour {
 		return g.l, nil
 	}
 	select {
@@ -382,23 +391,26 @@ func (b *Bajador) buscar(ctx context.Context, q string, n, minimo int) ([]Video,
 		Entries []entradaYtdlp `json:"entries"`
 	}
 	var err error
-	for intento := range 2 { // a veces la primera la rechaza y la segunda pasa
-		c := b.mandar(ctx, []string{"--flat-playlist", "-J"}, "ytsearch"+strconv.Itoa(n)+":"+q)
+	/* YouTube rechaza algunas al azar (403) y acepta la siguiente. Pero si se le pide muy seguido rechaza casi todas: ahí insistir es peor, así que a lo
+	   más tres, y la app ofrece SoundCloud */
+	parte := time.Now()
+	for intento := range 3 {
+		c := b.mandar(ctx, []string{"--flat-playlist", "-J", "--extractor-retries", "0", "--retries", "0"}, donde+"search"+strconv.Itoa(n)+":"+q)
 		var sale, mal bytes.Buffer
 		c.Stdout, c.Stderr = &sale, &mal
 		_ = c.Run()
 		d.Entries = nil
-		if json.Unmarshal(sale.Bytes(), &d) == nil && len(d.Entries) > 0 {
+		leido := json.Unmarshal(sale.Bytes(), &d) == nil
+		/* cuando lo rechazan devuelve «entries: [null]»: un hueco, no «0 resultados» */
+		if mal.Len() == 0 || leido && slices.ContainsFunc(d.Entries, func(e entradaYtdlp) bool { return e.ID != "" }) {
 			err = nil
 			break
 		}
-		if mal.Len() == 0 {
-			err = nil
+		if err = fallaBajador(mal.String()); !pasajera(err) || ctx.Err() != nil || time.Since(parte) > 14*time.Second {
 			break
 		}
-		err = fallaBajador(mal.String())
-		if intento == 0 {
-			time.Sleep(1200 * time.Millisecond)
+		if intento < 2 {
+			time.Sleep(time.Duration(600+900*intento) * time.Millisecond)
 		}
 	}
 	if err != nil {
@@ -406,14 +418,31 @@ func (b *Bajador) buscar(ctx context.Context, q string, n, minimo int) ([]Video,
 	}
 	l := []Video{}
 	for _, e := range d.Entries {
-		if e.ID == "" || int(e.Duration) < minimo || e.Duration == 0 || e.Live == "is_live" || e.Live == "is_upcoming" || !reIDYoutube.MatchString(e.ID) {
+		if e.ID == "" || int(e.Duration) < minimo || e.Duration == 0 || e.Live == "is_live" || e.Live == "is_upcoming" {
+			continue
+		}
+		if donde == "sc" {
+			if sitioBueno(e.Pagina) {
+				v := Video{ID: "sc" + e.ID, Titulo: e.Title, Canal: e.Uploader, Seg: int(e.Duration), Vistas: int64(e.Views), URL: e.Pagina}
+				for _, f := range e.Fotos {
+					if f.ID == "t300x300" || v.Foto == "" && strings.HasPrefix(f.URL, "https://i1.sndcdn.com/") {
+						v.Foto = f.URL
+					}
+				}
+				l = append(l, v)
+			}
+			continue
+		}
+		if !reIDYoutube.MatchString(e.ID) {
 			continue
 		}
 		l = append(l, Video{ID: e.ID, Titulo: e.Title, Canal: primero(e.Channel, e.Uploader), CanalID: e.ChannelID, Seg: int(e.Duration), Vistas: int64(e.Views), Foto: "https://i.ytimg.com/vi/" + e.ID + "/mqdefault.jpg"})
 	}
-	b.mu.Lock()
-	b.cajon[k] = videosGuardados{time.Now(), l}
-	b.mu.Unlock()
+	if len(l) > 0 { // «nada» no se recuerda: a la otra puede haber
+		b.mu.Lock()
+		b.cajon[k] = videosGuardados{time.Now(), l}
+		b.mu.Unlock()
+	}
 	return l, nil
 }
 
@@ -455,7 +484,7 @@ func (b *Bajador) cancion(id string, x *cancionBajada, u string) {
 	/* YouTube a veces niega el primer pedido y acepta el siguiente: hasta tres veces, con respiro */
 	var err error
 	for intento := range 3 {
-		if err = b.unaVez(ctx, dir, id, x, u); err == nil || !errors.Is(err, errPasajera) {
+		if err = b.unaVez(ctx, dir, id, x, u); err == nil || !pasajera(err) {
 			break
 		}
 		if intento < 2 {
@@ -475,6 +504,10 @@ func (b *Bajador) cancion(id string, x *cancionBajada, u string) {
 }
 
 var errPasajera = errors.New("YouTube te pidió bajar un cambio (demasiados pedidos seguidos). Prueba en un rato")
+
+var errTropiezo = errors.New("SoundCloud no contestó bien. Prueba en un rato")
+
+func pasajera(err error) bool { return errors.Is(err, errPasajera) || errors.Is(err, errTropiezo) }
 
 func (b *Bajador) unaVez(ctx context.Context, dir, id string, x *cancionBajada, u string) error {
 	/* m4a primero: suena en todos lados sin convertir nada (así no hace falta ffmpeg) */
@@ -568,7 +601,11 @@ func (s *Servidor) rutasBajador(m *http.ServeMux) {
 			responder(w, 200, map[string]any{"videos": []Video{}})
 			return
 		}
-		l, err := b.buscar(r.Context(), q, min(max(n, 5), 50), max(minimo, 0))
+		donde := "yt"
+		if r.URL.Query().Get("en") == "sc" {
+			donde = "sc"
+		}
+		l, err := b.buscar(r.Context(), donde, q, min(max(n, 5), 50), max(minimo, 0))
 		if err != nil {
 			fallo(w, 502, "ALO_BAJADOR", strings.ToUpper(err.Error()[:1])+err.Error()[1:]+".")
 			return

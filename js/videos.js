@@ -1,7 +1,7 @@
 /* ALÓ! · videos.js — Videos de Aló! (0.9.6, pedido de Vicente): solo videos, de más de 10 minutos, sin cuenta y sin tragarte la tarde.
    · Cinco para ti cada día y un buscador. El «algoritmo» vive en este equipo: son tus temas, lo que viste y lo que te gustó. Dice por qué sale
      cada uno, y nadie más lo ve.
-   · Dos partes: YouTube (se busca con yt-dlp en tu servidor, servidor/bajador.go: sin cuenta, sin clave y sin tope; se ve en el reproductor oficial,
+   · Dos partes: YouTube (se busca con yt-dlp en tu servidor, servidor/bajador.go: sin cuenta ni clave; se ve en el reproductor oficial,
      con los anuncios que YouTube ponga), y «Sin anuncios»: PeerTube e Internet Archive, videos libres que además se pueden descargar.
    · El reproductor: sigue donde quedaste, velocidad, repetir un pedazo (A-B), marcas con nota, dormir, bajar la calidad solo si se corta. */
 "use strict";
@@ -90,12 +90,12 @@ const Videos = (() => {
       ${sigue.length ? `<h2 class="vi-tit">Seguir viendo</h2><div class="vi-fila">${sigue.map(v => tarjeta(v)).join("")}</div>` : ""}
       ${mia.guardados.length ? `<h2 class="vi-tit">Para después</h2><div class="vi-fila">${mia.guardados.slice(0, 8).map(v => tarjeta(v)).join("")}</div>` : ""}
       <h2 class="vi-tit chico">Tus temas</h2><div class="vi-temas">${Object.entries(TEMAS).map(([k, t]) => `<button type="button" data-tema="${k}" aria-pressed="${!!mia.temas[k]}">${emoHtml(t[0])}${t[1]}</button>`).join("")}</div>${conTemas ? "" : '<div class="pt-acciones"><button type="button" class="btn-aero" data-v="listo" disabled>Mostrarme los cinco</button></div>'}
-      <p class="nota vi-pie">${f === "yt" ? "YouTube sin tu cuenta y sin tope de búsquedas. El video se ve en su reproductor: si pone un anuncio, puedes seguir usando Aló! mientras pasa." : "Videos libres de PeerTube e Internet Archive: sin anuncios, y muchos se pueden descargar."} Lo que ves no sale de este equipo.</p></div>`;
+      <p class="nota vi-pie">${f === "yt" ? "YouTube sin tu cuenta. El video se ve en su reproductor: si pone un anuncio, puedes seguir usando Aló! mientras pasa." : "Videos libres de PeerTube e Internet Archive: sin anuncios, y muchos se pueden descargar."} Lo que ves no sale de este equipo.</p></div>`;
     const c = q(".vi-cinco"); if (!c) return;
     try { const l = await paraTi(otros); if (n !== turno || !c.isConnected) return; c.innerHTML = l.length ? l.map((v, i) => tarjeta(v, !i)).join("") : '<p class="nota">Hoy no encontré videos nuevos de tus temas. Prueba con otros temas o con el buscador.</p>'; }
     catch (e) { if (n === turno && c.isConnected) c.innerHTML = `<p class="nota">⚠ ${esc(e.message)}</p>`; }
   }
-  const sinClave = () => `<div class="vi-guia">${Disquera.activarHtml("Busca en YouTube sin cuenta y sin tope")}<p class="nota">Mientras tanto, pega arriba cualquier enlace de YouTube, o usa <b>Sin anuncios</b>.</p></div>`;
+  const sinClave = () => `<div class="vi-guia">${Disquera.activarHtml("Busca en YouTube sin cuenta ni clave")}<p class="nota">Mientras tanto, pega arriba cualquier enlace de YouTube, o usa <b>Sin anuncios</b>.</p></div>`;
   async function buscar(t, mas) {
     if (!t) return inicio(); const enl = VerAqui.leer(t); if (enl) { if (enl.de === "yt") return verVideo({ de: "yt", id: enl.id }); return VerAqui.abrir(enl); }
     soltar(); ver = null; const n = ++turno, f = fuente();
