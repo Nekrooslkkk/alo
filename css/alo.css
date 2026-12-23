@@ -2369,7 +2369,7 @@ h2.sec{font-size:15px}h2.sec *{color:initial;-webkit-text-fill-color:var(--ink2)
 .ps-fin-bts .grande{min-height:46px;padding:8px 30px;font-size:17px}.ps-fin-bts svg{width:18px;height:18px;fill:currentColor}
 
 /* portada y «Hola»: el teléfono suena y las letras caen */
-.e-portada{text-align:center}.e-portada h1{margin:.1em 0 0;font:300 2em/1 var(--f-t)}.e-portada h1 small{display:block;font-size:.8em;letter-spacing:.06em;opacity:.9}.e-portada h1 img{width:9.5em}
+.e-portada{text-align:center}.e-portada h1{margin:.1em 0 0;font:300 2em/1 var(--f-t)}.e-portada h1 small{display:block;font-size:.8em;letter-spacing:.06em;opacity:.9}.e-portada .letras{display:inline-block;margin:0;font-size:.5em}.e-portada .letras img{width:19em}
 .e-portada p{margin:.5em 0 0;font-size:1.15em;color:rgba(255,255,255,.88)}
 .ps .fono{width:14em;filter:drop-shadow(0 1.1em 1.6em rgba(0,0,0,.6)) drop-shadow(0 0 2.6em rgba(255,60,70,.6));animation:ps-suena 3.4s ease-in-out infinite}
 @keyframes ps-suena{0%,46%,100%{transform:none}4%,12%,20%,28%{transform:rotate(-7deg) translateY(-.15em)}8%,16%,24%,32%{transform:rotate(7deg) translateY(-.15em)}38%{transform:rotate(-2deg)}}

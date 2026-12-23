@@ -3,22 +3,22 @@
   "fecha": "2026-12-23",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 17724580,
-    "sha256": "1588832ff0612f872c125f34573bd583c7c9bd337d0514ae5268c2f0bd65c97e"
+    "bytes": 17728806,
+    "sha256": "bba5a4b53a0a042640a1e37028711e4cc3f5182ebcb184f9fa23576d620e8f6e"
   },
   "android": {
     "version": "0.9.4",
     "nativo": "0.9.0",
     "archivo": "Alo.apk",
     "bytes": 2802385,
-    "sha256": "3134a33617dc2d3044ff1506914cb294a9989305ff2a1a01b1ef24cc64c85d67"
+    "sha256": "09334efbc268ffadf9467945bcbdcee36d1002294717eed20cd90a9ccef78611"
   },
   "app": {
     "version": "0.9.4",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 2438017,
-    "sha256": "301509e888a2148fafa28d23c3f770ed7be93fb4a491cd0d5bb1621dc081f8cd"
+    "bytes": 2438208,
+    "sha256": "9101d9cb6205bd591952dde48bf161ce6cf98b1ed947576e758d1b1c12e3868e"
   },
   "servidor": {
     "version": "0.9.4",
@@ -26,13 +26,13 @@
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 19360768,
-        "sha256": "c3c05829c1a525f8f76d8ae3782b10574bec81e52dcedc834caea583a4c03faa"
+        "bytes": 19361280,
+        "sha256": "a6a0daec43fb926b3832b7d1f1ce22a1428154a924b468a17d5362e7a54b5bd8"
       },
       "android-arm64": {
         "archivo": "servidor/AloServidor-android-arm64",
-        "bytes": 19466464,
-        "sha256": "5e264722e9fd6fc7f58e740fcbabd0d954229938625e1f7fff4886c430c984b7"
+        "bytes": 19467008,
+        "sha256": "4d30b500ccd273705c3c10d1eb374bc20a4e91fd2ee76fd3fd2426ad9acfe026"
       }
     }
   },
@@ -42,8 +42,8 @@
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 12192256,
-        "sha256": "2c7e29f28f68fa02abe031fdcb482e093d2907636335d3b97c2c526eafb845a8"
+        "bytes": 12192768,
+        "sha256": "dc15a8c2593b2ef0267cc73a8f248776dc0c143724c6d358665b9d42d0e79be5"
       }
     }
   },

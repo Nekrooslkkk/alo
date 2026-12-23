@@ -63,9 +63,10 @@ const Paseo = (() => {
   /* ---------- el motor ---------- */
   let el = null, paradas = [], i = 0, audio = null, reloj = 0, vuelta = 0, turno = 0, pausado = false, conVoz = true, viva = null, alSalir = [];
   const q = s => $(s, el);
-  function tapa() { /* antes de partir: la portada (el navegador pide un toque para dejar sonar la voz) */
+  function tapa() { /* antes de partir: la portada (el navegador pide un toque para dejar sonar la voz). El destello de las letras parte aquí a propósito: la tarjeta de video
+       prepara ese efecto la primera vez que se usa (1 a 2 s en el PC de Vicente) y así no traba la primera escena */
     el.className = "ps portada";
-    q(".ps-escena").innerHTML = `<div class="e-portada"><img class="fono" src="img/logo.webp" alt=""><h1><small>Paseo por</small><img src="img/alo-letras.webp" alt="Aló!"></h1><p>Dos minutos, con voz, y te llevo de la mano.</p><div class="ps-fin-bts"><button type="button" class="btn-aero grande" data-p="partir">${G.sigue} Empezar</button><button type="button" class="btn" data-p="salir">Ahora no</button></div></div>`;
+    q(".ps-escena").innerHTML = `<div class="e-portada"><img class="fono" src="img/logo.webp" alt=""><h1><small>Paseo por</small><span class="letras"><img src="img/alo-letras.webp" alt="Aló!"><i></i></span></h1><p>Dos minutos, con voz, y te llevo de la mano.</p><div class="ps-fin-bts"><button type="button" class="btn-aero grande" data-p="partir">${G.sigue} Empezar</button><button type="button" class="btn" data-p="salir">Ahora no</button></div></div>`;
     q("[data-p=partir]").focus();
   }
   function abrir() {
