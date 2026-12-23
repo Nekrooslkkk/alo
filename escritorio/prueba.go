@@ -28,6 +28,9 @@ var guion string
 //go:embed prueba_avisos.js
 var guionAvisos string
 
+//go:embed prueba_mapa.js
+var guionMapa string
+
 var (
 	gdi32          = windows.NewLazySystemDLL("gdi32.dll")
 	pPrintWindow   = user32.NewProc("PrintWindow")
@@ -67,8 +70,15 @@ func init() {
 }
 
 func correrGuion(w webview2.WebView) {
-	if os.Getenv("ALO_PRUEBA_DE") == "avisos" {
+	switch os.Getenv("ALO_PRUEBA_DE") {
+	case "avisos":
 		guion = guionAvisos
+	case "mapa":
+		guion = guionMapa
+	}
+	if m := os.Getenv("ALO_PRUEBA_MAPA"); m != "" { // los datos del mapa, de otra parte (los que todavía no se publican)
+		b, _ := json.Marshal(m)
+		w.Init("window.ALO_MAPA=" + string(b))
 	}
 	_ = w.Bind("aloPrueba", func(que, dato string) string {
 		switch que {

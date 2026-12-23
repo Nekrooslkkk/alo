@@ -4,7 +4,7 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 const R = path.join(__dirname, ".."), leer = u => { const b = fs.readFileSync(path.join(R, "mapa", u.replace("x:/", ""))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 globalThis.self = globalThis;
 globalThis.fetch = async u => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => JSON.parse(new TextDecoder().decode(leer(u))), body: new Blob([leer(u)]).stream() });
-["guardado", "autos", "calles", "motor", "hilo"].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(R, "js/mapa", f + ".js"), "utf8"), f));
+["guardado", "autos", "calles", "motor", "direcciones", "hilo"].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(R, "js/mapa", f + ".js"), "utf8"), f));
 let mal = 0;
 const ok = (c, t) => { console.log((c ? "  ✓ " : "  ✗ ") + t); if (!c) mal++; }, H = HiloMapa.HACE, min = s => Math.round(s / 60);
 (async () => {

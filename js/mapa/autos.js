@@ -197,7 +197,7 @@
     /* el cruce de dos calles por su nombre: «Alameda con Ahumada» → [lon, lat] */
     cruce(n1, n2, norm) {
       const a = new Set(), c = [];
-      const ids = q => { const r = new Set(); this.nombres.forEach((n, i) => { if (n && norm(n).includes(q)) r.add(i); }); return r; };
+      const ids = q => { if (q instanceof Set) return q; const r = new Set(); this.nombres.forEach((n, i) => { if (n && norm(n).includes(q)) r.add(i); }); return r; };
       const A = ids(n1), B = ids(n2);
       if (!A.size || !B.size) return [];
       for (let s = 0; s < this.m; s++) if (A.has(this.sn[s])) { a.add(this.sa[s]); a.add(this.sb[s]); }

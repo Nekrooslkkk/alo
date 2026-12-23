@@ -23,7 +23,7 @@
   }
   const traerGz = (url, avance) => traer(url, avance).then(abrirGz);
   const traerJson = (url, avance) => traerGz(url, avance).then(b => JSON.parse(new TextDecoder().decode(b)));
-  async function limpiar() { if (raiz.caches) for (const k of await raiz.caches.keys()) if (k.startsWith("mapa-alo-") && k !== CAJA) await raiz.caches.delete(k); }
+  async function limpiar() { if (raiz.caches) for (const k of await raiz.caches.keys()) if (k.startsWith("mapa-alo-") && k !== CAJA) await raiz.caches.delete(k); const c = await abrir(); if (c) for (const r of await c.keys()) if (r.url.endsWith("/lugares.json.gz")) await c.delete(r); /* 0.9.3: ahora es direcciones.json.gz */ }
   /* un trozo de un archivo grande: de lo guardado si está entero; si no, se pide solo ese pedazo */
   function trozos(url) {
     let entero = null, completo = null;
