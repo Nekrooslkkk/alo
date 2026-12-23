@@ -39,7 +39,8 @@ const Unir = (() => {
     const x = llano(a), y = llano(b); if (!x || !y) return 0; if (x === y) return 3; const p = x.split(" "), q = y.split(" "), n = p.filter(w => w.length > 2 && q.includes(w)).length;
     if (n >= 2) return 2; const j = x.replace(/ /g, ""), k = y.replace(/ /g, ""); if (Math.min(j.length, k.length) >= 6 && (j.includes(k) || k.includes(j))) return 1.5; return n && (p.length === 1 || q.length === 1) ? 1 : 0;
   }
-  const personas = () => Object.values(S().chats).filter(c => !c.oculto && !c.solicitud && !c.bloqueado && (S().contactos[c.contacto] || {}).grupo !== true && !(c.red === "mail" && c.carpeta && c.carpeta !== "entrada"));
+  /* con tu cuenta puesta, solo gente de verdad: los de la muestra no se mezclan */
+  const personas = () => Object.values(S().chats).filter(c => (!Matrix.sesion() || c.con !== "demo") && !c.oculto && !c.solicitud && !c.bloqueado && (S().contactos[c.contacto] || {}).grupo !== true && !(c.red === "mail" && c.carpeta && c.carpeta !== "entrada"));
   const candidatos = id => personas().filter(c => !misma(c.id, id)).map(c => [c, parecido(nom(c.id), nom(id)) - (c.red === ch(id).red ? 1.2 : 0)]).sort((a, b) => b[1] - a[1]);
   function sugerencias() {
     const no = new Set(Almacen.leer("unirNo", [])), p = personas(), r = [], ya = new Set();
@@ -69,11 +70,13 @@ const Unir = (() => {
     } });
   }
   /* tocaste «Se envía por WhatsApp ▾» */
-  function menu(id, b, alCambiar) {
-    const v = vivos(id), doc = docDe(b), m = nodo(`<div class="menu un-menu" role="menu">${v.map(x => `<button type="button" role="menuitemradio" aria-checked="${x === id}" data-ir="${esc(x)}">${icoRed(ch(x).red, false)} ${esc(redDe(x))}${v.filter(y => ch(y).red === ch(x).red).length > 1 ? " · " + esc(nom(x)) : ""}${x === id ? " ✓" : ""}</button>`).join("")}<hr><button type="button" role="menuitem" data-u="unir">🔗 ${v.length > 1 ? "Unir con otro más…" : "También está en otra app…"}</button>${v.length > 1 ? `<button type="button" role="menuitem" data-u="separar">✂️ Separar el de ${esc(redDe(id))}</button>` : ""}</div>`);
+  /* mandar lo mismo por todas sus apps a la vez (se elige por persona, y se ve en «Se envía por») */
+  const aTodas = id => vivos(id).length > 1 && !!Almacen.leer("unidosAtodas", {})[cabeza(id)];
+  function menu(id, b, alCambiar, alMarcar) {
+    const v = vivos(id), doc = docDe(b), m = nodo(`<div class="menu un-menu" role="menu">${v.map(x => `<button type="button" role="menuitemradio" aria-checked="${x === id}" data-ir="${esc(x)}">${icoRed(ch(x).red, false)} ${esc(redDe(x))}${v.filter(y => ch(y).red === ch(x).red).length > 1 ? " · " + esc(nom(x)) : ""}${x === id ? " ✓" : ""}</button>`).join("")}${v.length > 1 ? `<button type="button" role="menuitemcheckbox" aria-checked="${aTodas(id)}" data-u="todas">📣 Mandar por todas a la vez${aTodas(id) ? " ✓" : ""}</button>` : ""}<hr><button type="button" role="menuitem" data-u="unir">🔗 ${v.length > 1 ? "Unir con otro más…" : "También está en otra app…"}</button>${v.length > 1 ? `<button type="button" role="menuitem" data-u="separar">✂️ Separar el de ${esc(redDe(id))}</button>` : ""}</div>`);
     $$(".menu", doc.body).forEach(x => x.remove()); doc.body.appendChild(m); const r = b.getBoundingClientRect(), w = vistaDe(b); m.style.left = Math.max(6, Math.min(r.left, w.innerWidth - m.offsetWidth - 6)) + "px"; m.style.top = Math.max(6, r.top - m.offsetHeight - 5) + "px";
     const quitar = () => { m.remove(); doc.removeEventListener("pointerdown", fuera, true); }, fuera = e => { if (!m.contains(e.target) && !b.contains(e.target)) quitar(); }; setTimeout(() => doc.addEventListener("pointerdown", fuera, true), 0);
-    m.onclick = e => { const x = e.target.closest("button"); if (!x) return; quitar(); if (x.dataset.ir) { if (x.dataset.ir !== id) alCambiar(x.dataset.ir); } else if (x.dataset.u === "unir") elegir(id); else separar(id); };
+    m.onclick = e => { const x = e.target.closest("button"); if (!x) return; quitar(); if (x.dataset.ir) { if (x.dataset.ir !== id) alCambiar(x.dataset.ir); } else if (x.dataset.u === "unir") elegir(id); else if (x.dataset.u === "todas") { const g = Almacen.leer("unidosAtodas", {}), k = cabeza(id); if (g[k]) delete g[k]; else g[k] = 1; Almacen.escribir("unidosAtodas", g); if (alMarcar) alMarcar(); App.toast({ mini: true, titulo: g[k] ? "Por todas a la vez" : "Por una sola", texto: g[k] ? "Lo que escribas le llega por " + [...new Set(v.map(redDe))].join(" y ") + "." : "Vuelve a salir solo por " + redDe(id) + ".", dura: 4000 }); } else separar(id); };
   }
-  return { de, vivos, misma, cabeza, escondido, ultimoDe, sinLeer, cual, mensajes, unir, separar, elegir, ordenar, menu, deCuenta, parecido, sugerencias };
+  return { aTodas, de, vivos, misma, cabeza, escondido, ultimoDe, sinLeer, cual, mensajes, unir, separar, elegir, ordenar, menu, deCuenta, parecido, sugerencias };
 })();

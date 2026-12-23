@@ -11,13 +11,18 @@ const ATAJOS = [
   ["(h)", "😎"], ["(a)", "😇"], ["(6)", "😈"], ["(y)", "👍"], ["(n)", "👎"], ["(l)", "❤️"], ["(u)", "💔"], ["(k)", "💋"],
   ["(f)", "🌹"], ["(*)", "⭐"], ["(8)", "🎵"], ["(t)", "📞"], ["(mp)", "📱"], ["(co)", "💻"], ["(e)", "✉️"], ["(m)", "💬"],
   ["(so)", "⚽"], ["(pi)", "🍕"], ["(^)", "🎂"], ["(g)", "🎁"], ["(c)", "☕"], ["(b)", "🍺"], ["(i)", "💡"], ["(s)", "🌙"],
-  ["(#)", "☀️"], ["(r)", "🌈"], ["(@)", "🐱"], ["(&)", "🐶"], ["(z)", "👦"], ["(x)", "👧"], ["(o)", "🕒"], ["(ap)", "✈️"], ["(st)", "🌧️"]
+  ["(#)", "☀️"], ["(r)", "🌈"], ["(@)", "🐱"], ["(&)", "🐶"], ["(z)", "👦"], ["(x)", "👧"], ["(o)", "🕒"], ["(ap)", "✈️"], ["(st)", "🌧️"], ["|-)", "😴"], ["8o|", "😡"], ["8-|", "🤓"], ["+o(", "🤢"], [":-#", "🤐"], [":|", "😐"], ["^o)", "🤨"], ["(ci)", "🚬"], ["(sn)", "🐌"], ["(bah)", "🐑"], ["(pl)", "🍽️"], ["(yn)", "🤞"], ["(h5)", "🙌"]
 ];
+/* 0.9.10 · el selector, por pestañas: [dibujo de la pestaña, nombre, emojis] */
 const PANEL_EMO = [
-  ["Clásicos MSN", "🙂 😃 😄 😆 😂 😉 😎 😇 😍 😘 😛 😜 😳 😕 😬 🙁 😢 😭 😠 😮 😈 😴 🥳 🫡 💀"],
-  ["Gestos", "👍 👎 👀 🙏 👌 💪 👏 🙌 ✌️ 🫶"],
-  ["Corazones", "❤️ 💚 💔 💕 💖 🔥 ✨ ⭐"],
-  ["Cosas y Estados", "⚽ 🎵 🎧 🎸 ☕ 🍕 🍲 📚 🌅 ☀️ 🌙 🌈 🌹 🌻 🌷 🐧 🦆 🚀 📞 💻 ✉️"]
+  ["🙂", "Los del Messenger", "🙂 😊 😀 😃 😄 😆 😂 🤣 😉 😎 😇 😍 🥰 😘 😛 😜 😋 😏 😌 🤗 🤔 🤫 😐 🙄 😳 😕 😬 🙁 😢 😭 🥺 😠 😡 😮 😱 🤯 😈 😴 🤤 🥳 🫡 🤢 🤮 🥶 🥵 🙃 💀 👻"],
+  ["🤪", "Más caras", "🤪 🤩 😙 😚 😝 🤑 🤭 🤐 🤨 😶 😒 😞 😔 😟 😣 😖 😫 😩 😤 🤬 😰 😥 😓 😨 😧 😦 😯 😲 🥱 😪 😵 🤒 🤕 🤧 😷 🤠 🤓 🧐 🥸 🤥 🫠 🫢 🫣 🤡 👽 🤖 👾 👹 👺 💩 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊"],
+  ["👍", "Gestos y gente", "👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤏 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🙏 🤝 💪 🫶 🫰 🫵 🖕 ✍️ 💅 🤳 👀 👁️ 👄 👅 👂 👃 🧠 🦷 🦴 👶 🧒 👦 👧 🧑 👨 👩 🧓 👴 👵 🙋 🙆 🙅 🤷 🤦 🙇 💁 💃 🕺 👯 🏃 🚶 🧍 🛌 🧑‍🍳 🧑‍🎤 🧑‍💻 🧑‍🎓 👮 🕵️ 🦸 🧙 🧟 🧜 👑"],
+  ["❤️", "Corazones y brillos", "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 🩷 🩵 💔 ❤️‍🔥 ❤️‍🩹 💕 💞 💓 💗 💖 💘 💝 💟 💋 💌 🔥 ✨ ⭐ 🌟 💫 💥 💢 💦 💨 💤 🎉 🎊 🎈 🎁 🎂 🏆 🥇 🥈 🥉 💯 ✅ ❌ ❗ ❓ ⚠️ 💬 💭"],
+  ["🐶", "Animales y naturaleza", "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🦇 🐺 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🦎 🐙 🦑 🦀 🐠 🐬 🐳 🦈 🐊 🦒 🐘 🦙 🐎 🐕 🐈 🦭 🌵 🌲 🌳 🌴 🌱 🌿 🍀 🍁 🍂 🌷 🌹 🌺 🌸 🌼 🌻 🍄 🌙 ☀️ ⛅ ☁️ 🌧️ ⛈️ ❄️ ⛄ 🌈 🌊 🌋 🌎 🌅"],
+  ["🍕", "Comida", "🍕 🍔 🍟 🌭 🥪 🌮 🌯 🥙 🥟 🍝 🍜 🍲 🥘 🍛 🍣 🍤 🍚 🥗 🍿 🥚 🍳 🥞 🥓 🥩 🍗 🍖 🧀 🍞 🥖 🥐 🥑 🍅 🌽 🥕 🥔 🧄 🧅 🌶️ 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍦 🍨 🍩 🍪 🍰 🧁 🥧 🍫 🍬 🍭 ☕ 🍵 🧉 🥤 🧃 🍺 🍻 🥂 🍷 🥃 🍹 🍾"],
+  ["⚽", "Jugar, viajar y cosas", "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏓 🥊 🏋️ 🚴 🏊 ⛷️ 🎮 🕹️ 🎲 🧩 🎯 🎳 🎵 🎶 🎤 🎧 🎸 🎹 🥁 🎺 🎻 🎬 🎨 📸 📷 🎥 📺 📻 📚 📖 📝 ✏️ 📰 💡 🔔 🔑 🔒 💰 💸 💳 📞 📱 ☎️ 💻 🖥️ ⌨️ 💾 💿 📼 📀 🔋 🧭 ⏰ ⌛ 🚗 🚕 🚌 🚇 🚆 🚲 🛵 🏍️ ✈️ 🚀 🛸 ⛵ 🚢 🏠 🏡 🏢 🏫 🏥 ⛪ 🏔️ 🏖️ 🏕️ 🎡 🎢 🗿 ⚒️ ✉️ 📦 🩹 💊 🧪 🧻 🪑 👕 👖 👗 👟 🎒 👓 🕶️ 💍"],
+  ["🏁", "Banderas y señales", "🇨🇱 🇦🇷 🇵🇪 🇧🇴 🇨🇴 🇻🇪 🇪🇨 🇺🇾 🇵🇾 🇧🇷 🇲🇽 🇨🇺 🇭🇹 🇩🇴 🇵🇷 🇵🇦 🇨🇷 🇳🇮 🇭🇳 🇸🇻 🇬🇹 🇪🇸 🇮🇹 🇫🇷 🇩🇪 🇵🇹 🇬🇧 🇮🇪 🇺🇸 🇨🇦 🇨🇳 🇯🇵 🇰🇷 🇷🇺 🇺🇦 🇵🇸 🇮🇳 🇿🇦 🇦🇺 🏁 🚩 🏳️ 🏴 🏳️‍🌈 🏳️‍⚧️ 🏴‍☠️ ♻️ ☮️ ☯️ ☭ ⚛️ ♾️ ➕ ➖ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🔺 🔻 🆗 🆒 🆕 🔞 🚫 ⛔"],
 ];
 
 /* Un "racimo" de emoji: banderas, teclas 1️⃣, tonos de piel y uniones con ZWJ. */
@@ -96,8 +101,24 @@ Object.keys(RETRO_EMO).forEach(k => {
   if (sin !== k && !RETRO_EMO[sin]) RETRO_EMO[sin] = RETRO_EMO[k];
 });
 
+/* 0.9.10 · los emoticonos en píxeles, como los del Messenger: los nuestros vienen dibujados (js/emo-pixel.js, algunos con movimiento), y los demás se achican aquí
+   mismo a 19×19 con la letra de emojis de tu equipo, para que todos se vean de la misma familia */
+const PIXELES = new Map();
+function pixelado(e) {
+  const k = e.replace(/\uFE0F/g, ""); let s = PIXELES.get(k); if (s !== undefined) return s; s = "";
+  const d = typeof EMO_PIXEL !== "undefined" && (EMO_PIXEL[e] || EMO_PIXEL[k] || EMO_PIXEL[k + "\uFE0F"]);
+  if (d) { const [png, n, a, b] = d; s = `background-image:url(data:image/png;base64,${png})`; if (n) { const p = a / (a + b), c = p > .82 ? 88 : p > .7 ? 75 : p > .6 ? 65 : 50; s += `;background-size:${n * 100}% 100%;--ea:emo${c} ${a + b}ms steps(1) infinite`; } }
+  else try {
+    const g = document.createElement("canvas"), x = g.getContext("2d", { willReadFrequently: true }); g.width = g.height = 19; x.textAlign = "center"; x.textBaseline = "alphabetic"; x.font = '16px ' + (getComputedStyle(document.documentElement).getPropertyValue("--emo") || "sans-serif");
+    const m = x.measureText(e), w = m.width || 19, z = Math.min(1, 18.5 / w); x.setTransform(z, 0, 0, z, 9.5, 9.5); x.fillText(e, 0, ((m.actualBoundingBoxAscent || 12) - (m.actualBoundingBoxDescent || 3)) / 2);
+    const f = x.getImageData(0, 0, 19, 19), D = f.data; let n = 0; for (let i = 0; i < D.length; i += 4) { if (D[i + 3] < 96) { D[i + 3] = 0; continue; } n++; const u = D[i + 3] / 255; D[i + 3] = u > .55 ? 255 : 170; for (let c = 0; c < 3; c++) D[i + c] = Math.max(0, Math.min(255, Math.round(((D[i + c] - 128) * 1.12 + 128) / 24) * 24)); }
+    if (n > 20) { x.putImageData(f, 0, 0); s = `background-image:url(${g.toDataURL("image/png")})`; }
+  } catch (er) { /* sin lienzo: queda el emoji normal */ }
+  PIXELES.set(k, s); return s;
+}
 function emoHtml(e) {
-  const crudo = String(e || "");
+  const crudo = String(e || ""), px = pixelado(crudo);
+  if (px) return `<span class="emo emo-retro emo-px" data-e="${esc(crudo)}"><i style="${px}"></i><span class="sr">${esc(crudo)}</span></span>`;
   const art = RETRO_EMO[crudo] || RETRO_EMO[crudo.replace(/\uFE0F/g, "")];
   if (art) {
     return `<span class="emo emo-retro" data-e="${esc(crudo)}"><svg class="emo-svg" viewBox="0 0 24 24" aria-hidden="true">${art}</svg><span class="sr">${esc(crudo)}</span></span>`;

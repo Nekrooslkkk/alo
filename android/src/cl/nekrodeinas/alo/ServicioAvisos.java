@@ -29,7 +29,8 @@ import org.json.JSONObject;
  * chica, sin sonido, que dice «Aló! está atento». Es el precio de no pasar por Google. Se apaga en Opciones ▸ Avisos.
  */
 public class ServicioAvisos extends Service {
-    static final String CANAL_FIJO = "atento", CANAL_MENSAJES = "mensajes", CANAL_LLAMADAS = "llamadas";
+    static final String CANAL_FIJO = "atento", CANAL_MENSAJES = "mensajes2", CANAL_ZUMBIDO = "zumbido", CANAL_LLAMADAS = "llamadas";
+    static final long[] TIEMBLA = {0, 90, 60, 90, 60, 90, 60, 220, 90, 90, 60, 90, 60, 320};
     static volatile boolean aLaVista; // Aló! está abierto adelante: avisa la app misma
     private Avisos avisos;
     private ConnectivityManager.NetworkCallback red;
@@ -185,7 +186,15 @@ public class ServicioAvisos extends Service {
         NotificationChannel f = new NotificationChannel(CANAL_FIJO, "Aló! está atento", NotificationManager.IMPORTANCE_MIN);
         f.setShowBadge(false);
         nm.createNotificationChannel(f);
-        nm.createNotificationChannel(new NotificationChannel(CANAL_MENSAJES, "Mensajes", NotificationManager.IMPORTANCE_HIGH));
+        /* la vibración de un canal no se puede cambiar después de creado: por eso es uno nuevo, y el de antes se va (0.9.10) */
+        nm.deleteNotificationChannel("mensajes");
+        NotificationChannel m = new NotificationChannel(CANAL_MENSAJES, "Mensajes", NotificationManager.IMPORTANCE_HIGH);
+        m.enableVibration(true);
+        nm.createNotificationChannel(m);
+        NotificationChannel z = new NotificationChannel(CANAL_ZUMBIDO, "Zumbidos", NotificationManager.IMPORTANCE_HIGH);
+        z.enableVibration(true);
+        z.setVibrationPattern(TIEMBLA);
+        nm.createNotificationChannel(z);
         NotificationChannel l = new NotificationChannel(CANAL_LLAMADAS, "Llamadas", NotificationManager.IMPORTANCE_HIGH);
         l.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
         l.enableVibration(true);
@@ -234,10 +243,10 @@ public class ServicioAvisos extends Service {
     private void mostrar(JSONObject x) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         String sala = x.optString("sala");
-        boolean llamada = x.optBoolean("llamada");
+        boolean llamada = x.optBoolean("llamada"), zumbido = x.optBoolean("zumbido");
         long t = x.optLong("t", System.currentTimeMillis());
         if (datos(this).getBoolean("oculto", false)) { // con candado, el aviso no cuenta quién ni qué
-            nm.notify(2, terminar(armar(llamada ? CANAL_LLAMADAS : CANAL_MENSAJES).setContentTitle("Aló!").setContentText(llamada ? "Te están llamando" : "Tienes mensajes nuevos").setContentIntent(abrir("", 2)), llamada, t));
+            nm.notify(2, terminar(armar(llamada ? CANAL_LLAMADAS : zumbido ? CANAL_ZUMBIDO : CANAL_MENSAJES).setContentTitle("Aló!").setContentText(llamada ? "Te están llamando" : zumbido ? "¡Zumbido!" : "Tienes mensajes nuevos").setContentIntent(abrir("", 2)), llamada, t));
             return;
         }
         int id = idDe(sala);
@@ -255,12 +264,13 @@ public class ServicioAvisos extends Service {
             ch.lineas.add(new Linea(x.optString("quien"), x.optString("texto"), t));
             while (ch.lineas.size() > 7) ch.lineas.remove(0);
         }
-        nm.notify(id, armarChat(ch, llamada, t));
+        if (zumbido) nm.cancel(id); // si ya había un aviso de este chat, que igual tiemble
+        nm.notify(id, armarChat(ch, llamada, zumbido, t));
     }
 
-    private Notification armarChat(Chat ch, boolean llamada, long t) {
+    private Notification armarChat(Chat ch, boolean llamada, boolean zumbido, long t) {
         int id = idDe(ch.sala);
-        Notification.Builder b = armar(llamada ? CANAL_LLAMADAS : CANAL_MENSAJES).setSmallIcon(iconoChico(ch.red)).setColor(color(ch.red)).setContentTitle(ch.titulo).setSubText(red(ch.red)).setContentIntent(abrir(ch.sala, id));
+        Notification.Builder b = armar(llamada ? CANAL_LLAMADAS : zumbido ? CANAL_ZUMBIDO : CANAL_MENSAJES).setSmallIcon(iconoChico(ch.red)).setColor(color(ch.red)).setContentTitle(ch.titulo).setSubText(red(ch.red)).setContentIntent(abrir(ch.sala, id));
         Linea u = ch.lineas.get(ch.lineas.size() - 1);
         b.setContentText(u.quien.isEmpty() ? u.texto : u.quien + ": " + u.texto);
         if (Build.VERSION.SDK_INT >= 28) estiloChat(b, ch);
@@ -269,6 +279,7 @@ public class ServicioAvisos extends Service {
             for (Linea l : ch.lineas) s.append(s.length() > 0 ? "\n" : "").append(l.quien.isEmpty() ? "" : l.quien + ": ").append(l.texto);
             b.setStyle(new Notification.BigTextStyle().bigText(s)).setLargeIcon(android.graphics.BitmapFactory.decodeResource(getResources(), logo(ch.red)));
         }
+        if (zumbido && Build.VERSION.SDK_INT < 26) b.setVibrate(TIEMBLA);
         if (!llamada && Build.VERSION.SDK_INT >= 24) {
             android.app.RemoteInput r = new android.app.RemoteInput.Builder(TEXTO).setLabel("Responder por " + red(ch.red)).build();
             b.addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.aviso), "Responder", accion(RESPONDER, ch, id)).addRemoteInput(r).setAllowGeneratedReplies(true).build());
@@ -356,7 +367,7 @@ public class ServicioAvisos extends Service {
                     ch.lineas.add(new Linea(bien ? "\u0000" : "", bien ? texto.toString() : "⚠ No se pudo mandar: " + texto, System.currentTimeMillis()));
                 }
                 /* se ve tu respuesta un momento, y el aviso se va solo */
-                Notification.Builder b = Notification.Builder.recoverBuilder(ServicioAvisos.this, armarChat(ch, false, System.currentTimeMillis())).setOnlyAlertOnce(true);
+                Notification.Builder b = Notification.Builder.recoverBuilder(ServicioAvisos.this, armarChat(ch, false, false, System.currentTimeMillis())).setOnlyAlertOnce(true);
                 if (bien && Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(4000);
                 nm.notify(id, b.build());
             }

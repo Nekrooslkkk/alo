@@ -33,6 +33,7 @@ type Aviso struct {
 	Quien   string `json:"quien,omitempty"`
 	Grupo   bool   `json:"grupo,omitempty"`
 	Texto   string `json:"texto"`
+	Zumbido bool   `json:"zumbido,omitempty"` // el celu vibra distinto (0.9.10)
 	T       int64  `json:"t"`
 	Llamada bool   `json:"llamada,omitempty"`
 }
@@ -61,6 +62,11 @@ func videoDeEnlace(t string) string {
 	return ""
 }
 
+const avisoZumbido = "🔔 ¡Te mandó un zumbido!"
+
+/* el mismo texto con que viaja por WhatsApp o Telegram (js/matrix.js ▸ ZUMBIDO) */
+var reZumbido = regexp.MustCompile(`(?i)^\s*🔔\s*¡?\s*zumbido\s*!?\s*$`)
+
 /* el resumen de un mensaje, como en la lista de chats */
 func resumenAviso(e *Evento) (texto string, llamada bool) {
 	var c struct {
@@ -69,6 +75,7 @@ func resumenAviso(e *Evento) (texto string, llamada bool) {
 		Nombre string          `json:"filename"`
 		Rel    json.RawMessage `json:"m.relates_to"`
 		Oculto bool            `json:"cl.alo.oculto"`
+		Zumba  bool            `json:"cl.alo.zumbido"`
 		Voz    json.RawMessage `json:"org.matrix.msc3245.voice"`
 		Lugar  json.RawMessage `json:"cl.alo.lugar"`
 		Fuera  string          `json:"external_url"`
@@ -86,6 +93,9 @@ func resumenAviso(e *Evento) (texto string, llamada bool) {
 		return "🏷️ Sticker", false
 	}
 	c.Body = strings.TrimSpace(reEnlaceDoble.ReplaceAllString(c.Body, ""))
+	if c.Tipo == "m.text" && (c.Zumba || reZumbido.MatchString(c.Body)) {
+		return avisoZumbido, false
+	}
 	switch {
 	case strings.Contains(c.Ig.Tipo, "mention") || strings.Contains(c.Fuera, "reel_mention"):
 		return "📷 Te mencionó en su historia", false
@@ -269,7 +279,7 @@ func (s *Servidor) avisosDesde(u string, desde int64) []Aviso {
 			if !suena {
 				break
 			}
-			a := Aviso{Sala: id, Ev: e.ID, Red: red, Titulo: titulo, Grupo: grupo, Texto: limitar(texto, 300), T: e.TS, Llamada: llamada}
+			a := Aviso{Sala: id, Ev: e.ID, Red: red, Titulo: titulo, Grupo: grupo, Texto: limitar(texto, 300), T: e.TS, Llamada: llamada, Zumbido: texto == avisoZumbido}
 			if grupo {
 				a.Quien = sinTilde(s.nombreEn(sala, e.De))
 			}

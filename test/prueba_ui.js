@@ -79,7 +79,7 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   /* chat */
   await p.click('[data-chat="d-juanito-wa"]'); await p.waitForTimeout(500);
   await p.fill('.p-chat textarea', 'Ya po (y)'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-  revisar(await p.evaluate(() => [...document.querySelectorAll('.p-chat .grupo.yo .txt')].some(t => t.textContent.includes('Ya po 👍') && !!t.querySelector('.emo-retro .emo-svg'))), 'PC: el atajo (y) se manda como 👍 con emoticono retro brillante');
+  revisar(await p.evaluate(() => [...document.querySelectorAll('.p-chat .grupo.yo .txt')].some(t => t.textContent.includes('Ya po 👍') && !!t.querySelector('.emo-px i[style*="data:image/png"]'))), 'PC: el atajo (y) se manda como 👍, dibujado en píxeles');
   await p.screenshot({ path: OUT + 'p4-chat.png' });
   await p.click('.p-chat .c-barra [data-a=zumbido]'); await p.waitForTimeout(120);
   revisar(await p.evaluate(() => !!document.querySelector('#pChat.temblor')), 'PC: el zumbido hace temblar el chat');

@@ -1540,14 +1540,14 @@ const App = (() => {
     if (q("[data-a=adjuntar]")) {
       const inp = q(".c-archivo");
       q("[data-a=adjuntar]").addEventListener("click", () => inp.click());
-      inp.addEventListener("change", () => { Array.from(inp.files || []).forEach(f => enviarArchivo(v, f)); inp.value = ""; });
+      inp.addEventListener("change", () => { Array.from(inp.files || []).forEach(f => aCuales(v).forEach(w => enviarArchivo(w, f))); inp.value = ""; });
       /* pegar una foto o un GIF (Ctrl+V, o el teclado del celu) */
-      q("textarea").addEventListener("paste", e => { const f = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(x => /^(image|video|audio)\//.test(x.type)); if (f.length) { e.preventDefault(); f.forEach(x => enviarArchivo(v, x)); } });
+      q("textarea").addEventListener("paste", e => { const f = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(x => /^(image|video|audio)\//.test(x.type)); if (f.length) { e.preventDefault(); f.forEach(x => aCuales(v).forEach(w => enviarArchivo(w, x))); } });
       q("[data-a=voz]").addEventListener("click", () => grabarVoz(v));
       q("[data-a=lugar]").addEventListener("click", () => Mapa.elegir(c.nombre, (l, mini) => enviarLugar(v, l, mini), ch.red === "ig" || ch.red === "fb"));
       q("[data-a=stickers]").addEventListener("click", e => { e.stopPropagation(); panelStickers(v, e.currentTarget); });
     }
-    if (q("[data-a=por]")) q("[data-a=por]").addEventListener("click", e => Unir.menu(chatId, e.currentTarget, otro => cambiarApp(v, otro)));
+    if (q("[data-a=por]")) q("[data-a=por]").addEventListener("click", e => Unir.menu(chatId, e.currentTarget, otro => { const g = Almacen.leer("unidosTodas", {}); delete g[Unir.cabeza(chatId)]; Almacen.escribir("unidosTodas", g); cambiarApp(v, otro); }, () => pestanasApps(v)));
     q(".c-msjs").addEventListener("click", e => clicEnMensajes(v, e));
     const ta = q("textarea");
     ta.addEventListener("input", () => { autoAlto(ta); avisarTeclas(chatId, ta.value.trim().length > 0); });
@@ -1559,9 +1559,11 @@ const App = (() => {
     return v;
   }
 
+  /* a quién(es) va lo que mandas: a la app elegida, o a todas las de esa persona */
+  const aCuales = v => (Unir.aTodas(v.chatId) ? [v].concat(Unir.vivos(v.chatId).filter(x => x !== v.chatId).map(x => Object.assign({}, v, { chatId: x }))) : [v]);
   /* la misma conversación, por otra app: queda lo que estabas escribiendo */
   function cambiarApp(v, otro) {
-    const txt = ($("textarea", v.cont) || {}).value || "", w = montarChat(v.cont, otro, v.enVentana);
+    const txt = ($("textarea", v.cont) || {}).value || "", w = montarChat(v.cont, otro, v.enVentana); marcarLeido(S.chats[otro]);
     if (!v.enVentana) { S.actual = otro; actualizarTitulo(); }
     const ta = $("textarea", w.cont); if (ta) { ta.value = txt; autoAlto(ta); if (!esMovil()) ta.focus(); }
     return w;
@@ -1768,6 +1770,16 @@ const App = (() => {
   }
   function autoAlto(ta) { ta.style.height = "44px"; ta.style.height = Math.min(ta.scrollHeight + 2, 140) + "px"; }
 
+  /* 0.9.10 · unidos: una pestaña por app con SUS mensajes, y «Todas» para verlos juntos. La que eliges es también por donde sale lo que escribes */
+  function pestanasApps(v) {
+    const l = Unir.vivos(v.chatId); let e = $(".c-apps", v.cont); if (l.length < 2) { if (e) e.remove(); v.todas = false; return; }
+    if (v.todas == null) v.todas = !!Almacen.leer("unidosTodas", {})[Unir.cabeza(v.chatId)];
+    const h = [`<button type="button" role="tab" data-app="todas" aria-selected="${v.todas}">Todas</button>`].concat(l.map(x => { const n = S.chats[x].noLeidos || 0, rep = l.filter(y => S.chats[y].red === S.chats[x].red).length > 1; return `<button type="button" role="tab" data-app="${esc(x)}" aria-selected="${!v.todas && x === v.chatId}">${icoRed(S.chats[x].red, false)} ${esc(red(S.chats[x].red).nombre)}${rep ? " · " + esc((S.contactos[S.chats[x].contacto] || {}).nombre || "") : ""}${n && x !== v.chatId ? `<i>${n}</i>` : ""}</button>`; })).join("");
+    if (!e) { e = nodo('<div class="c-apps" role="tablist" aria-label="Por app"></div>'); $(".c-msjs", v.cont).before(e); e.addEventListener("click", ev => { const b = ev.target.closest("[data-app]"); if (!b) return; const t = b.dataset.app === "todas", k = Unir.cabeza(v.chatId), g = Almacen.leer("unidosTodas", {}); if (t) g[k] = 1; else delete g[k]; Almacen.escribir("unidosTodas", g); if (t) { v.todas = true; v.alFinal = true; return pintarMensajes(v); } if (b.dataset.app === v.chatId) { v.todas = false; v.alFinal = true; return pintarMensajes(v); } cambiarApp(v, b.dataset.app); }); }
+    if (e._h !== h) { e._h = h; e.innerHTML = h; }
+    const por = $("[data-a=por]", v.cont); if (por) { const v2 = Unir.aTodas(v.chatId); por.classList.toggle("varias", v2); $("b", por).textContent = v2 ? "todas (" + l.length + ")" : red(S.chats[v.chatId].red).nombre; }
+  }
+
   function pintarMensajes(v) {
     const ch = S.chats[v.chatId], caja = $(".c-msjs", v.cont);
     if (!ch || !caja) return;
@@ -1775,7 +1787,7 @@ const App = (() => {
     let html = "", g = null, dia = null;
     const cerrar = () => { if (g) { html += g.html + "</div></div>"; g = null; } };
     /* los chats largos (WhatsApp) se pintan de a 200: el resto aparece con "Ver mensajes anteriores" */
-    const juntos = Unir.mensajes(ch.id), todos = juntos || ch.mensajes.map(m => [m, ch]), ch0 = ch;
+    pestanasApps(v); const juntos = v.todas ? Unir.mensajes(ch.id) : null, todos = juntos || ch.mensajes.map(m => [m, ch]), ch0 = ch;
     const cuantos = v.cuantos || 200, desde = Math.max(0, todos.length - cuantos);
     const real = ch.con === "matrix";
     if (desde > 0) html += `<button type="button" class="c-anteriores" data-anteriores>Ver mensajes anteriores (${desde})</button>`;
@@ -1800,12 +1812,12 @@ const App = (() => {
       const ci = m.cita;
       const cita = ci ? `<span class="cita-est">${ci.red ? icoRed(ci.red) : ""}<span>${m.de === "yo" ? "Respondiste a su estado" : "Respondió a tu estado"}: ${previaHtml(((ci.foto ? "📷 Foto " : "") + (ci.emoji || "") + " " + (ci.texto || "")).trim(), false)}</span></span>` : "";
       const pegado = m.comp && !m.borrado ? Compartido.html(m, icoRed(ch.red), id => (S.misHistorias.find(h => h.id === ch.red + ":" + id || (h.enRed || {})[ch.red] === ch.red + ":" + id) || {}).foto || "") : "";
-      const estado = m.noLlego ? ` · ⚠ no llegó: ${m.noLlego}` : m.error ? " · ⚠ no se envió" : m.pendiente ? " · enviando…" : "";
+      const estado = m.noLlego || m.error ? "" : m.pendiente ? " · enviando…" : "", falla = (m.noLlego || m.error) && m.de === "yo" && !m.borrado ? `<span class="m-falla"><span title="${esc(m.noLlego || m.porque || "")}">⚠ No salió.${m.noLlego && /renuev/i.test(m.noLlego) ? " " + esc(m.noLlego) : ""}</span><button type="button" data-reenviar="${esc(m.id)}">Mándalo de nuevo</button></span>` : "";
       const cuerpo = m.borrado ? '<span class="borrado">🚫 Se eliminó este mensaje</span>'
         : m.avisoRed ? AvisosRed.html(m.avisoRed, m.id) : (m.lugar ? Mapa.tarjeta(m) : "") + medioHtml(m) + (m.texto && !(m.comp && m.comp.solo) ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
       const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Opciones del mensaje" title="Reaccionar, responder, editar, borrar…">${glifo("g-engranaje", "")}</button>` : "";
       const clases = (!ci && !m.comp && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.avisoRed ? " aviso-red" : m.aviso ? " aviso-puente" : "") + (m.media || m.lugar ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
-      g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}"${juntos ? ` data-ch="${esc(ch.id)}"` : ""}>${acc}<span class="txt">${cita}${m.comp && m.comp.que === "enlace" ? "" : pegado}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}${m.comp && m.comp.que === "enlace" ? pegado : ""}</span><span class="hora">${juntos ? icoRed(ch.red, false) : ""}${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
+      g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}"${juntos ? ` data-ch="${esc(ch.id)}"` : ""}>${acc}<span class="txt">${cita}${m.comp && m.comp.que === "enlace" ? "" : pegado}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}${m.comp && m.comp.que === "enlace" ? pegado : ""}</span><span class="hora">${juntos ? icoRed(ch.red, false) : ""}${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${falla}${reaccionesHtml(m, c)}</div>`;
     });
     cerrar();
     if (!ch.mensajes.length) html = real && ch.red !== "alo" && cargaActiva()
@@ -1968,7 +1980,7 @@ const App = (() => {
     if (!ok.length) return "";
     return `<span class="reacs">${ok.map(([k, l]) => {
       const quienes = l.map(x => (x.de === "yo" ? "Tú" : nombreAutor({ de: x.de, nombre: x.nombre }, c))).join(", ");
-      return `<button type="button" class="reac${l.some(x => x.de === "yo") ? " mia" : ""}" data-reac="${esc(k)}" data-msg="${esc(m.id)}" title="${esc(quienes)}">${esc(k)}${l.length > 1 ? `<small>${l.length}</small>` : ""}</button>`;
+      return `<button type="button" class="reac${l.some(x => x.de === "yo") ? " mia" : ""}" data-reac="${esc(k)}" data-msg="${esc(m.id)}" title="${esc(quienes)}">${emoHtml(k)}${l.length > 1 ? `<small>${l.length}</small>` : ""}</button>`;
     }).join("")}</span>`;
   }
 
@@ -2019,6 +2031,8 @@ const App = (() => {
       });
       return;
     }
+    const re = t.closest("[data-reenviar]");
+    if (re) { e.stopPropagation(); const b = re.closest("[data-ch]"), q = S.chats[(b && b.dataset.ch) || v.chatId], x = q && q.mensajes.find(y => y.id === re.dataset.reenviar); re.disabled = true; if (x) reenviar(v, q, x); return; }
     const reac = t.closest("[data-reac]");
     if (reac) return alternarReaccion(ch, reac.dataset.msg, reac.dataset.reac);
     const ir = t.closest("[data-ir-a]");
@@ -2028,16 +2042,19 @@ const App = (() => {
   }
 
   /* el menú de un mensaje: reaccionar, responder, borrar */
-  const REACCIONES = ["❤️", "😂", "👍", "😮", "😢", "🙏"];
+  const REACCIONES = ["❤️", "😂", "👍", "😮", "😢", "🙏", "🔥", "👏", "🎉", "💀"];
+  /* las de siempre, y si usas otras seguido, esas van primero */
+  const misReacciones = () => { const u = Object.entries(Almacen.leer("reacUsadas", {})).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 4); return [...new Set(u.concat(REACCIONES))].slice(0, esMovil() ? 7 : 10); };
+  function reaccionarCon(ch, id, e) { const u = Almacen.leer("reacUsadas", {}); u[e] = (u[e] || 0) + 1; Almacen.escribir("reacUsadas", u); return alternarReaccion(ch, id, e); }
   function menuMensaje(v, id, boton) {
     cerrarMenus();
     const ch = S.chats[v.chatId], m = ch && ch.mensajes.find(x => x.id === id);
     if (!m) return;
-    const menu = nodo(`<div class="menu menu-msj" role="menu"><div class="mm-reacs">${REACCIONES.map(r => `<button type="button" data-r="${r}" aria-label="Reaccionar con ${r}">${r}</button>`).join("")}</div>
+    const menu = nodo(`<div class="menu menu-msj" role="menu"><div class="mm-reacs">${misReacciones().map(r => `<button type="button" data-r="${esc(r)}" aria-label="Reaccionar con ${esc(r)}">${emoHtml(r)}</button>`).join("")}<button type="button" class="mm-mas" data-r-mas aria-label="Reaccionar con otro" title="Cualquier otro">＋</button></div>
       <button type="button" role="menuitem" data-m="responder">↩ Responder</button>${m.texto ? '<button type="button" role="menuitem" data-m="copiar">📋 Copiar texto</button>' : ""}
       ${m.de === "yo" && m.texto && !m.media && m.tipo !== "zumbido" ? '<button type="button" role="menuitem" data-m="editar">✏️ Editar</button>' : ""}
       ${m.media && m.media.tipo !== "sticker" ? '<button type="button" role="menuitem" data-m="guardar">💾 Guardar</button>' : ""}${m.media && m.media.tipo === "audio" ? '<button type="button" role="menuitem" data-m="wav">💾 Guardar como WAV</button>' : ""}
-      ${m.media && (m.media.tipo === "sticker" || m.media.gif) ? '<button type="button" role="menuitem" data-m="sticker">🏷️ Guardar en mis stickers</button>' : ""}
+      ${m.media && (m.media.tipo === "sticker" || m.media.gif) ? '<button type="button" role="menuitem" data-m="sticker">🏷️ Guardar en mis stickers</button>' : m.media && m.media.tipo === "imagen" ? '<button type="button" role="menuitem" data-m="crear">✂️ Hacer un sticker</button>' : ""}
       ${m.media && m.media.tipo === "audio" && !m.media.voz ? '<button type="button" role="menuitem" data-m="musica">🎵 Agregar a Tu música</button>' : ""}<button type="button" role="menuitem" data-m="ocultar">🙈 Eliminar para mí</button>${m.de === "yo" ? '<button type="button" role="menuitem" data-m="borrar">🗑 Eliminar para todos</button>' : ""}</div>`);
     docActivo().body.appendChild(menu);
     const r = boton.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
@@ -2046,11 +2063,14 @@ const App = (() => {
     menu.addEventListener("click", ev => {
       const b = ev.target.closest("button");
       if (!b) return;
+      if ("rMas" in b.dataset) { ev.stopPropagation(); const s = selectorEmo(); s.classList.add("en-menu"); $$(":scope > :not(.mm-reacs)", menu).forEach(x => x.remove()); menu.appendChild(s); s.addEventListener("click", x => { const y = x.target.closest("[data-e]"); if (!y) return; x.stopPropagation(); cerrarMenus(); reaccionarCon(ch, id, y.dataset.e); }); const q = menu.getBoundingClientRect(), W = docActivo().defaultView; menu.style.left = Math.max(6, Math.min(W.innerWidth - q.width - 6, q.left)) + "px"; menu.style.top = Math.max(6, Math.min(W.innerHeight - q.height - 6, q.top)) + "px"; return; }
+      if (b.closest(".emo-panel")) return;
       cerrarMenus();
-      if (b.dataset.r) return alternarReaccion(ch, id, b.dataset.r);
+      if (b.dataset.r) return reaccionarCon(ch, id, b.dataset.r);
       /* responder o editar algo que llegó por otra de sus apps: se sigue por esa */
       if (v.deOtra && /^(responder|editar)$/.test(b.dataset.m)) v = cambiarApp(v.deOtra, ch.id);
       if (b.dataset.m === "responder") return responderA(v, m);
+      if (b.dataset.m === "crear") return Promise.resolve(m._archivo || bajarBlob(m.media.mxc)).then(bl => Creador.abrir(bl, s => enviarSticker(Object.assign({}, v, { chatId: ch.id }), { archivo: s, nuevo: true }))).catch(er => toast({ titulo: "No se pudo abrir la foto", texto: er.message }));
       if (b.dataset.m === "copiar") { try { navigator.clipboard.writeText(m.texto); } catch (e) { /* sin portapapeles */ } return; }
       if (b.dataset.m === "editar") return editarEn(v, m);
       if (b.dataset.m === "ocultar") { S.ocultos.add(id); Almacen.escribir("ocultos", [...S.ocultos].slice(-3000)); return actualizar(ch.id); }
@@ -2141,6 +2161,16 @@ const App = (() => {
       mime: x.media.mime, url: x.media.local || (x.media.mxc && Matrix.medioListo(x.media.mxc)) || "", traer: () => Matrix.bajarMedio(x.media.mxc) }));
     Visor.fotos(lista, Math.max(0, fotos.indexOf(m)));
   }
+  /* 0.9.10 · «Mándalo de nuevo»: el que falló se va y sale otro igual, con lo mismo adentro */
+  async function reenviar(v, ch, m) {
+    const w = Object.assign({}, v, { chatId: ch.id }); ch.mensajes = ch.mensajes.filter(x => x !== m); if (/^\$/.test(m.id)) { S.ocultos.add(m.id); Matrix.borrar(ch, m.id).catch(() => {}); } /* estaba en tu servidor, pero la otra app no lo recibió */
+    actualizar(ch.id); v.alFinal = true;
+    try {
+      if (m.lugar && m.lugar.lat != null) return enviarLugar(w, m.lugar, null);
+      if (m.media) { const d = m.media; if (d.tipo === "sticker") return enviarSticker(w, m._st || { mxc: d.mxc, mime: d.mime, w: d.w, h: d.h, nombre: d.nombre }); const b = m._archivo || new File([await bajarBlob(d.mxc)], d.nombre || "archivo", { type: d.mime || "" }); return enviarArchivo(w, b); }
+      return enviarMensaje(ch.id, Object.assign({ texto: m.texto }, m.responde ? { responde: m.responde } : {}, m.cita ? { cita: m.cita } : {}));
+    } catch (e) { anotarError("mandar de nuevo: " + e.message); toast({ titulo: "Sigue sin salir", texto: "Revisa la conexión y prueba en un rato.", red: ch.red }); }
+  }
   async function enviarArchivo(v, archivo) {
     const ch = S.chats[v.chatId];
     if (!ch) return;
@@ -2150,7 +2180,7 @@ const App = (() => {
     const local = tipo === "imagen" ? URL.createObjectURL(archivo) : "";
     /* se mide la foto antes de mostrarla (así no aparece un cuadro vacío del tamaño equivocado) */
     const [w, h] = local ? await new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok([0, 0]); i.src = local; }) : [0, 0];
-    const m = { id: uid(), de: "yo", t: Date.now(), pendiente: true, texto: "", media: { tipo, local, nombre: archivo.name, tam: archivo.size, mxc: "", w, h } };
+    const m = { id: uid(), de: "yo", t: Date.now(), pendiente: true, texto: "", media: { tipo, local, nombre: archivo.name, tam: archivo.size, mxc: "", w, h }, _archivo: archivo };
     ch.mensajes.push(m);
     v.alFinal = true;
     actualizar(v.chatId);
@@ -2159,8 +2189,7 @@ const App = (() => {
       m.pendiente = false;
       if (r && r.event_id) m.id = r.event_id;
     } catch (e) {
-      m.pendiente = false; m.error = true;
-      toast({ titulo: "No se pudo mandar", texto: (e && e.message) || "Revisa tu conexión.", red: ch.red });
+      m.pendiente = false; m.error = true; m.porque = (e && e.message) || ""; anotarError("mandar archivo: " + m.porque);
     }
     actualizar(v.chatId);
   }
@@ -2282,13 +2311,14 @@ const App = (() => {
       const pk = e.target.closest("[data-pk]");
       if (pk) return verPaquete((await paquetesIg())[+pk.dataset.pk]);
       const st = e.target.closest("[data-st]");
-      if (st) { cerrarStickers(); return enviarSticker(v, lista[+st.dataset.st]); }
+      if (st) { cerrarStickers(); return aCuales(v).forEach(w => enviarSticker(w, lista[+st.dataset.st])); }
       if (e.target.closest("[data-ps=crear]") && inp) inp.click();
     });
     if (inp) inp.addEventListener("change", async () => {
       const f = inp.files && inp.files[0];
       if (!f) return;
       cerrarStickers();
+      if (/^image\/(?!gif)/.test(f.type)) return Creador.abrir(f, s => enviarSticker(v, { archivo: s, nuevo: true }));
       enviarSticker(v, { archivo: f, nuevo: true });
     });
     setTimeout(() => docDe(p).addEventListener("pointerdown", function fuera(e) { if (!p.contains(e.target) && e.target !== boton) { cerrarStickers(); document.removeEventListener("pointerdown", fuera, true); } }, true), 0);
@@ -2358,12 +2388,16 @@ const App = (() => {
     ch.mensajes.push(m);
     v.alFinal = true;
     actualizar(v.chatId);
+    m._st = st;
     try {
       if (st.archivo) guardarSticker(st.archivo).catch(e => anotarError("guardar sticker: " + e.message)); /* queda en tu panel, para mandarlo en cualquier app */
-      const r = await Matrix.enviarSticker(ch, await stickerPara(redS, st), txn);
+      /* si no sale, se convierte de nuevo desde cero (lo recordado puede estar vencido), y al final se manda tal cual vino */
+      const formas = [() => stickerPara(redS, st), async () => { if (st.mxc) delete S.stkPara[redS + "|" + st.mxc]; return Object.assign({ nombre: st.nombre || "Sticker", copia: true }, await Stickers.para(redS, st.archivo || await bajarBlob(st.mxc))); }].concat(st.mxc ? [async () => st] : []); let r = null, ult = null;
+      for (const f of formas) { try { r = await Matrix.enviarSticker(ch, await f(), txn); break; } catch (e) { ult = e; anotarError("sticker, intento (" + redS + "): " + ((e && e.message) || e)); } }
+      if (!r) throw ult;
       if (st.mxc && r.mxc !== st.mxc) { S.stkPara[redS + "|" + st.mxc] = { mxc: r.mxc, mime: r.info.mimetype, w: r.info.w, h: r.info.h, tam: r.info.size }; Almacen.escribir("stickersPara", S.stkPara); }
       m.pendiente = false;
-    } catch (e) { anotarError("mandar sticker (" + redS + "): " + ((e && e.message) || e)); m.pendiente = false; m.error = true; toast({ titulo: "No se pudo mandar el sticker", texto: (e && e.message) || "Revisa tu conexión.", red: ch.red }); }
+    } catch (e) { anotarError("mandar sticker (" + redS + "): " + ((e && e.message) || e)); m.pendiente = false; m.error = true; m.porque = (e && e.message) || ""; }
     actualizar(v.chatId);
   }
 
@@ -2427,6 +2461,7 @@ const App = (() => {
     const extra = { texto };
     if (v.respondiendo) { extra.responde = v.respondiendo; v.respondiendo = null; const b = $(".c-responde", v.cont); if (b) b.hidden = true; }
     v.alFinal = true;
+    const otras = Unir.aTodas(v.chatId) ? Unir.vivos(v.chatId).filter(x => x !== v.chatId) : []; otras.forEach(x => enviarMensaje(x, { texto }));
     await enviarMensaje(v.chatId, extra);
   }
 
@@ -2442,8 +2477,7 @@ const App = (() => {
       m.pendiente = false;
       if (r && r.event_id) m.id = r.event_id;
     } catch (e) {
-      m.pendiente = false; m.error = true;
-      toast({ titulo: "No se pudo enviar", texto: (e && e.message) || "Revisa tu conexión.", red: ch.red });
+      m.pendiente = false; m.error = true; m.porque = (e && e.message) || ""; anotarError("mandar mensaje (" + ch.red + "): " + m.porque);
     }
     actualizar(chatId);
   }
@@ -2483,12 +2517,20 @@ const App = (() => {
   }
 
   /* ---------- emoticonos ---------- */
+  /* pestañas arriba, y los que más usas primero. Se dibuja una pestaña a la vez: son más de 500 */
+  function selectorEmo(codigos = new Map()) {
+    const usados = () => Object.entries(Almacen.leer("emoUsados", {})).sort((a, b) => b[1] - a[1]).slice(0, 24).map(x => x[0]);
+    const p = nodo(`<div class="emo-panel" role="dialog" aria-label="Emoticonos"><div class="emo-tabs" role="tablist">${[["🕒", "Los que más usas"]].concat(PANEL_EMO).map(([d, n], i) => `<button type="button" role="tab" data-et="${i}" title="${esc(n)}" aria-label="${esc(n)}">${emoHtml(d)}</button>`).join("")}</div><div class="emo-hoja"></div></div>`), hoja = $(".emo-hoja", p);
+    const ver = i => { const l = i ? PANEL_EMO[i - 1][2].split(" ") : usados(); $$("[data-et]", p).forEach(b => b.setAttribute("aria-selected", +b.dataset.et === i)); hoja.scrollTop = 0; hoja.innerHTML = `<h4>${esc(i ? PANEL_EMO[i - 1][1] : "Los que más usas")}</h4><div class="emo-grid">${l.map(e => `<button type="button" data-e="${esc(e)}" title="${esc(codigos.get(e) ? "Atajo: " + codigos.get(e) : e)}">${emoHtml(e)}</button>`).join("") || ""}</div>${!i && !l.length ? '<p class="nota">Aquí van a quedar los que más uses.</p>' : ""}`; };
+    p.addEventListener("click", e => { const b = e.target.closest("[data-et]"); if (b) { e.stopPropagation(); return ver(+b.dataset.et); } const x = e.target.closest("[data-e]"); if (x) { const u = Almacen.leer("emoUsados", {}); u[x.dataset.e] = (u[x.dataset.e] || 0) + 1; const k = Object.keys(u); if (k.length > 90) delete u[k.sort((a, b) => u[a] - u[b])[0]]; Almacen.escribir("emoUsados", u); } }, true);
+    ver(usados().length >= 8 ? 0 : 1); return p;
+  }
   function panelEmo(v) {
     const barra = $(".c-barra", v.cont), boton = $("[data-a=emo]", v.cont);
     if ($(".emo-panel", barra)) return cerrarPanelEmo();
     cerrarPanelEmo();
     const codigos = new Map(ATAJOS.map(([k, e]) => [e, k]).reverse());
-    const p = nodo(`<div class="emo-panel" role="dialog" aria-label="Emoticonos">${PANEL_EMO.map(([t, l]) => `<h4>${esc(t)}</h4><div class="emo-grid">${l.split(" ").map(e => `<button type="button" data-e="${esc(e)}" title="${esc(codigos.get(e) ? "Atajo: " + codigos.get(e) : e)}">${emoHtml(e)}</button>`).join("")}</div>`).join("")}</div>`);
+    const p = selectorEmo(codigos);
     barra.appendChild(p);
     boton.setAttribute("aria-expanded", "true");
     p.addEventListener("click", e => {
@@ -4115,7 +4157,7 @@ const App = (() => {
     const ch = S.chats[chatId];
     if (est === "mal" && Date.now() - m.t < 5 * 60000) {
       anotarError("no llegó a " + red(ch.red).nombre + ": " + motivo);
-      toast({ id: "nollego:" + chatId, titulo: "No le llegó a " + ((S.contactos[ch.contacto] || {}).nombre || "tu contacto"), texto: motivo, red: ch.red, dura: 9000, alClick: ch.red === "ig" && /renuev/i.test(motivo) ? () => Puentes.renovar("ig") : () => window.aloAbrirChat(chatId) });
+      toast({ id: "nollego:" + chatId, titulo: "No le llegó a " + ((S.contactos[ch.contacto] || {}).nombre || "tu contacto"), texto: /renuev/i.test(motivo) ? motivo : "Mándalo de nuevo: el botón está en el mensaje.", red: ch.red, dura: 9000, alClick: ch.red === "ig" && /renuev/i.test(motivo) ? () => Puentes.renovar("ig") : () => window.aloAbrirChat(chatId) });
     }
   }
   function confirmarEnvio(chatId, txn, eventId) {

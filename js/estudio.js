@@ -11,35 +11,17 @@ const Estudio = (() => {
   let api = null, ctx = null, N = null, caja = null, vista = "", puesta = "Plano";
 
   /* ---------- el sonido ----------
-     canción → tono → 10 bandas → quitar voz → sala → analizador → parlantes. Si no tocas nada, va derecho (no gasta). */
-  const TONO = `registerProcessor("alo-tono", class extends AudioWorkletProcessor {
-    static get parameterDescriptors() { return [{ name: "r", defaultValue: 1, minValue: .4, maxValue: 2.5, automationRate: "k-rate" }]; }
-    constructor() { super(); this.b = [new Float32Array(16384), new Float32Array(16384)]; this.w = 0; this.f = 0; }
-    process(e, s, p) {
-      const i = e[0], o = s[0], r = p.r[0], G = Math.round(sampleRate * .058), L = o[0].length;
-      let w = this.w, f = this.f;
-      for (let n = 0; n < L; n++) {
-        f += (1 - r) / G; f -= Math.floor(f);
-        const f2 = f + .5 - Math.floor(f + .5), g1 = Math.sin(Math.PI * f) ** 2, g2 = 1 - g1;
-        for (let c = 0; c < o.length; c++) {
-          const b = this.b[c], x = i[c] || i[0]; b[w] = x ? x[n] : 0;
-          const leer = d => { let q = w - d * G - 2; if (q < 0) q += 16384; const k = Math.floor(q), z = q - k; return b[k] * (1 - z) + b[(k + 1) & 16383] * z; };
-          o[c][n] = leer(f) * g1 + leer(f2) * g2;
-        }
-        w = (w + 1) & 16383;
-      }
-      this.w = w; this.f = f; return true;
-    }
-  });`;
-  async function armar() {
-    if (N) return N;
+     canción → tono (js/tono.js) → 10 bandas → quitar voz → sala → parlantes. Si no tocas nada, va por el camino derecho. */
+  /* 0.9.10 · se arma UNA sola vez aunque gires la perilla mientras tanto (antes quedaban varios circuitos cruzados: de ahí el pito y el silencio), y nunca más se
+     desconecta nada: hay dos caminos, el derecho y el del Estudio, y se pasa de uno a otro subiendo y bajando su volumen */
+  let armando = null;
+  const armar = () => (N ? Promise.resolve(N) : (armando = armando || construir().finally(() => { armando = null; })));
+  async function construir() {
     const { ctx: c, fuente, anal } = api.sonido(); if (!c || !fuente) return null;
-    ctx = c;
-    const u = URL.createObjectURL(new Blob([TONO], { type: "text/javascript" }));
-    await ctx.audioWorklet.addModule(u).catch(() => {}); URL.revokeObjectURL(u);
+    ctx = c; let hayTono = false; if (ctx.audioWorklet) hayTono = await ctx.audioWorklet.addModule("js/tono.js?v=" + VERSION).then(() => true, () => false);
     const g = v => { const x = ctx.createGain(); x.gain.value = v; return x; }, bq = (t, f, q) => { const x = ctx.createBiquadFilter(); x.type = t; x.frequency.value = f; if (q) x.Q.value = q; return x; };
-    const n = N = { fuente, anal, entra: g(1), sale: g(1), derecho: true };
-    try { n.tono = new AudioWorkletNode(ctx, "alo-tono", { outputChannelCount: [2] }); } catch (e) { n.tono = null; } /* sin AudioWorklet: todo lo demás funciona */
+    const n = { fuente, anal, sale: g(1), seco: g(1), mojado: g(0), tono: null, oreja: ctx.createAnalyser() }; Object.defineProperty(n, "derecho", { get: () => n.quiere === false || n.quiere === undefined });
+    if (hayTono) try { n.tono = new AudioWorkletNode(ctx, "alo-tono", { outputChannelCount: [2] }); n.tono.onprocessorerror = () => curar("se cayó el cambio de tono"); } catch (e) { n.tono = null; } /* sin AudioWorklet: todo lo demás funciona */
     n.eq = BANDAS.map((f, i) => { const x = bq(i === 0 ? "lowshelf" : i === 9 ? "highshelf" : "peaking", f, 1.1); return x; });
     n.eq.reduce((a, b) => { a.connect(b); return b; });
     /* la voz casi siempre está al centro: se resta un lado del otro y se devuelven los bajos y los brillos del centro */
@@ -50,25 +32,33 @@ const Estudio = (() => {
     const suma = g(1); lado.connect(suma); bajo.connect(suma); alto.connect(suma); suma.connect(cierra, 0, 0); suma.connect(cierra, 0, 1); cierra.connect(n.sinVoz);
     n.limpio.connect(n.sale); n.sinVoz.connect(n.sale);
     n.sala = g(0); const conv = ctx.createConvolver(); conv.buffer = eco(1.9); n.limpio.connect(conv); n.sinVoz.connect(conv); conv.connect(n.sala); n.sala.connect(n.sale);
-    return n;
+    /* todo listo: se enchufa de una vez, sin cortar lo que suena */
+    n.sale.connect(n.mojado); n.sale.connect(n.oreja); n.seco.connect(n.anal); n.mojado.connect(n.anal); if (n.tono) { n.fuente.connect(n.tono); n.tono.connect(n.eq[0]); } else n.fuente.connect(n.eq[0]); n.fuente.connect(n.seco); try { n.fuente.disconnect(n.anal); } catch (e) { /* no estaba */ }
+    clearInterval(construir.ojo); construir.ojo = setInterval(vigilar, 1500); return (N = n);
   }
   function eco(s) { const l = Math.floor(ctx.sampleRate * s), b = ctx.createBuffer(2, l, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < l; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / l, 2.6) * .5; } return b; }
   const suave = (p, v) => p.setTargetAtTime(v, ctx.currentTime, .03);
   async function aplicar() {
     const m = api.medio();
     if (m) { m.preservesPitch = true; if (m.playbackRate !== A.vel) m.playbackRate = A.vel; }
-    const quiere = A.voz > 0 || A.tono !== 0 || A.sala > 0 || A.eq.some(x => x) || !!G.rec;
-    if (!quiere && !N) return;
-    const n = await armar(); if (!n) return;
-    if (quiere && n.derecho) { n.fuente.disconnect(); n.derecho = false; n.conTono = null; n.sale.connect(n.anal); }
-    if (!quiere && !n.derecho) { n.fuente.disconnect(); n.sale.disconnect(n.anal); n.fuente.connect(n.anal); n.derecho = true; return; }
-    if (n.derecho) return;
-    const usa = A.tono !== 0 && !!n.tono;
-    if (n.conTono !== usa) { n.fuente.disconnect(); if (n.tono) n.tono.disconnect(); if (usa) { n.fuente.connect(n.tono); n.tono.connect(n.eq[0]); } else n.fuente.connect(n.eq[0]); n.conTono = usa; }
-    if (n.tono) n.tono.parameters.get("r").value = Math.pow(2, A.tono / 12);
+    const algo = () => A.voz > 0 || A.tono !== 0 || A.sala > 0 || A.eq.some(x => x) || !!G.rec;
+    if (!algo() && !N) return;
+    const n = await armar(); if (!n) return; /* de aquí para abajo se lee lo que hay AHORA en las perillas */
+    const quiere = n.quiere = algo(); suave(n.seco.gain, quiere ? 0 : 1); suave(n.mojado.gain, quiere ? 1 : 0);
+    if (n.tono) n.tono.parameters.get("r").value = Math.pow(2, A.tono / 12); else if (A.tono && !aplicar.dicho) { aplicar.dicho = true; api.avisar("Sin cambio de tono", "Este equipo no tiene lo que se necesita para cambiar el tono. Lo demás del Estudio funciona."); }
     n.eq.forEach((x, i) => suave(x.gain, A.eq[i]));
     suave(n.sinVoz.gain, A.voz * 1.1); suave(n.limpio.gain, 1 - A.voz); suave(n.sala.gain, A.sala * .55);
   }
+
+  /* si algo se echa a perder igual (un número roto en un filtro lo deja mudo para siempre), se nota solo y se arma de nuevo */
+  let malas = 0;
+  function vigilar() {
+    const n = N, m = api.medio(); if (!n || n.derecho || !m || m.paused || m.muted || !m.volume || ctx.state !== "running") { malas = 0; return; }
+    const d = new Float32Array(n.oreja.fftSize); n.oreja.getFloatTimeDomainData(d); if (d.some(x => !Number.isFinite(x))) return curar("sonido roto");
+    const e = n.ojoFuente || (n.ojoFuente = ctx.createAnalyser()); if (!n.oida) { n.fuente.connect(e); n.oida = true; } const f = new Float32Array(e.fftSize); e.getFloatTimeDomainData(f); const p = x => Math.sqrt(x.reduce((s, y) => s + y * y, 0) / x.length);
+    malas = p(f) > .01 && p(d) < 1e-5 && A.voz < .9 ? malas + 1 : 0; if (malas >= 3) curar("quedó mudo");
+  }
+  function curar(por) { const n = N; if (!n) return; malas = 0; N = null; clearInterval(construir.ojo); if (window.App && App.anotarError) App.anotarError("Estudio: " + por + ", se armó de nuevo"); try { n.fuente.disconnect(); n.seco.disconnect(); n.mojado.disconnect(); if (n.tono) n.tono.disconnect(); } catch (e) { /* ya estaba suelto */ } n.fuente.connect(n.anal); aplicar(); }
 
   /* ---------- repetir un pedazo ---------- */
   function ponerBucle() { clearInterval(bucle.reloj); if (bucle.a == null || bucle.b == null) return; bucle.reloj = setInterval(() => { const m = api.medio(); if (m && !m.paused && (m.currentTime >= bucle.b || m.currentTime < bucle.a - .4)) m.currentTime = bucle.a; }, 25); }
@@ -202,5 +192,5 @@ const Estudio = (() => {
   }
   /* al cambiar de canción: el pedazo que se repetía ya no vale; lo demás se queda como lo dejaste */
   function cambio() { bucle.a = bucle.b = null; ponerBucle(); L.modo = "ver"; aplicar(); if (caja && caja.isConnected && api.vista() === vista) pintar(); }
-  return { usar: x => { api = x; }, montar, cambio, aplicar, soltar: () => { caja = null; clearInterval(L.reloj); }, _: { A, bucle, medir, leerLrc, aLrc, nombreNota, G, nodos: () => N } };
+  return { usar: x => { api = x; }, montar, cambio, aplicar, soltar: () => { caja = null; clearInterval(L.reloj); }, _: { A, bucle, medir, leerLrc, aLrc, nombreNota, G, nodos: () => N, curar } };
 })();

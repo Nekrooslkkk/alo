@@ -11,7 +11,14 @@ const Stickers = (() => {
   const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 
   /* ---------- abrir: cualquier imagen, GIF, WebP con movimiento o video cortito → sus cuadros ---------- */
+  async function deVerdad(blob) {
+    const b = new Uint8Array(await blob.slice(0, 16).arrayBuffer()), t = String.fromCharCode(...b);
+    if (t.startsWith("RIFF") && t.slice(8, 12) === "WEBP") return "image/webp"; if (t.startsWith("GIF8")) return "image/gif"; if (t.slice(1, 4) === "PNG") return "image/png"; if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+    if (t.slice(4, 8) === "ftyp") return /avif|avis/.test(t) ? "image/avif" : "video/mp4"; if (b[0] === 0x1a && b[1] === 0x45) return "video/webm"; if ((b[0] === 0x1f && b[1] === 0x8b) || t.startsWith("PK")) throw new Error("Ese sticker es una animación que solo entiende su propia app");
+    return "";
+  }
   async function cuadros(blob, tipo = blob.type) {
+    tipo = await deVerdad(blob) || tipo;
     if (/^video\//.test(tipo)) return deVideo(blob);
     if (typeof ImageDecoder !== "undefined" && await ImageDecoder.isTypeSupported(tipo).catch(() => false)) {
       const d = new ImageDecoder({ data: await blob.arrayBuffer(), type: tipo });
