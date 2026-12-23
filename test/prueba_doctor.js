@@ -1,0 +1,32 @@
+// ALÓ! · test/prueba_doctor.js — 0.9.7: «Revisar Aló!». Un servidor de mentira se enferma y se mejora: el doctor lo tiene que decir en castellano,
+// con su botón. En el PC y en el celu, y también sin servidor.   Uso: python3 test/estatico.py 8731 &  node test/prueba_doctor.js
+"use strict";
+const { chromium, devices } = require('playwright'), os = require('os'), APP = process.env.ALO || 'http://localhost:8731/', HS = 'http://localhost:9197', OUT = (process.env.SALIDA || os.tmpdir()) + '/', fallas = [], errores = [];
+const revisar = (ok, q) => { console.log((ok ? 'OK   ' : 'FALLA') + ' ' + q); if (!ok) fallas.push(q); };
+const J = (r, o, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(o) });
+async function abrir(b, nombre, opc, M) {
+  const c = await b.newContext(Object.assign({ serviceWorkers: 'block' }, opc)), p = await c.newPage(), pedidos = []; p.setDefaultTimeout(9000); p.on('pageerror', e => errores.push(nombre + ': ' + e.message));
+  await c.route(HS + '/**', async r => { const u = r.request().url(), m = r.request().method(); if (m === 'OPTIONS') return J(r, {}); if (m === 'POST') pedidos.push(u); if (M.muerto && !/versions/.test(u)) return r.abort();
+    if (/_alo\/estado/.test(u)) return J(r, { version: M.version, app: M.version }); if (/_alo\/yo/.test(u)) return J(r, { dueno: true }); if (/_alo\/disco/.test(u)) return J(r, { libre: M.libre, total: 5e11, poco: M.libre < 2e9, lleno: false, ahorrado: 0 });
+    if (/_alo\/puentes(\?|$)/.test(u)) return J(r, { puentes: [{ id: 'whatsapp', red: 'wa', bot: '@whatsappbot:alo', estado: 'encendido', cuentas: [{ id: '1', state: { state_event: M.wa }, profile: { name: 'Vicente' } }] }] });
+    if (/_alo\/errores/.test(u)) return J(r, { archivo: 'errores.jsonl', reportes: [], errores: M.errores }); if (/_alo\/bajador$/.test(u)) return J(r, { puede: true, listo: true, dueno: true });
+    if (/versions/.test(u)) return J(r, { versions: ['v1.11'] }); if (/sync/.test(u)) { if (/since=/.test(u)) await new Promise(ok => setTimeout(ok, 4000)); return J(r, { next_batch: 's1', rooms: {} }).catch(() => {}); } return J(r, {}); });
+  await p.goto(APP); await p.evaluate(([hs, con]) => { Almacen.escribir('paseoAvisado', Date.now()); if (con) { Almacen.escribir('sesion', true); Almacen.escribir('servidor', hs); Almacen.escribir('matrix', { hs, token: 't', usuario: '@v:alo', dispositivo: 'D' }); Almacen.escribir('cuenta', { nombre: 'V', usuario: '@v:alo', servidor: hs, modo: 'servidor', estado: 'en_linea' }); } }, [HS, !M.solo]); await p.reload();
+  if (M.solo) { await p.fill('#lgNombre', 'V'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); }
+  await p.waitForFunction(() => { const a = document.querySelector('#app'); return a && !a.hidden; }); await p.waitForTimeout(500); await p.evaluate(() => { document.querySelectorAll('#ptDespues,#paseo [data-p=salir]').forEach(x => x.click()); }); await p.waitForTimeout(400);
+  const lee = async () => { await p.waitForFunction(() => { const c = document.querySelector('.dr-cab'); return c && !c.classList.contains('n-va'); }, null, { timeout: 20000 }); return p.evaluate(() => ({ v: document.querySelector('.dr-cab b').textContent, c: document.querySelector('.dr-cab').className, l: [...document.querySelectorAll('.dr-fila')].map(f => [f.className.match(/n-(\w+)/)[1], f.querySelector('b').textContent, f.querySelector('span').textContent, (f.querySelector('.btn') || {}).textContent || ''].join(' | ')) })); };
+  await p.click('#orbe'); await p.click('.inicio [data-m=reporte]'); return { p, c, lee, pedidos };
+}
+(async () => {
+  const b = await chromium.launch(), ver = require('fs').readFileSync(__dirname + '/../js/util.js', 'utf8').match(/^const VERSION = "(.*)";/m)[1], M = { version: '0.1.0', libre: 1e9, wa: 'BAD_CREDENTIALS', errores: [1, 2, 3].map(k => ({ fecha: new Date().toISOString(), origen: 'instagram', texto: 'failed to fetch ' + k })) };
+  const uno = async () => {
+    const { p, c, lee, pedidos } = await abrir(b, 'PC', { viewport: { width: 1200, height: 760 } }, M); let r = await lee(); const t = r.l.join('\n'); await p.screenshot({ path: OUT + 'doctor-enfermo.png' });
+    revisar(/n-mal/.test(r.c), 'enfermo: el veredicto lo dice: ' + r.v); revisar(/ojo \| Tu servidor \| .*0\.1\.0.*Hacerlo ahora/.test(t), 'el servidor quedó en otra versión, con su botón'); revisar(/mal \| WhatsApp \| Se desconectó.*Arreglar/.test(t), 'WhatsApp se desconectó, con su botón'); revisar(/ojo \| Espacio \| .*0\.9 GB/.test(t), 'le queda poco disco'); revisar(/ojo \| Errores anotados \| 3 en las últimas.*\(3\).*failed to fetch #/.test(t), 'junta los errores que se repiten');
+    await p.click('.dr-fila:has-text("Tu servidor") .btn'); await p.waitForTimeout(200); revisar(pedidos.some(x => /_alo\/actualizar/.test(x)), 'el botón hace lo que dice');
+    Object.assign(M, { version: ver, libre: 9e10, wa: 'CONNECTED', errores: [] }); await p.click('.dr-otra'); r = await lee(); await p.screenshot({ path: OUT + 'doctor-sano.png' }); const malas = r.l.filter(x => !/^bien/.test(x) && !/Micrófono|Avisos|Fluidez/.test(x)); revisar(!malas.length, 'sano: todo bien' + (malas.length ? ': ' + malas.join(' · ') : ' («' + r.v + '»)'));
+    revisar(await p.evaluate(() => Doctor.informe().split('\n').length > 6 && !/@v:alo|Bearer|9197/.test(Doctor.informe())), 'el informe se copia, sin tu usuario ni tu llave'); M.muerto = true; await p.click('.dr-otra'); r = await lee(); revisar(/mal \| Tu servidor \| No contesta.*Probar de nuevo/.test(r.l.join('\n')), 'con el PC apagado lo dice, y no se queda pegado'); await c.close();
+  };
+  const dos = async () => { const { p, c, lee } = await abrir(b, 'celu', devices['Pixel 7'], { solo: true }); const r = await lee(); await p.screenshot({ path: OUT + 'doctor-celu.png' }); revisar(/muestra/.test(r.l[0]) && r.l.length >= 3, 'sin servidor también revisa (' + r.l.length + ')'); revisar(await p.evaluate(() => document.querySelector('.dr').scrollWidth <= innerWidth), 'en el celu cabe'); await c.close(); };
+  await Promise.all([uno(), dos()].map(x => x.catch(e => revisar(false, 'se cayó: ' + e.message.split('\n').slice(0, 3).join(' ')))));
+  revisar(!errores.length, 'sin errores' + (errores.length ? ': ' + errores[0] : '')); await b.close(); console.log(fallas.length ? '\nFALLAS: ' + fallas.length : '\nTODO BIEN'); process.exit(fallas.length ? 1 : 0);
+})();

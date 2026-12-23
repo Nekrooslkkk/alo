@@ -3874,7 +3874,7 @@ const App = (() => {
     const estados = Object.keys(ESTADOS).map(k => `<button type="button" role="menuitemradio" data-est="${k}" aria-checked="${y.estado === k}"><i class="punto" style="background:${COLOR_ESTADO[k]};color:${COLOR_ESTADO[k]}"></i>${esc(nombreEstado(k))}</button>`).join("");
     const m = nodo(`<div class="inicio" role="menu" aria-label="Menú de Aló!">
       <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("videos", "g-video", "Videos", "Cinco al día, o busca en YouTube", "#7a3fb0")}${prog("mapa", "g-lugar", "Mapa de Aló!", "Micro, Metro, auto, bici: cómo llegar", "#12829c")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}${prog("unir", "g-perfil", "Ordenar mis contactos", "La misma persona en varias apps, en un solo chat", "#2b8a8a")}
-        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("graficos", "g-tema", S.prefs.liviano ? "Subir los gráficos" : "Bajar los gráficos", S.prefs.liviano ? "Vuelven el vidrio y el fondo animado" : "Para que vuele en un PC lento", "#0f8a5f")}${prog("paseo", "g-estrella", "Paseo por Aló!", "Cada parte y cada botón, de la mano", "#c2185b")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${enServidor() ? prog("vincular", "g-cuentas", "Conectar mi celu", "Te encuentra solo, sin contraseña", "#1f7a3a") : ""}${prog("reporte", "g-info", "Errores y problemas", "Lo que falla se anota solo; cuéntanos si notas algo", "#b3261e")}</div>
+        ${prog("opciones", "g-opciones", "Opciones", "Tema, vidrio, mensajes y sonidos", "#5d6875")}${prog("graficos", "g-tema", S.prefs.liviano ? "Subir los gráficos" : "Bajar los gráficos", S.prefs.liviano ? "Vuelven el vidrio y el fondo animado" : "Para que vuele en un PC lento", "#0f8a5f")}${prog("paseo", "g-estrella", "Paseo por Aló!", "Cada parte y cada botón, de la mano", "#c2185b")}${prog("ayuda", "g-ayuda", "Ayuda", "Dónde está cada cosa y los atajos", "#c88a0a")}${enServidor() ? prog("vincular", "g-cuentas", "Conectar mi celu", "Te encuentra solo, sin contraseña", "#1f7a3a") : ""}${prog("reporte", "g-info", "Revisar Aló!", "¿Algo anda mal? Lo busca, te dice qué es y lo arregla", "#b3261e")}</div>
       <div class="inicio-der"><div class="yo">${avatarHtml(y, 40, { punto: false })}<b>${esc(y.nombre)}</b></div>
         <div class="tit">Mi estado</div>${estados}<hr>
         <button class="apagar" data-m="salir" role="menuitem">${glifo("g-salir", "")} Cerrar sesión</button></div></div>`);
@@ -3887,7 +3887,7 @@ const App = (() => {
       const x = e.target.closest("[data-m]");
       if (!x) return;
       cerrarInicio();
-      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), videos: () => Videos.abrir(), unir: () => Unir.ordenar(), mapa: () => Rutas.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, paseo: () => Paseo.abrir(), graficos: alternarGraficos, reporte: reportarError, vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
+      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), videos: () => Videos.abrir(), unir: () => Unir.ordenar(), mapa: () => Rutas.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, paseo: () => Paseo.abrir(), graficos: alternarGraficos, reporte: () => Doctor.abrir(), vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
     });
   }
   function cerrarInicio() { $$(".inicio").forEach(m => m.remove()); const o = $("#orbe"); if (o) o.setAttribute("aria-expanded", "false"); }
@@ -4255,6 +4255,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { irA, abrirCuentas, abrirOpciones, escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
+  return { graficos: alternarGraficos, abrirRegistro, irA, abrirCuentas, abrirOpciones, escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();
