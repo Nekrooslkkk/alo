@@ -60,6 +60,10 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 23 dic 2026 · Claude · v0.9.11: llamadas grupales de WhatsApp
+- `scripts/puentes-alo/llamadas/llamadas.go ▸ llamarGrupo, gente` (puente de WhatsApp 26.12.7) y `js/app.js ▸ elegirParaLlamar, genteLlamada`. Prueba con el puente de mentira en `test/prueba_puentes.js`.
+- **Falta:** una llamada de verdad con un grupo (la librería dice que es experimental), y el video: llega el de varios mezclado, hay que repartirlo con `OnParticipantVideoFrame`.
+
 ### 23 dic 2026 · Claude · v0.9.10: segunda vuelta de Vicente
 - `scripts/emoticonos.js` → `js/emo-pixel.js`, `js/tono.js`, `js/creador.js`; pestañas por app y `aTodas` en `js/unir.js`; canales nuevos en `ServicioAvisos.java`.
 - `servidor/bajador.go`: yt-dlp en carpeta (parte en 0,4 s en vez de 0,9), bajadas que siguen donde se cortaron, y el celu le pide a su PC (`bajadorDelPC`). `js/flujo.js` (motor de video) y `js/videos.js`: `archivosDe`, `noPartio`, `descargar`.

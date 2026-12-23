@@ -43,7 +43,7 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 32 | Videos: que carguen rápido y sin fallar, en un visor propio y **sin anuncios**; que se vean buenos; poder descargarlos | 👀 0.9.10: «Sin anuncios» con motor de video propio (parten en 2 s; antes 20 o nunca), revisados antes, con descarga. YouTube **sigue con su reproductor y sus anuncios**: al pedirle un video sin él contesta «confirma que no eres un bot» |
 | 33 | Motor propio en vez de yt-dlp: sin instalar nada, más rápido al buscar y al bajar, y que ande en el celu (Android y iPhone). La instalación dijo «no hay internet o GitHub no contesta» | 🔨 0.9.10: motor propio probado y descartado (YouTube lo toma por un bot). Se quedó yt-dlp, pero se instala más liviano, retoma si se corta, parte en la mitad del tiempo, y el celu se lo pide a tu PC |
 | 34 | Estudio: bajar semitonos no cambió en vivo, chirrió y dejó sin sonido la música | 👀 0.9.10 |
-| 35 | Llamadas grupales de WhatsApp, también con el botón en los grupos | ⬜ En camino: la librería de llamadas ya lo trae, en modo experimental |
+| 35 | Llamadas grupales de WhatsApp, también con el botón en los grupos | 👀 0.9.11: con voz y en prueba. Falta su llamada de verdad, y el video |
 | 36 | Zumbido con Aló! cerrado: que el celu vibre, no solo el aviso | 👀 0.9.10: falta probarlo en su celu |
 | 37 | Más emojis, también en las reacciones, y los de MSN mejor hechos: pixelados, como los de verdad | 👀 0.9.10 |
 | 38 | Un mensaje que falló: «Mándalo de nuevo» con su botón, no el error técnico | 👀 0.9.10 |

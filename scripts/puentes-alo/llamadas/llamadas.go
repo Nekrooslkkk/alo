@@ -24,9 +24,11 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -87,7 +89,7 @@ func Nueva(wa *whatsmeow.Client, quien func(types.JID) map[string]any, anotar fu
 	l := &Llamadas{wa: wa, quien: quien, anotar: anotar, oidos: map[*websocket.Conn]bool{}, ojos: map[*websocket.Conn]bool{}, cambio: make(chan struct{}), v: 1, prueba: wa == nil}
 	if wa != nil {
 		l.meow = meowcaller.NewClient(wa)
-		l.meow.OnIncomingCall(func(c *meowcaller.Call) { l.enganchar(c, true) })
+		l.meow.OnIncomingCall(func(c *meowcaller.Call) { l.enganchar(c, true, "") })
 	}
 	return l
 }
@@ -141,10 +143,19 @@ var fases = map[meowcaller.CallPhase]string{meowcaller.CallPhaseIdle: "nada", me
 	meowcaller.CallPhaseEnded: "terminada", meowcaller.CallPhaseWaitingRoom: "esperando"}
 
 /* engancha una llamada (entrante o saliente): estados, audio de vuelta, micrófono y video */
-func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool) {
+func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool, grupo string) {
 	info := map[string]any{"con": c.Peer().User}
 	if l.quien != nil {
 		info = l.quien(c.Peer())
+	}
+	/* llamada grupal: por ahora con voz. El video de varios a la vez viene mezclado y todavía no se reparte */
+	var grupal atomic.Bool
+	if g, ok := c.GroupState(); ok {
+		grupal.Store(true)
+		info["grupal"], info["gente"] = true, l.gente(g)
+		if grupo != "" {
+			info["grupo"] = grupo
+		}
 	}
 	l.mu.Lock()
 	if l.llamada != nil && l.llamada != c {
@@ -156,7 +167,7 @@ func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool) {
 		}
 		return
 	}
-	info["id"], info["entrante"], info["desde"], info["video"] = c.ID(), entrante, time.Now().UnixMilli(), c.IsVideo()
+	info["id"], info["entrante"], info["desde"], info["video"] = c.ID(), entrante, time.Now().UnixMilli(), c.IsVideo() && !grupal.Load()
 	info["estado"] = map[bool]string{true: "sonando", false: "llamando"}[entrante]
 	l.llamada, l.info, l.mic = c, info, &micro{vacio: make([]float32, meowcaller.FrameSamples)}
 	mic := l.mic
@@ -196,7 +207,18 @@ func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool) {
 			l.anotar("llamada terminada: " + motivo)
 		}
 	})
+	c.OnGroupState(func(g meowcaller.GroupCallState) { // entró o salió alguien (o una de a dos se volvió grupal)
+		lista := l.gente(g)
+		if !grupal.Load() && len(lista) < 2 {
+			return
+		}
+		grupal.Store(true)
+		mia(func() { l.info["grupal"], l.info["gente"], l.info["video"] = true, lista, false })
+	})
 	c.OnVideoState(func(v meowcaller.VideoState) {
+		if grupal.Load() {
+			return
+		}
 		mia(func() {
 			l.info["video_suyo"], l.info["orientacion"], l.info["video"] = v.Active, v.Orientation, true
 			if v.Upgrade {
@@ -206,8 +228,39 @@ func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool) {
 	})
 	c.Receive(meowcaller.SinkFunc(func(pcm []float32) { l.alOido(pcm) }))
 	c.Play(mic)
-	c.ReceiveVideo(meowcaller.VideoSinkFunc(func(au []byte) { l.repartir(l.ojos, websocket.MessageBinary, au) }))
+	c.ReceiveVideo(meowcaller.VideoSinkFunc(func(au []byte) {
+		if !grupal.Load() {
+			l.repartir(l.ojos, websocket.MessageBinary, au)
+		}
+	}))
 	c.OnVideoKeyframeRequest(func() { l.repartir(l.ojos, websocket.MessageText, []byte(`{"keyframe":true}`)) })
+}
+
+/* quiénes están en una llamada grupal, sin contarte a ti: con, nombre y si ya entró («connected») o todavía le suena */
+func (l *Llamadas) gente(g meowcaller.GroupCallState) []map[string]any {
+	lista := []map[string]any{}
+	for _, p := range g.Participants {
+		if l.soyYo(p.JID) || l.soyYo(p.PN) {
+			continue
+		}
+		x := map[string]any{"con": p.JID.User}
+		if l.quien != nil {
+			x = l.quien(p.JID)
+		}
+		x["estado"] = p.State
+		lista = append(lista, x)
+	}
+	return lista
+}
+
+func (l *Llamadas) soyYo(j types.JID) bool {
+	if l.wa == nil || j.IsEmpty() {
+		return false
+	}
+	if lid := l.wa.Store.GetLID(); !lid.IsEmpty() && lid.ToNonAD() == j.ToNonAD() {
+		return true
+	}
+	return l.wa.Store.ID != nil && l.wa.Store.ID.ToNonAD() == j.ToNonAD()
 }
 
 /* lo que llega se manda a cada Aló! que esté escuchando o mirando */
@@ -329,9 +382,11 @@ func (l *Llamadas) Atender(w http.ResponseWriter, r *http.Request, que string) b
 		return false
 	}
 	var p struct {
-		A     string `json:"a"`
-		Video bool   `json:"video"`
-		On    bool   `json:"on"`
+		A     string   `json:"a"`
+		Video bool     `json:"video"`
+		On    bool     `json:"on"`
+		Grupo string   `json:"grupo"`
+		Con   []string `json:"con"`
 	}
 	switch {
 	case que == "audio":
@@ -351,7 +406,7 @@ func (l *Llamadas) Atender(w http.ResponseWriter, r *http.Request, que string) b
 		fallo(w, 405, "Eso se pide con POST")
 		return true
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&p)
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&p)
 	l.mu.Lock()
 	c, m := l.llamada, l.mic
 	entrante := l.info != nil && l.info["entrante"] == true && l.info["estado"] == "sonando"
@@ -359,7 +414,11 @@ func (l *Llamadas) Atender(w http.ResponseWriter, r *http.Request, que string) b
 	var err error
 	switch que {
 	case "llamar":
-		err = l.llamar(r.Context(), p.A, p.Video)
+		if p.Grupo != "" {
+			err = l.llamarGrupo(r.Context(), p.Grupo, p.Con)
+		} else {
+			err = l.llamar(r.Context(), p.A, p.Video)
+		}
 	case "contestar":
 		if l.prueba {
 			l.fingir("en-llamada")
@@ -439,14 +498,8 @@ func (l *Llamadas) llamar(ctx context.Context, a string, video bool) error {
 		time.AfterFunc(time.Second, func() { l.fingir("en-llamada") })
 		return nil
 	}
-	if !l.wa.IsConnected() || !l.wa.IsLoggedIn() {
-		return errorTexto("WhatsApp se está reconectando: prueba en unos segundos")
-	}
-	l.mu.Lock()
-	ocupado := l.llamada != nil
-	l.mu.Unlock()
-	if ocupado {
-		return errorTexto("ya estás en otra llamada")
+	if err := l.sePuede(); err != nil {
+		return err
 	}
 	ctx, listo := context.WithTimeout(ctx, 30*time.Second)
 	defer listo()
@@ -454,8 +507,92 @@ func (l *Llamadas) llamar(ctx context.Context, a string, video bool) error {
 	if err != nil {
 		return err
 	}
-	l.enganchar(c, false)
+	l.enganchar(c, false, "")
 	return nil
+}
+
+func (l *Llamadas) sePuede() error {
+	if !l.wa.IsConnected() || !l.wa.IsLoggedIn() {
+		return errorTexto("WhatsApp se está reconectando: prueba en unos segundos")
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.llamada != nil {
+		return errorTexto("ya estás en otra llamada")
+	}
+	return nil
+}
+
+/* 0.9.11 · llamar a un grupo, a los que elegiste. WhatsApp deja hasta 32 contándote */
+var (
+	reGrupo     = regexp.MustCompile(`^\d{5,25}(-\d{5,15})?@g\.us$`)
+	reSinEquipo = regexp.MustCompile(`participant (\d+@lid) has no reachable devices`)
+)
+
+func (l *Llamadas) llamarGrupo(ctx context.Context, grupo string, con []string) error {
+	if !reGrupo.MatchString(grupo) {
+		return errorTexto("no se sabe a qué grupo llamar")
+	}
+	destinos := []string{}
+	for _, a := range con {
+		d := Destino(a)
+		if d == "" {
+			return errorTexto("hay alguien del grupo que no se sabe cómo llamar")
+		}
+		u := strings.TrimPrefix(d, "+")
+		if lid, es := strings.CutSuffix(u, "@lid"); es && l.soyYo(types.NewJID(lid, types.HiddenUserServer)) || !es && l.soyYo(types.NewJID(u, types.DefaultUserServer)) || slices.Contains(destinos, d) {
+			continue
+		}
+		destinos = append(destinos, d)
+	}
+	if len(destinos) < 2 {
+		return errorTexto("para una llamada grupal elige al menos a dos personas")
+	}
+	if len(destinos) > 31 {
+		return errorTexto("WhatsApp deja hasta 32 personas en una llamada, contándote a ti")
+	}
+	if l.prueba {
+		gente := []map[string]any{}
+		for _, d := range destinos {
+			gente = append(gente, map[string]any{"con": "lid-" + strings.TrimSuffix(d, "@lid"), "estado": "ringing"})
+		}
+		l.mu.Lock()
+		l.info = map[string]any{"id": "prueba-grupo", "estado": "llamando", "grupal": true, "grupo": grupo, "gente": gente, "entrante": false, "video": false, "desde": time.Now().UnixMilli()}
+		l.avisar()
+		l.mu.Unlock()
+		time.AfterFunc(time.Second, func() {
+			l.mu.Lock()
+			if l.info != nil && l.info["id"] == "prueba-grupo" {
+				l.info["gente"] = append([]map[string]any{{"con": gente[0]["con"], "estado": "connected"}}, gente[1:]...)
+			}
+			l.mu.Unlock()
+			l.fingir("en-llamada")
+		})
+		return nil
+	}
+	if err := l.sePuede(); err != nil {
+		return err
+	}
+	ctx, listo := context.WithTimeout(ctx, 45*time.Second)
+	defer listo()
+	for range 6 {
+		c, err := l.meow.GroupCallWithOptions(ctx, destinos, meowcaller.GroupCallOptions{GroupJID: grupo})
+		if err == nil {
+			l.enganchar(c, false, grupo)
+			return nil
+		}
+		/* alguien que ya no tiene WhatsApp en ningún equipo no deja sin llamada a los demás */
+		m := reSinEquipo.FindStringSubmatch(err.Error())
+		i := -1
+		if m != nil {
+			i = slices.Index(destinos, m[1])
+		}
+		if i < 0 || len(destinos) <= 2 {
+			return err
+		}
+		destinos = slices.Delete(destinos, i, i+1)
+	}
+	return errorTexto("varios del grupo no tienen WhatsApp activo: elige a menos personas")
 }
 
 func (l *Llamadas) fingir(estado string) {

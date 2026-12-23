@@ -40,6 +40,8 @@ description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram,
 - La prueba de los videos usaba un archivo entero, y los de verdad vienen en pedacitos: nunca partían. → Antes de publicar algo que usa internet, úsalo con lo real y **mide cuánto demora**.
 - Mostré videos sin mirar si traían archivo. → Lo que se ofrece, se revisa antes. Y si igual falla, se dice y se ofrece otro.
 
+- Una prueba contaba cuántos había en la llamada y pasaba, con todos llamados «Alguien». → Mira la captura, y que la prueba lea lo que lee la persona.
+
 **Entender mal lo que pidió**
 - Pidió descargar música y le hice una tienda de discos libres; quería cualquier canción. → Haz lo que pidió, no una versión más chica. Si hay un límite, dilo en una frase y ofrece lo más cercano.
 - Hice ventanas «externas» que eran dibujos adentro de la app. → Si la palabra puede ser dos cosas, la más literal.

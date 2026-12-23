@@ -18,7 +18,7 @@ const fallas = [], errores = [], revisar = (ok, q) => { console.log((ok ? 'OK   
   await Promise.all([(async () => {
     const p = await nueva({ viewport: { width: 1366, height: 800 } });
     await p.click('[data-abre=mapa]'); await p.waitForSelector('.rt-herr', { timeout: 90000 }); revisar(true, 'el mapa abre y muestra las herramientas');
-    await p.fill('.rt-buscar input', 'costanera center'); await p.waitForSelector('[data-res]'); await p.click('[data-res="0"]');
+    await p.fill('.rt-buscar input', 'costanera center'); await p.waitForSelector('[data-res]'); await p.evaluate(() => Rutas._refrescar()); revisar(await p.locator('[data-res="0"]').count() === 1, 'cuando el mapa termina de guardarse no borra lo que estás buscando'); await p.click('[data-res="0"]');
     await p.waitForSelector('[data-l=ir]'); revisar(/Costanera/.test(await p.textContent('.rt-ficha h3')), 'buscar un lugar lo muestra'); await p.waitForSelector('.rt-pasan', { timeout: 30000 }).catch(() => {});
     revisar(await p.locator('.rt-pasan .rt-linea').count() > 2, 'dice qué micros pasan por ahí'); await p.screenshot({ path: OUT + 'mapa_lugar.png' });
     await p.click('[data-l=ir]'); await p.waitForFunction(() => [...document.querySelectorAll('.rt-modos b')].every(x => /min|h/.test(x.textContent)), null, { timeout: 60000 });

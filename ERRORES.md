@@ -32,6 +32,10 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.11 · 23 dic 2026 · Claude
+- **Mapa: los resultados se borraban solos.** La primera vez que abres el mapa, se guarda entero para usarlo sin internet; al terminar repintaba el inicio encima de lo que estuvieras
+  buscando. Lo pilló una prueba que fallaba a veces (`prueba_ventanas.js`), mirando su captura. Ahora se repinta solo si el inicio es lo que se ve (`js/rutas.js ▸ refrescar`).
+
 ### 0.9.10 · 23 dic 2026 · Claude (segunda vuelta, reportado por Vicente)
 - **El Estudio chirriaba al bajar semitonos y mataba el sonido.** Mover la perilla armaba varios circuitos de audio a la vez y se desconectaban entre ellos. Ahora se arma uno solo, una vez,
   y las perillas solo le cambian números (`js/estudio.js ▸ armar`, `js/tono.js`). `test/prueba_estudio.js` mueve la perilla rápido y mide que siga sonando.

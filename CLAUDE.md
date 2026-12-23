@@ -157,6 +157,10 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.11: llamadas grupales de WhatsApp
+- Un grupo se llama por `/_alo/llamadas/llamar` con `{grupo, con: [...]}`; en el estado viene `grupal: true` y `gente: [{con, nombre, estado}]` («connected» = ya entró). Solo voz.
+- **Nunca llames a un grupo sin que la persona elija a quiénes:** les suena a personas de verdad.
+
 ### 0.9.10: emoticonos, stickers, videos y música
 - **Emoticonos:** se dibujan en `scripts/emoticonos.js`, que escribe `js/emo-pixel.js` (no se edita a mano). Son propios: nada copiado de Microsoft.
 - **El Estudio arma su circuito una vez** (`armar`, un solo vuelo) y nunca desconecta nada andando. Una perilla nueva cambia un número, no rearma.

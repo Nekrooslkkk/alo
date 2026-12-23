@@ -282,6 +282,19 @@ async function pruebas07(a, chatAna) {
     await a.click('.llamada [data-ll="colgar"]');
     revisar(await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]') && !Llamadas.videoEnCurso(), null, 8000), '0.7.5: colgar apaga la cámara');
     /* una que te llega */
+    /* 0.9.11: llamada grupal. El grupo es de mentira (su código y su gente), el puente de prueba es el mismo de las llamadas de a dos */
+    await a.evaluate(() => {
+      const gente = [['11111111111111', 'Beto'], ['22222222222222', 'Cami'], ['33333333333333', 'Dani']].map(([n, x]) => ({ id: '@whatsapp_lid-' + n + ':alo', nombre: x, yo: false, mxc: '' })), info = Matrix.infoChat, canal = Matrix.canalPuente;
+      Matrix.infoChat = c => ((c.id || c) === 'mx:!grupal:alo' ? { nombre: 'Pichanga', miembros: [{ id: '@vicente:alo', nombre: 'Yo', yo: true }, ...gente] } : info(c)); Matrix.canalPuente = c => ((c.id || c) === 'mx:!grupal:alo' ? '120363012345678901@g.us' : canal(c));
+      App.upsertContacto({ id: 'mx:!grupal:alo', nombre: 'Pichanga', grupo: true, red: 'wa', miembros: {} }); App.upsertChat({ id: 'mx:!grupal:alo', contacto: 'mx:!grupal:alo', red: 'wa', con: 'matrix', tipo: 'grupo', mensajes: [{ id: '$gr1', de: 'mx:@whatsapp_lid-11111111111111:alo', t: Date.now(), texto: '¿jugamos?' }] });
+    });
+    await a.click('#items .fila[data-chat="mx:!grupal:alo"]'); revisar(await a.locator('.cromo[data-a="video"]:visible').count() === 0 && await a.locator('.cromo[data-a="llamar"]:visible').count() === 1, '0.9.11: un grupo de WhatsApp trae el botón de llamar');
+    await a.click('.cromo[data-a="llamar"]:visible'); await a.waitForSelector('.lg-p'); revisar(await a.locator('.lg-p input:checked').count() === 3 && /Llamar a 3/.test(await a.textContent('[data-lg="llamar"]')), '0.9.11: eliges a quiénes les suena (vienen todos, menos tú)');
+    await a.click('.lg-p:has-text("Dani")'); await a.screenshot({ path: OUT + 'p21c-elegir-grupo.png' }); await a.click('[data-lg="llamar"]');
+    revisar(await hasta(a, () => /En llamada/.test((document.querySelector('#llEstado') || {}).textContent || ''), null, 15000), '0.9.11: llamada grupal de WhatsApp dentro de Aló!');
+    revisar(await a.evaluate(async () => { const l = (await Matrix.alo('GET', '/_alo/llamadas/estado')).llamada; return l.grupal && l.grupo === '120363012345678901@g.us' && l.gente.map(x => x.con).join() === 'lid-11111111111111,lid-22222222222222'; }), '0.9.11: les suena solo a los que elegiste');
+    revisar(await hasta(a, () => document.querySelectorAll('.ll-p').length === 2 && document.querySelectorAll('.ll-p.entro').length === 1 && /Pichanga/.test(document.querySelector('.ll-nom').textContent) && [...document.querySelectorAll('.ll-p small')].map(x => x.textContent).join() === 'Beto,Cami' && !document.querySelector('.llamada [data-ll="camara"]'), null, 8000), '0.9.11: se ve quién ya entró y a quién le suena, con su nombre'); await a.screenshot({ path: OUT + 'p21d-grupal.png' });
+    revisar(await hasta(a, () => { const l = Llamadas.enCurso(); return !!l && l.enviados > 10 && l.recibidos > 10; }, null, 10000), '0.9.11: la voz va y vuelve'); await a.click('.llamada [data-ll="colgar"]'); await hasta(a, () => !document.querySelector('.ventana[data-id="llamada"]'), null, 8000);
     await a.evaluate(() => { App.upsertContacto({ id: 'mx:@whatsapp_lid-55511122233344:alo', nombre: 'Cami del Barrio', usuario: '@whatsapp_lid-55511122233344:alo', red: 'wa' }); window.tLl = Date.now(); return Matrix.alo('POST', '/_alo/llamadas/prueba/entrante', { a: 'lid-55511122233344' }); });
     revisar(await hasta(a, () => !!document.querySelector('.llamada [data-ll="contestar"]') && /Cami del Barrio/.test(document.querySelector('.ventana[data-id="llamada"]').textContent), null, 8000), '0.7.4: cuando te llaman, Aló! suena y muestra quién es (con su nombre)');
     revisar(await a.evaluate(() => Date.now() - window.tLl) < 2500, '0.8.1: suena al tiro (antes se preguntaba cada 3 segundos)');

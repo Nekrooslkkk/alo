@@ -48,6 +48,11 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.11: llamadas grupales de WhatsApp (en prueba)
+- **📞 en los grupos de WhatsApp:** eliges a quiénes les suena (hasta 31), y ves quién ya entró y a quién todavía le suena. También se contestan las que te hacen a ti.
+- **Por ahora, solo con voz,** y está en prueba: nunca se ha usado con un grupo de verdad. Pruébala primero con dos o tres amigos.
+- **Mapa:** la primera vez que lo abrías, lo que estabas buscando se podía borrar solo. Ya no.
+
 ## Lo nuevo de la 0.9.10: lo que reportó Vicente, segunda vuelta
 - **Emoticonos en píxeles**, dibujados aquí, y animados como los de antes. El panel ahora trae cientos de emojis en pestañas, y **puedes reaccionar con cualquiera** (el «＋»).
 - **Taller de stickers:** «✂️ Hacer un sticker» en el menú de una foto o en el panel. Recortas con el dedo, le sacas el fondo, le pones borde y texto, y se manda.

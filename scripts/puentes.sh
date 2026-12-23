@@ -12,7 +12,7 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
 # VERSION_PUENTES es la que ve el servidor para saber si hay que actualizar (súbela cuando cambie algo de aquí).
 VERSION_PUENTES="${VERSION_PUENTES:-26.12.6}"
 # 0.8: si solo cambia uno, se sube solo el suyo (así a la gente no se le reinician los otros)
-VERSION_WHATSAPP="${VERSION_WHATSAPP:-26.12.6}"
+VERSION_WHATSAPP="${VERSION_WHATSAPP:-26.12.7}"
 # 0.8.1: las llamadas de WhatsApp van dentro del puente (motor meowcaller, MIT)
 V_MEOWCALLER="v0.0.0-20261208073839-59cb69003f2b"
 PION="github.com/pion/datachannel@v1.6.2 github.com/pion/dtls/v3@v3.1.16 github.com/pion/sctp@v1.11.1 github.com/pion/opus@v0.1.0 github.com/pion/logging@v0.2.4 github.com/hajimehoshi/go-mp3@v0.3.4"

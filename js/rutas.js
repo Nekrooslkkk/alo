@@ -99,18 +99,20 @@ const Rutas = (() => {
     eventos(c);
     await Promise.all([cerebro.then(x => { E.info = x; }), new Promise(ok => E.mapa.once("load", ok))]);
     const d = await pedir("dibujo"); E.dibujo = d; capas(); E.listo = true; verLugares();
-    mostrar(); if (o.a) buscarRutas(); if (o.lugar) verLugar(o.lugar);
+    { const i = $r("input"); if (i.value.trim().length > 1 && !o.a && !o.lugar) i.dispatchEvent(new Event("input")); /* ya estabas escribiendo mientras cargaba */ else mostrar(); } if (o.a) buscarRutas(); if (o.lugar) verLugar(o.lugar);
     pedir("ruedas").then(() => guardarTodo()).catch(() => {});
     permiso().then(si => { if (si) seguirme(false); });
   }
   const oscuro = () => document.documentElement.dataset.tema !== "claro";
   function tema() { const e = EstiloMapa.estiloMapa(oscuro() ? "noche" : "dia", new URL("js/mapa/lib/", location.href).href); delete e.sources.protomaps.attribution; e.sources.protomaps.attribution = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · Protomaps · Red (DTPM)'; return e; }
+  /* algo terminó por detrás: el inicio se pinta de nuevo solo si de verdad es lo que se ve. Antes borraba lo que estabas buscando (0.9.11) */
+  const refrescar = () => { if (caja && E.vista === "inicio" && !$r("input").value.trim() && $r(".rt-cuerpo .rt-chips")) mostrar(); };
   /* con calma y solo si no te gasta el plan de datos: el dibujo completo, para que abra sin internet */
   async function guardarTodo() {
     const red = navigator.connection || {};
     if (!trozos || trozos.guardado() || red.saveData || red.type === "cellular" || mio.get("sinGuardar", false)) return;
     await new Promise(ok => setTimeout(ok, 2500)); /* mientras no esté guardado, cada pedazo del mapa se pide por internet: por eso se sentía lento */
-    try { await pedir("todosLosNumeros").catch(() => {}); await Guardado.traer(BASE + "santiago.pmtiles"); await trozos.mirar(); if (E.vista === "inicio") mostrar(); } catch (e) { /* se intenta la próxima vez */ }
+    try { await pedir("todosLosNumeros").catch(() => {}); await Guardado.traer(BASE + "santiago.pmtiles"); await trozos.mirar(); refrescar(); } catch (e) { /* se intenta la próxima vez */ }
   }
 
   /* ---------- las capas propias ---------- */
@@ -686,5 +688,5 @@ const Rutas = (() => {
   /* buscar un lugar desde otra parte de la app (mandar una ubicación): mismos datos, sin abrir el mapa grande */
   let base = null;
   const buscarSolo = async (q, cerca) => { if (!E.listo) await (base = base || pedir("base", { base: BASE }).catch(e => { base = null; throw e; })); return (await pedir("buscar", { q, cerca })).filter(x => x.lat).map(arreglada); };
-  return { abrir, atras, buscar: buscarSolo, misLugares: () => misLugares().map(deMio), cubre, ir: vuelve(l => abrir({ a: { lat: l.lat, lon: l.lon, nom: l.nombre || "La ubicación", sub: l.dir || "" } })), _: E, _pedir: pedir };
+  return { abrir, atras, buscar: buscarSolo, misLugares: () => misLugares().map(deMio), cubre, ir: vuelve(l => abrir({ a: { lat: l.lat, lon: l.lon, nom: l.nombre || "La ubicación", sub: l.dir || "" } })), _: E, _pedir: pedir, _refrescar: refrescar };
 })();
