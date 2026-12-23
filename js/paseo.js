@@ -153,5 +153,5 @@ const Paseo = (() => {
     if (Almacen.leer("paseoAvisado", 0)) return;
     Almacen.escribir("paseoAvisado", Date.now()); App.toast({ titulo: "Nuevo: el Paseo por Aló!", texto: "Dos minutos con voz, y te llevo de la mano. Toca aquí para verlo, o búscalo en el orbe.", dura: 12000, alClick: abrir });
   }
-  return { abrir, salir, ofrecer, despues: f => (el ? alSalir.push(f) : f()), abierto: () => !!el, _: { ir, paradas: () => paradas, donde: () => (el ? paradas[i].id : "") } };
+  return { abrir, salir, ofrecer, despues: f => (el ? alSalir.push(f) : f()), abierto: () => !!el, andando: () => !!el && !el.classList.contains("portada"), _: { ir, paradas: () => paradas, donde: () => (el ? paradas[i].id : "") } };
 })();

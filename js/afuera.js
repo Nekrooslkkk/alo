@@ -56,7 +56,10 @@ const Afuera = (() => {
   }
   /* siempre hay una lista para la próxima: así abre al tiro. En modo liviano no, que ocupa memoria */
   let libre = null, turno = 0;
-  function calentar() { if (libre || !puede() || document.documentElement.classList.contains("liviano")) return; libre = armar("_" + (++turno), "0,0,574,498", "Aló!"); }
+  function calentar() {
+    if (typeof Paseo !== "undefined" && Paseo.andando()) return void setTimeout(calentar, 3000); /* hacer una ventana traba la app un momento: que no sea en medio del Paseo */
+    if (libre || !puede() || document.documentElement.classList.contains("liviano")) return; libre = armar("_" + (++turno), "0,0,574,498", "Aló!");
+  }
 
   /* devuelve el documento donde va la ventana, o null (entonces va adentro, como siempre) */
   function abrir(v, o) {
