@@ -9,10 +9,11 @@ const Entrada = (() => {
   const enCelu = () => !!(window.AloAndroid && typeof window.AloAndroid.buscarServidor === "function");
   const espera = ms => new Promise(ok => setTimeout(ok, ms));
   /* con qué pantalla parte el login en este equipo */
-  const modoInicial = () => (enPC() ? "pc" : enCelu() ? "buscar" : enIphone() ? "iphone" : "entrar");
+  const modoInicial = () => (enPC() ? "pc" : enCelu() ? "buscar" : conTunel() && invDeUrl().length === 12 ? "invitado" : enIphone() ? "iphone" : "entrar");
   /* 0.9.1 · la app web (iPhone y navegadores): se conecta directo al PC con un código (js/tunel.js) */
   const conTunel = () => !CFG.nativo && !CFG.servidorFijo && typeof Tunel !== "undefined" && Tunel.puede();
   const codigoDeUrl = () => { const g = /[#&?]t=([A-Za-z0-9-]{12,16})/.exec(location.hash + location.search); return g ? Tunel.limpiar(g[1]) : ""; };
+  const invDeUrl = () => { const g = /[#&?]inv=([A-Za-z0-9-]{12,16})/.exec(location.hash + location.search); return g ? Tunel.limpiar(g[1]) : ""; };
   const enIphone = () => conTunel() && (Tunel.esIphone() || !!codigoDeUrl());
   /* la app ya es nueva pero la ventana (Aló!.exe) todavía es la vieja: esa no sabe prender el servidor. Hay que reabrirla. */
   const ventanaVieja = () => CFG.nativo === "windows" && typeof window.aloServidor !== "function" && typeof window.aloReiniciar === "function";
@@ -327,6 +328,25 @@ const Entrada = (() => {
     };
     if (Tunel.esIphone() && !Tunel.instalada()) instalar(); else { pedirCodigo(deUrl); if (deUrl.length === 12) ir(deUrl); }
   }
+  /* 0.9.6 · abriste el enlace de una invitación: tu nombre, una contraseña, y adentro. Con tu cuenta, no con la de quien te invitó */
+  function pintarInvitado(o) {
+    const p = o.panel, c = invDeUrl();
+    if (Tunel.esIphone() && !Tunel.instalada() && !pintarInvitado.aqui) { /* en Safari la cuenta quedaría solo ahí: primero, como app */
+      const m = $('link[rel="manifest"]'), abs = new URL("./?inv=" + c, location.href).href; if (m) fetch(new URL("manifest.webmanifest", location.href)).then(r => r.json()).then(j => { const base = new URL("./", location.href).href; j.start_url = abs; j.scope = base; j.id = base; j.icons.forEach(i => { i.src = new URL(i.src, base).href; }); m.href = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(j)); }).catch(() => {});
+      p.innerHTML = `<b class="le-tit">¡Te invitaron a Aló! 📞</b><ol class="ip-pasos"><li><span>1</span><div>Toca <b>Compartir</b> ${COMPARTIR}</div></li><li><span>2</span><div>Baja y toca <b>Agregar a inicio</b> ${AGREGAR}</div></li><li><span>3</span><div>Abre <b>Aló!</b> desde tu pantalla de inicio y escribe tu nombre</div></li></ol><div class="le-enlaces">${enlace("aqui", "Prefiero entrar aquí mismo")}</div>`;
+      return oir(p, { aqui: () => { pintarInvitado.aqui = true; pintarInvitado(o); } });
+    }
+    p.innerHTML = `<form class="le-caja mt-nuevo"><b class="le-tit">¡Te invitaron a Aló! 📞</b><p>Escribe tu nombre y ya. Quedas con tu propia cuenta.</p><label class="campo">Tu nombre<input type="text" id="ivNombre" maxlength="40" autocomplete="name" required></label><label class="campo">Una contraseña<input type="password" id="ivClave" minlength="6" autocomplete="new-password" placeholder="6 caracteres o más" required></label><div class="le-error" role="alert"></div><div class="le-botones"><button type="submit" class="btn-aero grande">Entrar</button></div><p class="le-chica">Los mensajes viajan directo entre tu equipo y el de quien te invitó. Aló! no tiene servidores ni ve nada.</p></form><div class="le-enlaces">${enlace("clave", "Ya tengo cuenta")}</div>`;
+    oir(p, { clave: () => { history.replaceState(null, "", location.pathname); o.modo("entrar"); } });
+    $("form", p).onsubmit = async e => {
+      e.preventDefault(); const f = $("form", p), nombre = $("#ivNombre", p).value.trim(), clave = $("#ivClave", p).value, mal = t => { $(".le-error", p).textContent = t; };
+      if (nombre.length < 2) return mal("Escribe tu nombre."); if (clave.length < 6) return mal("La contraseña necesita 6 caracteres o más."); f.hidden = true;
+      const k = Cargas.crear({ de: "celu", a: "pc", vuelan: ["alo"], titulo: "Tocando el timbre", nota: "Se conectan directo, sin pasar por nadie." }); p.appendChild(k.el);
+      try { const r = await Tunel.vincular(c, t => k.poner({ titulo: t === "Buscando tu PC" ? "Tocando el timbre" : "Creando tu cuenta" }), { nombre, clave }); history.replaceState(null, "", location.pathname); k.listo("¡Adentro!"); await espera(600); await o.entrarCon(Tunel.BASE, r); if (r.invito) setTimeout(() => Matrix.chatCon(r.invito).then(id => { if (App._S.chats[id]) App.abrirChat(id); }).catch(() => {}), 2500); setTimeout(ofrecerAvisos, 6000); }
+      catch (er) { k.el.remove(); f.hidden = false; mal(er.message); }
+    };
+    $("#ivNombre", p).focus();
+  }
   /* recién conectada: los avisos se piden con un toque (iOS no deja de otra forma) */
   async function ofrecerAvisos() {
     if (!AvisosWeb.puede() || Notification.permission !== "default") return;
@@ -361,5 +381,5 @@ const Entrada = (() => {
     pedir(); return () => { vivo = false; };
   }
 
-  return { conTunel, guiaIphone, ofrecerAvisos, enPC, enCelu, modoInicial, ventanaVieja, avisarVentanaVieja, llegoExe, buscar, pintar: (modo, o) => (modo === "pc" ? pintarPC(o) : modo === "iphone" ? pintarIphone(o) : pintarBuscar(o)), vigilarPedidos, guiaCelu };
+  return { conTunel, guiaIphone, ofrecerAvisos, enPC, enCelu, modoInicial, ventanaVieja, avisarVentanaVieja, llegoExe, buscar, pintar: (modo, o) => (modo === "pc" ? pintarPC(o) : modo === "invitado" ? pintarInvitado(o) : modo === "iphone" ? pintarIphone(o) : pintarBuscar(o)), vigilarPedidos, guiaCelu };
 })();

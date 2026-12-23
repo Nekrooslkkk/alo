@@ -63,18 +63,21 @@ type EquipoTunel struct {
 	vence   time.Time
 	usado   bool
 	entrado chan struct{}
+	/* 0.9.6: un amigo invitado: con este código se crea SU cuenta (invitar.go) */
+	invitado *Invitado
 }
 
 type Tunel struct {
-	s       *Servidor
-	api     http.Handler
-	ruta    string
-	mu      sync.Mutex
-	equipos map[string]*EquipoTunel
-	pareos  map[string]*EquipoTunel // código → pareo
-	vistos  map[string]time.Time    // recados ya atendidos (llegan por varios buzones)
-	vivas   map[string][]*webrtc.PeerConnection
-	cambio  chan struct{}
+	s         *Servidor
+	api       http.Handler
+	ruta      string
+	mu        sync.Mutex
+	equipos   map[string]*EquipoTunel
+	pareos    map[string]*EquipoTunel // código → pareo
+	vistos    map[string]time.Time    // recados ya atendidos (llegan por varios buzones)
+	vivas     map[string][]*webrtc.PeerConnection
+	cambio    chan struct{}
+	invitados []*Invitado
 }
 
 func nuevoTunel(s *Servidor, carpeta string) *Tunel {
@@ -91,6 +94,7 @@ func nuevoTunel(s *Servidor, carpeta string) *Tunel {
 			}
 		}
 	}
+	t.leerInvitados()
 	return t
 }
 
@@ -576,7 +580,7 @@ func (s *Servidor) rutasTunel(m *http.ServeMux) {
 		t := s.tunel
 		t.mu.Lock()
 		for k, x := range t.pareos { // uno por persona
-			if x.Usuario == ses.Usuario {
+			if x.Usuario == ses.Usuario && x.invitado == nil {
 				delete(t.pareos, k)
 			}
 		}
@@ -610,7 +614,7 @@ func (s *Servidor) rutasTunel(m *http.ServeMux) {
 			fallo(w, 403, "M_FORBIDDEN", "Por aquí no")
 			return
 		}
-		var c struct{ Equipo string }
+		var c struct{ Equipo, Nombre, Clave string }
 		_ = leerJSON(r, &c)
 		nombre := limitar(strings.TrimSpace(c.Equipo), 60)
 		if nombre == "" {
@@ -620,15 +624,29 @@ func (s *Servidor) rutasTunel(m *http.ServeMux) {
 		t.mu.Lock()
 		if p.usado || time.Now().After(p.vence) {
 			t.mu.Unlock()
-			fallo(w, 403, "M_FORBIDDEN", "Ese código ya se usó o venció: pide otro en el PC")
+			fallo(w, 403, "M_FORBIDDEN", map[bool]string{false: "Ese código ya se usó o venció: pide otro en el PC", true: "Esta invitación ya se usó o venció: pídele otra a quien te invitó"}[p.invitado != nil])
 			return
 		}
 		p.usado = true
 		t.mu.Unlock()
+		quien, invito := p.Usuario, ""
+		if p.invitado != nil {
+			if quien = s.cuentaDeInvitado(w, c.Nombre, c.Clave); quien == "" { // faltó algo: puede probar de nuevo
+				t.mu.Lock()
+				p.usado = false
+				t.mu.Unlock()
+				return
+			}
+			invito = p.Usuario
+			t.mu.Lock()
+			p.invitado.Usuario = quien
+			t.guardarInvitados()
+			t.mu.Unlock()
+		}
 		s.mu.Lock()
-		ses := s.nuevaSesion(p.Usuario, nombre)
+		ses := s.nuevaSesion(quien, nombre)
 		s.mu.Unlock()
-		e := &EquipoTunel{ID: aleatorio(12), Clave: make([]byte, 32), Usuario: p.Usuario, Dispositivo: ses.Dispositivo, Nombre: nombre, Creado: ahoraMs()}
+		e := &EquipoTunel{ID: aleatorio(12), Clave: make([]byte, 32), Usuario: quien, Dispositivo: ses.Dispositivo, Nombre: nombre, Creado: ahoraMs()}
 		_, _ = rand.Read(e.Clave)
 		t.mu.Lock()
 		t.equipos[e.ID] = e
@@ -642,8 +660,8 @@ func (s *Servidor) rutasTunel(m *http.ServeMux) {
 			delete(t.pareos, p.codigo)
 			t.mu.Unlock()
 		})
-		log.Printf("túnel: %s quedó vinculado a la cuenta %s", nombre, p.Usuario)
-		responder(w, 200, map[string]any{"user_id": p.Usuario, "access_token": ses.Token, "device_id": ses.Dispositivo, "home_server": s.cfg.Nombre, "tunel": map[string]string{"id": e.ID, "clave": base64.RawURLEncoding.EncodeToString(e.Clave)}})
+		log.Printf("túnel: %s quedó vinculado a la cuenta %s", nombre, quien)
+		responder(w, 200, map[string]any{"user_id": quien, "invito": invito, "access_token": ses.Token, "device_id": ses.Dispositivo, "home_server": s.cfg.Nombre, "tunel": map[string]string{"id": e.ID, "clave": base64.RawURLEncoding.EncodeToString(e.Clave)}})
 	})
 }
 

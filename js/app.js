@@ -181,7 +181,7 @@ const App = (() => {
     const pide = !pruebaServidor || !pruebaServidor.ok || !pruebaServidor.alo || pruebaServidor.alo.pide_invitacion;
     const pista = hs ? (crear ? "Elige un nombre de usuario (sin espacios) y una contraseña de 6 caracteres o más." : "") :
       (c && c.modo !== "servidor" ? "" : "Primera vez: elige un nombre y una contraseña y tu cuenta se crea en este equipo.");
-    const facil = modoLogin === "pc" || modoLogin === "buscar" || modoLogin === "iphone";
+    const facil = ["pc", "buscar", "iphone", "invitado"].includes(modoLogin);
     L.innerHTML = `<div class="lg-caja">
       <div class="lg-tile"><div class="lg-logo"><img src="img/logo.svg" alt="Logo de Aló!: un celular antiguo de ojo, un auricular de sonrisa y el disco de un teléfono de rueda"></div></div>
       <h1 class="marca letras"><img src="img/alo-letras.svg" alt="Aló!"></h1>
@@ -431,10 +431,10 @@ const App = (() => {
     if (enServidor()) {
       if (!Matrix.sesion()) return pintarLogin("Tu sesión se cerró: vuelve a entrar.");
       Matrix.presencia(yo());
-      Puentes.cargar().then(r => { revisarPuentesCaidos(); if (r) Paseo.despues(() => Puentes.bienvenida(S.cuenta.usuario)); setTimeout(resincronizarWhatsApp, 12000); });
+      Puentes.cargar().then(r => { revisarPuentesCaidos(); if (r) Paseo.despues(() => Puentes.bienvenida(S.cuenta.usuario)); setTimeout(resincronizarWhatsApp, 12000); setTimeout(Invitar.revisar, 9000); });
       clearInterval(mostrarApp.t);
       /* cada 5 minutos: ¿alguna app se desconectó? (por ejemplo, cerraron la sesión desde el celular) */
-      mostrarApp.t = setInterval(() => Puentes.cargar().then(() => { revisarPuentesCaidos(); resincronizarWhatsApp(); }), 5 * 60000);
+      mostrarApp.t = setInterval(() => Puentes.cargar().then(() => { revisarPuentesCaidos(); resincronizarWhatsApp(); Invitar.revisar(); }), 5 * 60000);
     }
     if (recienLlega === true && !Almacen.leer("paseoVisto", 0) && !S.volviendo) Paseo.ofrecer(true); else setTimeout(() => { if (!Candado.puesto()) Paseo.ofrecer(false); }, 9000);
     setTimeout(ofrecerExeNuevo, 4000);
@@ -777,9 +777,9 @@ const App = (() => {
     if (ch) {
       const id = ch.dataset.chat, ahora = Date.now();
       /* doble clic hecho a mano: la lista se repinta con el primer clic y el dblclick del navegador se pierde */
-      if (!esMovil() && ultClic.id === id && ahora - ultClic.t < 600) { ultClic = { id: null, t: 0 }; return abrirChatVentana(id); }
+      if (!esMovil() && ultClic.id === id && ahora - ultClic.t < 600) { ultClic = { id: null, t: 0 }; return abrirChatVentana(S.filtro === "todo" ? Unir.cual(id) : id); }
       ultClic = { id, t: ahora };
-      return abrirChat(id);
+      return abrirChat(S.filtro === "todo" ? Unir.cual(id) : id);
     }
     const est = e.target.closest("[data-c]");
     if (est) { const ids = idsEstados(); const k = ids.indexOf(est.dataset.c); return abrirVisor(k >= 0 ? ids : [est.dataset.c], Math.max(0, k)); }
@@ -806,7 +806,7 @@ const App = (() => {
       ${it("archivar", ch.archivado ? "📤 Sacar de Archivados" : "🗃️ Archivar")}
       ${mudo ? it("silenciar", "🔔 Quitar el silencio", ' data-hasta="0"') : it("silenciar", "🔕 Silenciar 8 horas", ` data-hasta="${8 * 3600 * 1000}"`) + it("silenciar", "🔕 Silenciar 1 semana", ` data-hasta="${7 * DIA}"`) + it("silenciar", "🔕 Silenciar siempre", ' data-hasta="-1"')}
       ${(ch.noLeidos || 0) > 0 ? it("leido", "✔ Marcar como leído") : it("noleido", "● Marcar como no leído")}
-      <hr>${ch.red === "mail" || tipoChat(ch) === "comunidad" ? "" : it("personalizar", "🎨 Personalizar este chat")}${it("info", dm ? "ℹ️ Info del contacto" : tipoChat(ch) === "grupo" ? "ℹ️ Info del grupo" : "ℹ️ Info")}
+      <hr>${dm && ch.red !== "mail" ? it("unir", Unir.vivos(chatId).length > 1 ? "🔗 Unir con otro más…" : "🔗 Es la misma persona que…") + (Matrix.sesion() && ch.red !== "alo" ? it("invitar", "📞 Invitar a Aló!") : "") : ""}${ch.red === "mail" || tipoChat(ch) === "comunidad" ? "" : it("personalizar", "🎨 Personalizar este chat")}${it("info", dm ? "ℹ️ Info del contacto" : tipoChat(ch) === "grupo" ? "ℹ️ Info del grupo" : "ℹ️ Info")}
       ${dm && (real || ch.con === "demo") ? it("bloquear", ch.bloqueado ? "✅ Desbloquear" : "⛔ Bloquear") : ""}
       ${it("eliminar", dm ? "🗑 Eliminar chat" : "🚪 Salir y eliminar")}</div>`);
     docActivo().body.appendChild(menu);
@@ -842,6 +842,8 @@ const App = (() => {
       else if (a === "noleido") { ch.noLeidos = Math.max(1, ch.noLeidos || 0); ch.marcado = true; if (real) Matrix.marcarNoLeido(ch, true); }
       else if (a === "info") return abrirInfoChat(chatId);
       else if (a === "personalizar") return personalizarChat(chatId);
+      else if (a === "unir") return Unir.elegir(chatId);
+      else if (a === "invitar") return Invitar.abrir(chatId);
       else if (a === "aceptar") { await Matrix.aceptarSolicitud(ch); toast({ titulo: "Solicitud aceptada", texto: c.nombre + " ahora está en tus chats.", dura: 3000 }); }
       else if (a === "bloquear") {
         const on = !ch.bloqueado;
@@ -1127,6 +1129,7 @@ const App = (() => {
       } else {
         if (ch.red === "mail" && ch.carpeta && ch.carpeta !== "entrada") return false;
         if (S.filtro !== "todo" && ch.red !== S.filtro) return false;
+        if (S.filtro === "todo" && !q && Unir.escondido(ch.id)) return false; /* unida con otra app: sale una sola fila */
         /* al buscar se busca en todo (también en lo archivado); si no, cada chat vive en su carpeta */
         if (!q) {
           /* las comunidades son su propia vista: se ven aunque sus grupos estén archivados (como en WhatsApp) */
@@ -1141,11 +1144,11 @@ const App = (() => {
       return norm(c.nombre).includes(q) || norm(c.usuario).includes(q) || norm(asuntoCorreo(ch)).includes(q) || ch.mensajes.some(m => norm(m.texto).includes(q));
     }).sort((a, b) => (!!b.fijado - !!a.fijado) || (horaChat(b) - horaChat(a)));
   }
-  const horaChat = ch => (ultimo(ch) || {}).t || ch.creado || 0;
+  const horaChat = ch => { const u = S.filtro === "todo" && Unir.ultimoDe(ch.id); return u ? u[1].t : (ultimo(ch) || {}).t || ch.creado || 0; };
   /* Todos · No leídos · Contactos · Grupos · Comunidades (como los filtros de arriba de WhatsApp) */
   function pasaTipo(ch) {
     switch (S.tipo) {
-      case "noleidos": return (ch.noLeidos || 0) > 0;
+      case "noleidos": return Unir.sinLeer(ch.id) > 0;
       case "contactos": return tipoChat(ch) === "dm";
       case "grupos": return tipoChat(ch) === "grupo";
       case "comunidades": return !!ch.comunidad;
@@ -1359,7 +1362,8 @@ const App = (() => {
   }
 
   function itemChat(ch) {
-    const c = S.contactos[ch.contacto] || { nombre: "?" }, u = ultimo(ch), n = ch.noLeidos || 0, mudo = silenciado(ch);
+    const c = S.contactos[ch.contacto] || { nombre: "?" }, un = S.filtro === "todo" && !S.busqueda.trim() ? Unir.vivos(ch.id) : [ch.id], uu = un.length > 1 && Unir.ultimoDe(ch.id), u = uu ? uu[1] : ultimo(ch), n = un.length > 1 ? Unir.sinLeer(ch.id) : ch.noLeidos || 0, mudo = silenciado(ch);
+    const icos = un.length > 1 ? [...new Set(un.map(x => S.chats[x].red))].map(r => icoRed(r)).join("") : icoRed(ch.red);
     let previa = "";
     if (S.escribiendo[ch.id]) previa = "<i>escribiendo…</i>";
     else if (ch.red === "mail" && u) previa = esc(asuntoCorreo(ch));
@@ -1368,8 +1372,8 @@ const App = (() => {
       previa = quien + (u.tipo === "zumbido" ? previaHtml("🔔 Zumbido") : previaHtml(textoCorto(u), S.prefs.atajos));
     } else if (ch.con === "matrix" && ch.red !== "alo" && tipoChat(ch) !== "comunidad") previa = cargaActiva() ? '<i class="f-cargando">Cargando mensajes…</i>' : "<i>Sin mensajes todavía</i>";
     const marcas = (ch.fijado ? '<i class="f-pin" title="Fijado">📌</i>' : "") + (mudo ? glifo("g-silencio", "silencio") : "") + (ch.bloqueado ? '<i class="f-bloq" title="Bloqueado">⛔</i>' : "");
-    return `<button class="fila${n ? " no-leidos" : ""}${mudo ? " muda" : ""}" role="listitem" data-chat="${esc(ch.id)}" aria-current="${S.actual === ch.id}">${avatarHtml(c, 38)}
-      <span class="f-nom">${c.desconocido ? '<i class="f-tilde" title="No está en tus contactos">~</i>' : ""}${esc(c.nombre)}</span><span class="f-hora">${u ? esc(horaCorta(u.t)) : ""}${icoRed(ch.red)}</span>
+    return `<button class="fila${n ? " no-leidos" : ""}${mudo ? " muda" : ""}" role="listitem" data-chat="${esc(ch.id)}" aria-current="${Unir.misma(S.actual, ch.id)}">${avatarHtml(c, 38)}
+      <span class="f-nom">${c.desconocido ? '<i class="f-tilde" title="No está en tus contactos">~</i>' : ""}${esc(c.nombre)}</span><span class="f-hora">${u ? esc(horaCorta(u.t)) : ""}${icos}</span>
       <span class="f-msj">${previa}</span><span class="f-der">${marcas}${n ? `<span class="perla${mudo ? " gris" : ""}">${conteo(n)}</span>` : ""}<span class="f-menu" data-menu-chat="${esc(ch.id)}" role="button" tabindex="-1" title="Opciones del chat" aria-label="Opciones del chat">⋯</span></span></button>`;
   }
 
@@ -1432,14 +1436,14 @@ const App = (() => {
     if (!ch) return;
     const cambioLeidos = !!ch.noLeidos;
     S.actual = chatId;
-    marcarLeido(ch);
+    Unir.vivos(chatId).forEach(x => marcarLeido(S.chats[x]));
     const panel = $("#pChat");
     if (panel) montarChat(panel, chatId, false);
     const A = app();
     if (A) A.classList.add("en-chat");
     if (cambioLeidos) pintarLista();
     else {
-      $$("#items [data-chat]").forEach(b => b.setAttribute("aria-current", b.dataset.chat === chatId));
+      $$("#items [data-chat]").forEach(b => b.setAttribute("aria-current", Unir.misma(b.dataset.chat, chatId)));
       actualizarTitulo();
     }
     if (!esMovil()) { const t = panel && $("textarea", panel); if (t) t.focus(); }
@@ -1505,7 +1509,7 @@ const App = (() => {
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
       <div class="escribiendo"></div>
       <div class="c-barra"><button class="cromo chico" data-a="emo" title="Emoticonos" aria-expanded="false">${glifo("g-emo", "")}</button><button class="cromo chico" data-a="zumbido" title="Enviar un zumbido">${glifo("g-zumbido", "")}</button>${ch.con === "matrix" ? `<button class="cromo chico" data-a="adjuntar" title="Mandar una foto o un archivo">${glifo("g-adjunto", "")}</button><input type="file" class="c-archivo" multiple hidden><button class="cromo chico" data-a="lugar" title="Mandar una ubicación">${glifo("g-lugar", "")}</button><button class="cromo chico" data-a="voz" title="Grabar una nota de voz">${glifo("g-mic", "")}</button><button class="cromo chico" data-a="stickers" title="Stickers" aria-expanded="false">${glifo("g-sticker", "")}</button>` : ""}
-        <span class="por"><span>Se envía por</span> ${icoRed(ch.red)} <b>${esc(r.nombre)}</b></span></div>
+        ${c.grupo || ch.red === "mail" ? `<span class="por"><span>Se envía por</span> ${icoRed(ch.red)} <b>${esc(r.nombre)}</b></span>` : `<button type="button" class="por por-cual" data-a="por" title="Cambiar por cuál app se envía" aria-haspopup="menu"><span>Se envía por</span> ${icoRed(ch.red)} <b>${esc(r.nombre)}</b><i aria-hidden="true">▾</i></button>`}</div>
       <div class="c-responde" hidden></div>
       <form class="c-entrada"><textarea rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje para ${esc(c.nombre)}" maxlength="4000"></textarea><button class="orbe-enviar" type="submit" aria-label="Enviar" title="Enviar">${glifo("g-enviar", "")}</button></form>`;
   }
@@ -1540,6 +1544,7 @@ const App = (() => {
       q("[data-a=lugar]").addEventListener("click", () => Mapa.elegir(c.nombre, (l, mini) => enviarLugar(v, l, mini), ch.red === "ig" || ch.red === "fb"));
       q("[data-a=stickers]").addEventListener("click", e => { e.stopPropagation(); panelStickers(v, e.currentTarget); });
     }
+    if (q("[data-a=por]")) q("[data-a=por]").addEventListener("click", e => Unir.menu(chatId, e.currentTarget, otro => cambiarApp(v, otro)));
     q(".c-msjs").addEventListener("click", e => clicEnMensajes(v, e));
     const ta = q("textarea");
     ta.addEventListener("input", () => { autoAlto(ta); avisarTeclas(chatId, ta.value.trim().length > 0); });
@@ -1549,6 +1554,14 @@ const App = (() => {
     pintarMensajes(v);
     pintarEscribiendo(v);
     return v;
+  }
+
+  /* la misma conversación, por otra app: queda lo que estabas escribiendo */
+  function cambiarApp(v, otro) {
+    const txt = ($("textarea", v.cont) || {}).value || "", w = montarChat(v.cont, otro, v.enVentana);
+    if (!v.enVentana) { S.actual = otro; actualizarTitulo(); }
+    const ta = $("textarea", w.cont); if (ta) { ta.value = txt; autoAlto(ta); if (!esMovil()) ta.focus(); }
+    return w;
   }
 
   /* ================= CORREO ESTILO HOTMAIL / WINDOWS LIVE MAIL ================= */
@@ -1747,7 +1760,7 @@ const App = (() => {
   function vistasDe(chatId) {
     return Array.from(S.vistasChat).filter(v => {
       if (!v.cont.isConnected) { S.vistasChat.delete(v); return false; }
-      return v.chatId === chatId;
+      return v.chatId === chatId || Unir.misma(v.chatId, chatId);
     });
   }
   function autoAlto(ta) { ta.style.height = "44px"; ta.style.height = Math.min(ta.scrollHeight + 2, 140) + "px"; }
@@ -1755,15 +1768,17 @@ const App = (() => {
   function pintarMensajes(v) {
     const ch = S.chats[v.chatId], caja = $(".c-msjs", v.cont);
     if (!ch || !caja) return;
-    const c = S.contactos[ch.contacto] || {}, at = S.prefs.atajos;
+    const c0 = S.contactos[ch.contacto] || {}, c = c0, at = S.prefs.atajos;
     let html = "", g = null, dia = null;
     const cerrar = () => { if (g) { html += g.html + "</div></div>"; g = null; } };
     /* los chats largos (WhatsApp) se pintan de a 200: el resto aparece con "Ver mensajes anteriores" */
-    const cuantos = v.cuantos || 200, desde = Math.max(0, ch.mensajes.length - cuantos);
+    const juntos = Unir.mensajes(ch.id), todos = juntos || ch.mensajes.map(m => [m, ch]), ch0 = ch;
+    const cuantos = v.cuantos || 200, desde = Math.max(0, todos.length - cuantos);
     const real = ch.con === "matrix";
     if (desde > 0) html += `<button type="button" class="c-anteriores" data-anteriores>Ver mensajes anteriores (${desde})</button>`;
     else if (real && Matrix.hayAnteriores(ch)) html += `<button type="button" class="c-anteriores" data-anteriores="servidor">${v.trayendo ? "Trayendo mensajes anteriores…" : "Ver mensajes anteriores"}</button>`;
-    ch.mensajes.slice(desde).forEach(m => {
+    todos.slice(desde).forEach(([m, ch]) => {
+      const c = ch === ch0 ? c0 : S.contactos[ch.contacto] || c0;
       if (S.ocultos.has(m.id)) return;
       const d = new Date(m.t).toDateString();
       if (d !== dia) { cerrar(); dia = d; html += `<div class="c-dia">${esc(etiquetaDia(m.t))}</div>`; }
@@ -1773,10 +1788,10 @@ const App = (() => {
         html += `<div class="sistema ${m.tipo}">${m.tipo === "zumbido" ? glifo("g-zumbido") : ""}<span>${txt}</span>${m.llamada && m.de !== "yo" && numeroWa(ch, c) ? `<button type="button" class="btn sis-llamar" data-devolver="${m.llamada}">Devolver</button>` : ""}<small>${esc(soloHora(m.t))}</small></div>`;
         return;
       }
-      if (!g || g.de !== m.de || m.t - g.t > 5 * 60000) {
+      if (!g || g.de !== m.de || g.ch !== ch || m.t - g.t > 5 * 60000) {
         cerrar();
         const nomG = nombreAutor(m, c), enGrupo = c && c.grupo && m.de !== "yo", fotoG = enGrupo && real ? Matrix.fotoDe(ch.id, m.de, u => $$(`.g-av[data-av="${CSS.escape(m.de)}"] .av-foto`).forEach(x => { x.innerHTML = `<img src="${esc(u)}" alt="">`; })) : "";
-        g = { de: m.de, t: m.t, html: `<div class="grupo ${m.de === "yo" ? "yo" : "el"}${enGrupo ? " de-grupo" : ""}"${enGrupo ? ` style="--pc:${colorPersona(m.de === "el" ? nomG : m.de)}"` : ""}>${enGrupo ? `<span class="g-av" data-av="${esc(m.de)}" aria-hidden="true">${avatarHtml({ nombre: nomG.replace(/^~/, ""), foto: fotoG }, 30, { titulo: false, punto: false })}</span>` : ""}<div class="g-quien">${c && c.grupo && real && /^@/.test(m.de) ? `<button type="button" class="g-hablar" data-hablar="${esc(m.de)}" data-nombre="${esc(nombreAutor(m, c))}" title="Hablar con ${esc(nombreAutor(m, c))}">${esc(nombreAutor(m, c))}</button>` : `<b>${esc(nombreAutor(m, c))}</b>`} dice:</div><div class="g-msjs">` };
+        g = { de: m.de, t: m.t, ch, html: `<div class="grupo ${m.de === "yo" ? "yo" : "el"}${enGrupo ? " de-grupo" : ""}"${enGrupo ? ` style="--pc:${colorPersona(m.de === "el" ? nomG : m.de)}"` : ""}>${enGrupo ? `<span class="g-av" data-av="${esc(m.de)}" aria-hidden="true">${avatarHtml({ nombre: nomG.replace(/^~/, ""), foto: fotoG }, 30, { titulo: false, punto: false })}</span>` : ""}<div class="g-quien">${c && c.grupo && real && /^@/.test(m.de) ? `<button type="button" class="g-hablar" data-hablar="${esc(m.de)}" data-nombre="${esc(nombreAutor(m, c))}" title="Hablar con ${esc(nombreAutor(m, c))}">${esc(nombreAutor(m, c))}</button>` : `<b>${esc(nombreAutor(m, c))}</b>`} dice:</div><div class="g-msjs">` };
       }
       g.t = m.t;
       const ci = m.cita;
@@ -1787,7 +1802,7 @@ const App = (() => {
         : m.avisoRed ? AvisosRed.html(m.avisoRed, m.id) : (m.lugar ? Mapa.tarjeta(m) : "") + medioHtml(m) + (m.texto && !(m.comp && m.comp.solo) ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
       const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Opciones del mensaje" title="Reaccionar, responder, editar, borrar…">${glifo("g-engranaje", "")}</button>` : "";
       const clases = (!ci && !m.comp && !m.media && !m.borrado && soloEmoji(m.texto, at) ? " solo-emo" : "") + (m.error ? " error" : "") + (m.avisoRed ? " aviso-red" : m.aviso ? " aviso-puente" : "") + (m.media || m.lugar ? " con-medio" : "") + (m.borrado ? " es-borrado" : "");
-      g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}">${acc}<span class="txt">${cita}${m.comp && m.comp.que === "enlace" ? "" : pegado}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}${m.comp && m.comp.que === "enlace" ? pegado : ""}</span><span class="hora">${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
+      g.html += `<div class="burbuja${clases}" data-id="${esc(m.id)}"${juntos ? ` data-ch="${esc(ch.id)}"` : ""}>${acc}<span class="txt">${cita}${m.comp && m.comp.que === "enlace" ? "" : pegado}${m.responde ? citaRespuesta(ch, m.responde, c) : ""}${cuerpo}${m.comp && m.comp.que === "enlace" ? pegado : ""}</span><span class="hora">${juntos ? icoRed(ch.red, false) : ""}${m.editado ? "editado · " : ""}${esc(soloHora(m.t))}${estado}</span>${reaccionesHtml(m, c)}</div>`;
     });
     cerrar();
     if (!ch.mensajes.length) html = real && ch.red !== "alo" && cargaActiva()
@@ -1800,7 +1815,7 @@ const App = (() => {
     caja.innerHTML = html;
     caja._html = html;
     /* solo lo recién llegado entra con animación (antes todo el chat parpadeaba con cada mensaje) */
-    const n = ch.mensajes.length;
+    const n = todos.length;
     if (v.n != null && n > v.n) { const ult = caja.querySelector(".grupo:last-of-type") || [...caja.querySelectorAll(".grupo")].pop(); if (ult) ult.classList.add("entra"); }
     v.n = n;
     activarMedios(caja);
@@ -1955,6 +1970,8 @@ const App = (() => {
   }
 
   function clicEnMensajes(v, e) {
+    /* contactos unidos: el mensaje puede ser de otra de sus apps */
+    const suyo = e.target.closest("[data-ch]"); if (suyo && suyo.dataset.ch !== v.chatId && S.chats[suyo.dataset.ch]) v = Object.assign(Object.create(v), { chatId: suyo.dataset.ch, deOtra: v });
     const ch = S.chats[v.chatId];
     if (!ch) return;
     const t = e.target;
@@ -2028,6 +2045,8 @@ const App = (() => {
       if (!b) return;
       cerrarMenus();
       if (b.dataset.r) return alternarReaccion(ch, id, b.dataset.r);
+      /* responder o editar algo que llegó por otra de sus apps: se sigue por esa */
+      if (v.deOtra && /^(responder|editar)$/.test(b.dataset.m)) v = cambiarApp(v.deOtra, ch.id);
       if (b.dataset.m === "responder") return responderA(v, m);
       if (b.dataset.m === "copiar") { try { navigator.clipboard.writeText(m.texto); } catch (e) { /* sin portapapeles */ } return; }
       if (b.dataset.m === "editar") return editarEn(v, m);
@@ -3896,7 +3915,7 @@ const App = (() => {
       if (!esMovil() && !mirandoDoc(docDe(v.cont))) return false; /* minimizada o en otro programa: todavía no lo lees */
       if (v.enVentana) { const w = v.cont.closest(".ventana"); return !!w && !w.hidden; }
       const A = app();
-      return !!A && !A.hidden && S.actual === chatId && (!esMovil() || A.classList.contains("en-chat"));
+      return !!A && !A.hidden && Unir.misma(S.actual, chatId) && (!esMovil() || A.classList.contains("en-chat"));
     });
   }
   /* volviste a mirar: el chat que tenías abierto queda leído recién ahora */
@@ -4222,6 +4241,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
+  return { enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

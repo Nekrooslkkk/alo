@@ -135,13 +135,14 @@ const Tunel = (() => {
   }
 
   /* vincular con el código del PC: devuelve la sesión, y desde ahí este equipo tiene su propia llave */
-  async function vincular(codigo, cuenta) {
+  async function vincular(codigo, cuenta, mas) {
     const c = limpiar(codigo); if (c.length !== 12) throw new Error("El código tiene 12 letras y números: revísalo en tu PC.");
     const reg = await navigator.serviceWorker.ready.catch(() => null); if (!reg) throw new Error("Este navegador no deja guardar la app. En iPhone, ábrelo con Safari.");
-    let x; try { x = await conectar(await claveDeCodigo(c), cuenta); } catch (e) { if (e.codigo === "PC_NO_CONTESTA") throw new Error("Tu PC no contesta. ¿El código está bien escrito y Aló! está abierto en el PC? El código dura 10 minutos."); throw e; }
+    let x; try { x = await conectar(await claveDeCodigo(c), cuenta); } catch (e) { if (e.codigo === "PC_NO_CONTESTA" && mas) throw new Error("El PC de quien te invitó no contesta. Pídele que lo prenda con Aló! abierto, y prueba de nuevo. (Si pasaron más de 3 días, la invitación venció.)"); if (e.codigo === "PC_NO_CONTESTA") throw new Error("Tu PC no contesta. ¿El código está bien escrito y Aló! está abierto en el PC? El código dura 10 minutos."); throw e; }
     try {
       cuenta && cuenta("Entrando a tu cuenta");
-      const r = await aResponse(await pedido(x, "POST", "/_alo/tunel/entrar", { "content-type": "application/json" }, te.encode(JSON.stringify({ equipo: equipo() })).buffer)).json();
+      const r = await aResponse(await pedido(x, "POST", "/_alo/tunel/entrar", { "content-type": "application/json" }, te.encode(JSON.stringify(Object.assign({ equipo: equipo() }, mas))).buffer)).json();
+      if (!r.access_token && mas) throw Object.assign(new Error(r.error || "No se pudo crear tu cuenta."), { codigo: r.errcode });
       if (!r.access_token) throw new Error(r.error || "Tu PC no aceptó el código.");
       mio = r.tunel; Almacen.escribir("tunel", mio); instalar();
       return r;

@@ -275,6 +275,7 @@ const Matrix = (() => {
         if (x && x.enabled !== false && !(x.actions || []).some(a => a === "notify")) reglasSilencio[x.rule_id] = true;
       });
     }
+    const un = cuenta.find(e => e.type === "cl.alo.uniones"); if (un) setTimeout(() => Unir.deCuenta(un.content), 0);
     const ig = cuenta.find(e => e.type === "m.ignored_user_list");
     if (ig) ignorados = (ig.content && ig.content.ignored_users) || {};
     (d.presence && d.presence.events || []).forEach(e => { presencias[e.sender] = e.content || {}; historiasAlo(e.sender); });
