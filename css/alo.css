@@ -2468,3 +2468,20 @@ button.cmp-ver{padding:0;border:0;background:none;color:rgb(var(--ac));font:inhe
 .iv-txt{width:100%;resize:vertical;font:inherit;font-size:13.500px;padding:10px;color:var(--ink);background:var(--campo);border:1px solid var(--campo-borde);border-radius:3px}
 .iv-luego{margin:14px 0 0;padding-left:18px;font-size:12.500px;color:var(--ink2);line-height:1.6}
 @media (max-width:760px){.c-barra .por-cual span{display:none}.por-cual{padding:6px 8px}}
+
+/* ---------- 0.9.6 · la Disquera (js/disquera.js) ---------- */
+.dq{padding:12px 14px 20px}.dq-tit h3,.dq-cab h3{margin:0;font:400 20px var(--f-t)}.dq-tit small,.dq-cab small{color:var(--ink3)}
+.dq-buscar{display:flex;gap:8px;margin:10px 0}.dq-buscar input{flex:1;min-width:0;height:34px;padding:0 10px;color:var(--ink);background:var(--campo);border:1px solid var(--campo-borde);border-radius:3px}
+.dq-gen{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.dq-gen button{padding:4px 11px;font-size:12px;color:var(--ink);border:1px solid rgba(0,0,0,.5);border-radius:12px;background:var(--gota-s,rgba(127,137,148,.16))}.dq-gen [aria-pressed=true]{color:#fff;background:linear-gradient(180deg,#9ed4ff,#3f97e4 47%,#0f5fae 50%,#2f95e0)}
+.dq-discos{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:14px 12px}
+.dq-discos button{padding:0;text-align:left;color:var(--ink);background:none;border:0;min-width:0}.dq-discos b,.dq-discos small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.500px}.dq-discos small{color:var(--ink3);font-size:11.500px}
+/* la funda: plástico con brillo y el lomo del CD */
+.dq-funda{position:relative;display:block;aspect-ratio:1;margin-bottom:6px;overflow:hidden;border:1px solid #000;border-radius:3px;background:#12161c;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 4px 12px rgba(0,0,0,.5);transition:transform .15s,box-shadow .15s}
+.dq-funda img{position:absolute;inset:0 0 0 7%;width:93%;height:100%;object-fit:cover}
+.dq-funda::before{content:"";position:absolute;inset:0 auto 0 0;width:7%;background:linear-gradient(90deg,#2a3038,#8d99a6 35%,#39414b 60%,#14181d);z-index:1}
+.dq-funda::after{content:"";position:absolute;inset:0;background:linear-gradient(118deg,rgba(255,255,255,.42),rgba(255,255,255,.08) 32%,transparent 33%,transparent 70%,rgba(255,255,255,.12));pointer-events:none}
+.dq-discos button:hover .dq-funda,.dq-discos button:focus-visible .dq-funda{transform:translateY(-3px) rotate(-1deg);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4),0 0 16px rgba(var(--ac),.7)}
+.dq-cab{display:flex;gap:16px;align-items:center;margin:12px 0 14px}.dq-funda.grande{flex:none;width:140px;margin:0}.dq-cab p{margin:3px 0}
+.dq-temas{margin:0;padding:0;list-style:none}.dq-temas li{display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid var(--linea)}.dq-temas li>span:nth-child(2){flex:1;min-width:0}.dq-temas b,.dq-temas small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dq-temas b{font-size:13px;font-weight:600}.dq-temas small{color:var(--ink3);font-size:11.500px}.dq-temas em{font-style:normal;font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}.dq-temas .wmp-b{color:var(--ink)}
+.dq-temas .vista-progreso{width:84px}.dq-ya{font-size:12px;color:#5fc245}.dq-espera{display:grid;place-items:center;padding:40px}.dq-espera .vista-progreso{width:min(300px,80%)}
+.sonando-ahora{color:rgb(var(--ac))}

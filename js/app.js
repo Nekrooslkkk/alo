@@ -2035,7 +2035,7 @@ const App = (() => {
       ${m.de === "yo" && m.texto && !m.media && m.tipo !== "zumbido" ? '<button type="button" role="menuitem" data-m="editar">✏️ Editar</button>' : ""}
       ${m.media && m.media.tipo !== "sticker" ? '<button type="button" role="menuitem" data-m="guardar">💾 Guardar</button>' : ""}${m.media && m.media.tipo === "audio" ? '<button type="button" role="menuitem" data-m="wav">💾 Guardar como WAV</button>' : ""}
       ${m.media && (m.media.tipo === "sticker" || m.media.gif) ? '<button type="button" role="menuitem" data-m="sticker">🏷️ Guardar en mis stickers</button>' : ""}
-      <button type="button" role="menuitem" data-m="ocultar">🙈 Eliminar para mí</button>${m.de === "yo" ? '<button type="button" role="menuitem" data-m="borrar">🗑 Eliminar para todos</button>' : ""}</div>`);
+      ${m.media && m.media.tipo === "audio" && !m.media.voz ? '<button type="button" role="menuitem" data-m="musica">🎵 Agregar a Tu música</button>' : ""}<button type="button" role="menuitem" data-m="ocultar">🙈 Eliminar para mí</button>${m.de === "yo" ? '<button type="button" role="menuitem" data-m="borrar">🗑 Eliminar para todos</button>' : ""}</div>`);
     docActivo().body.appendChild(menu);
     const r = boton.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = Math.max(6, Math.min(docActivo().defaultView.innerWidth - w - 6, r.left - w / 2)) + "px";
@@ -2053,6 +2053,7 @@ const App = (() => {
       if (b.dataset.m === "ocultar") { S.ocultos.add(id); Almacen.escribir("ocultos", [...S.ocultos].slice(-3000)); return actualizar(ch.id); }
       if (b.dataset.m === "sticker" && m.media.tipo !== "sticker") return bajarBlob(m.media.mxc).then(bl => guardarSticker(bl, m.media.mime || bl.type)).then(() => toast({ titulo: "GIF guardado", texto: "Quedó como sticker en 🏷️ Stickers.", dura: 2500 }), e => toast({ titulo: "No se pudo guardar", texto: e.message }));
       if (b.dataset.m === "sticker") { stickerVisto(m.media); Almacen.escribir("stickers", S.stickers); return toast({ titulo: "Sticker guardado", texto: "Está en 🏷️ Stickers, para mandarlo cuando quieras.", dura: 2500 }); }
+      if (b.dataset.m === "musica") return bajarBlob(m.media.mxc).then(bl => Reproductor.agregarUna(new File([bl], m.media.nombre || "cancion.mp3", { type: bl.type || m.media.mime }))).catch(er => toast({ titulo: "No se pudo agregar", texto: er.message }));
       if (b.dataset.m === "guardar" || b.dataset.m === "wav") {
         const d = m.media, base = String(d.nombre || "archivo").replace(/\.[a-z0-9]{2,5}$/i, "");
         return Promise.resolve(d.local || Matrix.bajarMedio(d.mxc)).then(u => u && fetch(u)).then(r => r && r.blob()).then(bl => {
@@ -3566,6 +3567,7 @@ const App = (() => {
       ${op("opGlobos", p.globos, "Mensajes en globos", "Apagado: transcripción ordenada, con el nombre, una línea de color y la hora a la derecha.")}
       ${op("opAtajos", p.atajos, "Convertir atajos en emoticonos", "(y) → 👍, :) → 🙂, (l) → ❤️ … la lista está en Ayuda.")}
       ${op("opSonido", p.sonido, "Sonidos", "Campanita al llegar un mensaje y el zumbido.")}
+      ${op("opEscuchando", !!p.escuchando, "♪ Mostrar lo que escucho", "Como en MSN: tus contactos de Aló! ven la canción que tienes puesta en el Reproductor.")}
       ${CFG.nativo === "windows" && CFG.ventana && typeof window.aloConfigVentana === "function" ? `<h2 class="sec">Ventana de Aló! (Windows)</h2>
       ${op("opMarco", CFG.ventana.marco !== "windows", "Barra de Aló! con los botones estilo Vista", "Apagado: la barra normal de Windows. Se estrena al reabrir Aló!.")}
       ${op("opBandeja", CFG.ventana.bandeja, "Seguir en la bandeja al cerrar", "Aló! queda al lado del reloj y te sigue avisando. Para salir del todo: clic derecho en su ícono ▸ Salir de Aló!.")}
@@ -3616,6 +3618,7 @@ const App = (() => {
     enlazar("opGlobos", "globos", () => ponerGlobos(S.prefs.globos));
     enlazar("opAtajos", "atajos", () => { S.vistasChat.forEach(pintarMensajes); pintarLista(); });
     enlazar("opSonido", "sonido", () => { Sonido.activo = S.prefs.sonido; });
+    enlazar("opEscuchando", "escuchando", () => escuchando());
     $("#opBuscarAct", cuerpo).addEventListener("click", e => buscarActualizaciones(e.currentTarget, $("#opActRes", cuerpo)));
     if ($("#opNotif", cuerpo)) $("#opNotif", cuerpo).addEventListener("click", () => Notification.requestPermission().then(refrescarOpciones));
     if ($("#opOrdenarWa", cuerpo)) $("#opOrdenarWa", cuerpo).addEventListener("click", e => { e.currentTarget.disabled = true; ordenarComoElCelu(true); });
@@ -3832,6 +3835,14 @@ const App = (() => {
     else await enviarLugar({ chatId: ch.id }, l, null);
     toast({ mini: true, titulo: "Mandado a " + ((S.contactos[ch.contacto] || {}).nombre || "tu chat"), texto: l.nombre, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) });
   });
+  /* 0.9.6 · «♪ escuchando…», el de MSN Messenger. Solo si lo prendes; se ofrece una vez */
+  let sonaba = "";
+  function escuchando() {
+    const r = Reproductor.sonando(); if (!enServidor()) return;
+    if (r && S.prefs.escuchando == null && !Almacen.leer("ofreciEscuchando", false)) { Almacen.escribir("ofreciEscuchando", true); toast({ titulo: "♪ Como en MSN", texto: "¿Muestro la canción que escuchas a tus contactos de Aló!? Tócame para prenderlo (se apaga en Opciones).", dura: 12000, alClick: () => { S.prefs.escuchando = true; guardarPrefs(); escuchando(); } }); }
+    const t = r && S.prefs.escuchando ? "♪ " + (r.artista ? r.artista + " – " : "") + r.titulo : ""; if (t === sonaba) return; sonaba = t;
+    clearTimeout(escuchando.t); escuchando.t = setTimeout(() => Matrix.presencia(Object.assign({}, yo(), t ? { mensaje: t.slice(0, 120) } : {})), 1500); /* saltando canciones no se manda una por una */
+  }
   window.aloMandarTexto = (texto, que) => elegirChat("Mandar «" + que + "»", async ch => { await enviarMensaje(ch.id, { texto }); toast({ mini: true, titulo: "Mandado a " + ((S.contactos[ch.contacto] || {}).nombre || "tu chat"), texto: que, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) }); });
   /* mandar un archivo que sale de otra parte de Aló! (tu voz del Estudio, el afiche de tu año) */
   window.aloMandarArchivo = f => elegirChat("Mandar «" + f.name + "»", async ch => { await enviarArchivo({ chatId: ch.id }, f); toast({ mini: true, titulo: "Mandado", texto: f.name, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) }); });
@@ -4241,6 +4252,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
+  return { escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

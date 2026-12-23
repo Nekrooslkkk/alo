@@ -755,6 +755,8 @@ const Reproductor = (() => {
       <button type="button" class="a-item" data-rv="todas" aria-current="${cur("todas")}">${glifo("g-musica", "")}<span>Todas las pistas</span><b>${E.canciones.length}</b></button>
       <button type="button" class="a-item" data-rv="artistas" aria-current="${cur("artistas")}">${glifo("g-perfil", "")}<span>Por artista</span><b>${resumenArtistas().length}</b></button>
       <button type="button" class="a-item" data-rv="dudosos" aria-current="${cur("dudosos")}">${glifo("g-lapiz", "")}<span>Sin identificar</span>${dudosos ? `<b>${dudosos}</b>` : ""}</button>
+      <div class="a-tit">Música nueva</div>
+      <button type="button" class="a-item" data-rv="disquera" aria-current="${cur("disquera")}">${glifo("g-estrella", "")}<span>La Disquera</span><b>gratis</b></button>
       <div class="a-tit">Con esta canción</div>
       <button type="button" class="a-item" data-rv="estudio" aria-current="${cur("estudio")}">${glifo("g-engranaje", "")}<span>Estudio</span></button>
       <button type="button" class="a-item" data-rv="letra" aria-current="${cur("letra")}">${glifo("g-mic", "")}<span>Letra</span></button>
@@ -824,8 +826,10 @@ const Reproductor = (() => {
   function pintarLista() {
     const wrap = contVentana && $("#repLista", contVentana);
     if (!wrap) return;
+    if (E.vista !== "disquera") Disquera.soltar();
     if (E.vista === "estudio" || E.vista === "letra") return Estudio.montar(wrap, E.vista);
     Estudio.soltar();
+    if (E.vista === "disquera") return $(".dq", wrap) ? null : Disquera.montar(wrap);
     if (E.vista === "artistas" && !E.artistaFiltro) {
       const arts = resumenArtistas();
       wrap.innerHTML = `<div class="rep-subcab"><b>Artistas en tu biblioteca (${arts.length})</b></div>
@@ -954,6 +958,7 @@ const Reproductor = (() => {
   }
 
   function actualizarEstadoPlay() {
+    if (typeof App !== "undefined" && App.escuchando) App.escuchando();
     pintarMini();
     if (!contVentana) return;
     const b = $("#repPlay", contVentana), est = $(".rep-wm-estado", contVentana);
@@ -986,8 +991,11 @@ const Reproductor = (() => {
   /* lo que el Estudio (js/estudio.js) y «Tu año en Aló!» (js/anual.js) necesitan de aquí */
   const archivoDe = async id => { const p = pistaPorId(id); return p ? (p.muestra != null ? generarWavDemo(p.muestra) : idbLeer("archivos", id)) : null; };
   Estudio.usar({ sonido: () => { prepararAnalizador(audioEl, true); return { ctx: actx, fuente: fuenteAudio, anal }; }, medio: () => (medio === audioEl ? medio : null), pista: () => pistaPorId(E.actualId) || E.canciones[0], avisar, guardar: guardarEstado, archivo: archivoDe, agregar: l => agregarArchivos(l), vista: () => (contVentana ? E.vista : "") });
+  /* una canción que llega de la Disquera o de un chat, con sus datos ya sabidos */
+  async function agregarUna(f, d = {}) { await cargarEstado(); const antes = new Set(E.canciones.map(c => c.id)); await agregarArchivos([f]); const c = E.canciones.find(x => !antes.has(x.id)); if (c) { ["titulo", "artista", "album"].forEach(k => { if (d[k]) c[k] = d[k]; }); c.dudoso = Musica.esDesconocido(c.artista); guardarEstado(); if (E.vista !== "disquera") pintar(); } return !!c; }
+  Disquera.usar({ avisar, volumen: () => E.volumen, agregar: agregarUna, tengo: (n, p) => E.canciones.some(c => c.archivo === n && (!p || c.peso === p)) });
   const datos = () => cargarEstado().then(() => ({ reproducciones: E.reproducciones, canciones: Object.fromEntries(E.canciones.map(c => [c.id, c])) }));
   const hacerPlaylist = (nombre, ids) => { const ya = E.playlists.find(p => p.nombre === nombre); if (ya) { ya.ids = ids; guardarEstado(); } else { const pl = crearPlaylist(nombre); if (pl) { pl.ids = ids; guardarEstado(); } } pintar(); };
 
-  return { abrir, callar, pintarMini, archivoDe, caratulaDe: id => { const p = pistaPorId(id); return p ? caratulaDe(p) : Promise.resolve(""); }, datos, hacerPlaylist, _E: E, _probar: { agregarArchivos, reproducir, siguiente, medio: () => medio } };
+  return { agregarUna, sonando: () => { const p = E.sonando && pistaPorId(E.actualId); return p ? { titulo: p.titulo, artista: Musica.esDesconocido(p.artista) ? "" : p.artista } : null; }, abrir, callar, pintarMini, archivoDe, caratulaDe: id => { const p = pistaPorId(id); return p ? caratulaDe(p) : Promise.resolve(""); }, datos, hacerPlaylist, _E: E, _probar: { agregarArchivos, reproducir, siguiente, medio: () => medio } };
 })();
