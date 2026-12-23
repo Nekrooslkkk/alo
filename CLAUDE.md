@@ -154,6 +154,15 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.3: el mapa y sus direcciones
+- `js/mapa/direcciones.js` (corre en el hilo) entiende lo escrito y busca; `clave()` es la misma función que en `scripts/mapa/direcciones.py`: **si cambias una,
+  cambia la otra y rearma los datos**. Los números van × 2, + 1 si llevan cero adelante (el 0728 y el 728 son casas distintas).
+- Los datos de `mapa/` quedan guardados en cada equipo por su nombre: si cambian de forma, **otro nombre de archivo** (las versiones viejas siguen pidiendo el suyo).
+- Tus lugares y las direcciones arregladas a mano: `rutas.lugares` y `rutas.arregladas` en el equipo. No salen de ahí.
+- Algo pesado para la tarjeta de video avisa con `Fondo.ceder("quién", true)` y el fondo animado descansa. Una librería que oye el mouse en `document` necesita
+  `Afuera.prestarRaton(doc)`, y un CSS que se carga después, `Afuera.vestir(doc, "css/x.css")`. ¿Sigue abierta? `el.isConnected`, nunca `document.contains(el)`.
+- Medir en Windows: `ALO_PRUEBA_DE=avisos` o `mapa` (y `ALO_PRUEBA_MAPA=` para datos sin publicar).
+
 ### 0.9.2: las ventanas viven en otros documentos
 - `Ventanas.abrir()` en Windows saca la ventana a un `window.open` del mismo proceso (`js/afuera.js`). El código sigue corriendo en la principal, así que:
   menús y paneles van en `docActivo().body` (nunca `document.body`), las medidas son `docActivo().defaultView.innerWidth`, un `IntersectionObserver` se crea

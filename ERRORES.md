@@ -32,6 +32,17 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.3 · 23 dic 2026 · Claude
+| Reporte de Vicente | Causa | Arreglo |
+|---|---|---|
+| **«Las notificaciones no llegan minimizado: parpadea y suena nomás»** | Tres cosas: el aviso de adentro salía igual; la foto de Instagram (otra dirección) hacía esperar al aviso para siempre; y la ventanita salía **negra** (nació escondida y el motor la creía tapada) | `repartir()` en `js/app.js` (adentro o afuera, nunca los dos), tope de 0,7 s para la foto, y `Show()/Hide()` del motor en `escritorio/marco.go`. Prueba: `ALO_PRUEBA_DE=avisos` |
+| «Que el mapa no sea tan lagueado» | Medido en su PC: con el fondo animado detrás había pausas de hasta 487 ms. Y mientras el mapa no estaba guardado, cada pedazo se pedía por internet | `Fondo.ceder("mapa")`, se guarda altiro, y los mapas de los chats ya no esperan cada cuadrito (`js/mapa.js`) |
+| «Que escriba una dirección y salga correcto» | Conocía 257 mil números y buscaba letra por letra. Además confundía el 0728 con el 728 | Registro del INE + `js/mapa/direcciones.js`. Primer resultado a menos de 100 m: de 35,5 % a 99,5 % en direcciones que no conocía, y de 61,3 % a 96,9 % en las que sí (1.500 de cada una, `test/prueba_rutas.js` cuida los casos) |
+
+**Lo encontré midiendo:** en la 0.9.2 el **mapa salía vacío en Windows** (`document.contains()` da falso si la ventana vive afuera) y no se podía arrastrar
+(MapLibre oye el mouse en `document`). Ahora `test/prueba_ventanas.js` lo abre, lo arrastra y busca ahí. Escribir en una ventana de afuera tampoco contaba como
+estar usando Aló! para el candado y las actualizaciones. Y minimizada, la app se creía un celular (`esMovil()`).
+
 ### 0.9.2 · 22 dic 2026 · Claude
 | Reporte de Vicente | Causa | Arreglo |
 |---|---|---|

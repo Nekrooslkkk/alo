@@ -402,14 +402,14 @@ const Rutas = (() => {
 
   /* ---------- dónde estoy ---------- */
   const permiso = async () => { try { return (await navigator.permissions.query({ name: "geolocation" })).state === "granted"; } catch (e) { return false; } };
-  const dondeEstoy = () => new Promise((si, no) => { if (!navigator.geolocation) return no(new Error("sin ubicación")); navigator.geolocation.getCurrentPosition(p => { E.yo = { lat: p.coords.latitude, lon: p.coords.longitude, margen: p.coords.accuracy }; si(E.yo); }, no, { enableHighAccuracy: true, timeout: 9000, maximumAge: 20000 }); });
+  const dondeEstoy = () => new Promise((si, no) => { if (E.yo && Date.now() - (E.yo.t || 0) < 30000) return si(E.yo); /* recién lo supimos: no se pregunta de nuevo */ if (!navigator.geolocation) return no(new Error("sin ubicación")); navigator.geolocation.getCurrentPosition(p => { E.yo = { lat: p.coords.latitude, lon: p.coords.longitude, margen: p.coords.accuracy, t: Date.now() }; si(E.yo); }, no, { enableHighAccuracy: true, timeout: 9000, maximumAge: 20000 }); });
   function seguirme(centrar) {
     if (!navigator.geolocation) return aviso("Este equipo no sabe dónde está. Escribe tu dirección o toca el mapa.");
     E.sigo = centrar; let una = centrar;
     if (centrar && E.yo) { E.mapa.easeTo({ center: [E.yo.lon, E.yo.lat], zoom: Math.max(15.5, E.mapa.getZoom()) }); una = false; }
     if (E.ojo) return;
     E.ojo = navigator.geolocation.watchPosition(p => {
-      if (!E.mapa) return; const y = E.yo = { lat: p.coords.latitude, lon: p.coords.longitude, margen: p.coords.accuracy };
+      if (!E.mapa) return; const y = E.yo = { lat: p.coords.latitude, lon: p.coords.longitude, margen: p.coords.accuracy, t: Date.now() };
       if (marcas.yo) marcas.yo.setLngLat([y.lon, y.lat]); else marca("yo", y, "yo");
       if (E.viaje) return avanzar(y);
       if (una) { una = false; if (cubre(y)) E.mapa.easeTo({ center: [y.lon, y.lat], zoom: 15.5 }); else aviso("Estás fuera de la Región Metropolitana: por ahora el mapa llega hasta ahí."); }

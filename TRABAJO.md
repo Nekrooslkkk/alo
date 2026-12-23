@@ -60,6 +60,13 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 23 dic 2026 · Claude · v0.9.3: avisos afuera, direcciones y lugares guardados
+- **Comprobado en el Windows 11 de Vicente** (versión de prueba aislada): los avisos salen dibujados con Aló! minimizada; el mapa abre en 4 s la primera vez, se
+  arrastra y va de 56 a 61 cuadros por segundo (Radeon Vega 8).
+- Datos nuevos: `mapa/direcciones.json.gz` + `mapa/numeros/` (`scripts/mapa/direcciones.py`). `mapa/lugares.json.gz` queda **solo para las 0.9.2 o anteriores que
+  aún no se actualizan**: se puede borrar desde la 0.9.5.
+- **Lo que sigue (0.9.4, pedido por Vicente):** el Paseo por Aló! y el acabado de vidrio del logo en todo el diseño. Después, cazar bugs para la 1.0.
+
 ### 22 dic 2026 · Claude · v0.9.2: ventanas de verdad en Windows
 - **Comprobado en el Windows 11 de Vicente** con una versión de prueba aislada: abrir (122 a 211 ms), mover, maximizar, minimizar, escribir, siete a la vez,
   cerrar desde la barra de tareas; sin errores. En el navegador: `test/prueba_ventanas.js`.

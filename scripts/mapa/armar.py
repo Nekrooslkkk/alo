@@ -3,7 +3,7 @@
 
   autos.bin.gz     la red de calles para auto y bici: sentidos, calles privadas, giros prohibidos, reversibles con su horario,
                    semáforos, velocidades, autopistas con TAG
-  lugares.json.gz  las calles con sus números, y los lugares con nombre, para buscar sin preguntarle a nadie
+  (las direcciones y los lugares para buscar los arma scripts/mapa/direcciones.py)
 
   pip install osmium numpy scipy;  python3 scripts/mapa/armar.py Santiago.osm.pbf rm.geojson mapa/
 Extracto: https://download.bbbike.org/osm/bbbike/Santiago/Santiago.osm.pbf · comunas: github.com/caracena/chile-geojson (13.geojson)"""
@@ -211,42 +211,3 @@ for n, a in piezas:
     b += a.tobytes()
 gzip.GzipFile(SAL + "/autos.bin.gz", "wb", 9, mtime=0).write(bytes(b))
 print("nodos", len(nx), "tramos", len(sa), "nombres", len(nombres), "giros", len(giros), "reglas de hora", len(reg), "bytes", len(b))
-
-# ---------- para buscar: calles por comuna con sus números, y lugares ----------
-norm = lambda t: re.sub(r"\s+", " ", re.sub(r"^(avda?|av|avenida|calle|pasaje|psje|pje)\.?\s+", "", t.lower().translate(str.maketrans("áéíóúüñ", "aeiouun")))).strip()
-cal = {}
-for s in range(len(sa)):
-    n = nombres[sn[s]]
-    if not n or CLASES[sc[s]] == "cycleway": continue
-    x, y = nx[sa[s]] / 1e6, ny[sa[s]] / 1e6
-    c = cal.setdefault((norm(n), comuna(x, y)), dict(n=collections.Counter(), l=0, p=[], num={}))
-    c["n"][n] += sl[s]; c["l"] += sl[s]; c["p"].append((x, y))
-for n, h, x, y in L.num:
-    m = re.match(r"\d+", h.replace(".", ""))
-    c = cal.get((norm(n), comuna(x, y)))
-    if m and c is not None and int(m.group()) < 100000: c["num"].setdefault(int(m.group()), (x, y))
-
-
-def cod(v):
-    o, v = "", ~(v << 1) if v < 0 else v << 1
-    while v >= 0x20: o += chr((0x20 | v & 0x1f) + 63); v >>= 5
-    return o + chr(v + 63)
-
-
-calles = []
-for (k, c), d in cal.items():
-    p = d["p"]; mx, my = sum(a for a, _ in p) / len(p), sum(b for _, b in p) / len(p); x, y = min(p, key=lambda q: (q[0] - mx) ** 2 + (q[1] - my) ** 2)
-    e, a, b0, c0 = "", 0, round(x * 1e5), round(y * 1e5)
-    for num, (u, v) in sorted(d["num"].items()):
-        e += cod(num - a) + cod(round(u * 1e5) - b0) + cod(round(v * 1e5) - c0); a, b0, c0 = num, round(u * 1e5), round(v * 1e5)
-    calles.append([d["n"].most_common(1)[0][0], c, round(x * 1e5), round(y * 1e5), round(d["l"]), e])
-calles.sort(key=lambda c: -c[4])
-tipos, vistos, lug = [], set(), []
-for n, t, x, y in L.lugares:
-    k = (norm(n), round(x * 1000), round(y * 1000))
-    if k in vistos: continue
-    vistos.add(k)
-    if t not in tipos: tipos.append(t)
-    lug.append([n, tipos.index(t), comuna(x, y), round(x * 1e5), round(y * 1e5)])
-gzip.GzipFile(SAL + "/lugares.json.gz", "wb", 9, mtime=0).write(json.dumps(dict(v=1, comunas=nombres_com, tipos=tipos, calles=calles, lugares=lug), ensure_ascii=False, separators=(",", ":")).encode())
-print("calles", len(calles), "con número", sum(bool(c[5]) for c in calles), "lugares", len(lug))

@@ -48,6 +48,17 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.3: avisos afuera, y un mapa que encuentra tu casa
+- **Los avisos salen afuera de verdad.** Con Aló! minimizada antes solo parpadeaba y sonaba: ahora aparece la ventanita abajo a la derecha, con quién te
+  escribió y dónde contestarle. Y el chat que dejaste abierto ya no se marca leído si no lo estás mirando.
+- **Direcciones:** el mapa conoce **1,5 millones** de la Región Metropolitana (antes 257 mil), y las entiende como uno las escribe: sin tildes, con faltas
+  («vicuña makena»), «Av.», «N°», «depto 302», la comuna al final, un cruce, «farmacia», o un enlace de Google Maps. Siempre dice si es **exacta** o
+  **aproximada**, y de cerca se ven los números de las casas. ¿No era justo ahí? Mueves la aguja y queda arreglada.
+- **Mis lugares:** Casa, Trabajo y los que quieras, con su dibujo. Un toque y salen las rutas. Se quedan en tu equipo.
+- **Sin lag:** 60 cuadros por segundo en un PC con video integrado. El fondo animado descansa mientras el mapa está abierto, y los mapas de los chats se
+  mueven sin esperar.
+- Al mandar una ubicación también puedes **escribir la dirección**.
+
 ## Lo nuevo de la 0.9.2: ventanas de verdad
 - **En Windows, las ventanas de Aló! salen de la app:** un chat aparte, Opciones, el mapa, el reproductor… se mueven por todo el PC (y a la otra pantalla), se
   achican, se maximizan, se minimizan y tienen su botón en la barra de tareas. Recuerdan dónde las dejaste. En Windows 11, con **vidrio de verdad**: se ve
@@ -388,6 +399,7 @@ node test/prueba_matrix.js                       # entra, recibe, envía, zumbid
   íconos ni fondos de Microsoft.
 - **Fuente Alo Sans:** DejaVu Sans Condensed (Bitstream Vera / DejaVu, licencia libre; `fonts/DEJAVU-LICENCIA.txt`),
   recortada a los caracteres del español. En Windows se usa la Tahoma del sistema (no se distribuye).
+- **Direcciones:** © **Instituto Nacional de Estadísticas (INE)**, Marco Geoestadístico (dic. 2023), CC BY 4.0, distribuidas por AddressForAll y OpenAddresses; y © colaboradores de OpenStreetMap (ODbL).
 - **Mapa:** datos © colaboradores de **OpenStreetMap** (ODbL); dibujo con **MapLibre GL** (BSD-3), **PMTiles** y estilos de **Protomaps** (BSD-3);
   recorridos y horarios de la **Red Metropolitana de Movilidad** (GTFS del DTPM); tarifas de red.cl (`mapa/precios.json` dice la fecha).
   El motor de micros es de **MicroTroll Santiago**, de Vicente.
