@@ -1297,8 +1297,11 @@ const App = (() => {
     piezas.forEach((html, i) => {
       if (!html) return;
       const k = (/ data-chat="([^"]+)"/.exec(html) || /class="g-cab">([^<]+)/.exec(html) || [0, "p" + i])[1];
+      /* elegir otra fila no la rehace: solo cambia la marca */
+      const cual = / aria-current="(true|false)"/.exec(html); if (cual) html = html.replace(cual[0], ' aria-current="false"');
       let f = antes.get(k);
       if (!f || f.html !== html) { const t = document.createElement("template"); t.innerHTML = html; f = { html, els: [...t.content.childNodes] }; } else antes.delete(k);
+      if (cual) { const e = f.els.find(x => x.dataset && x.dataset.chat); if (e && e.getAttribute("aria-current") !== cual[1]) e.setAttribute("aria-current", cual[1]); }
       ahora.set(k, f);
     });
     antes.forEach(f => f.els.forEach(e => e.remove()));
@@ -1508,7 +1511,7 @@ const App = (() => {
       <div class="c-solicitud"${ch.solicitud ? "" : " hidden"}><span>${glifo("g-info", "")}<b>${esc(c.nombre)}</b> no está en tus contactos. No suena hasta que lo aceptes o le respondas.</span><button type="button" class="btn" data-a="aceptar">Aceptar</button><button type="button" class="btn" data-a="bloquear">Bloquear</button><button type="button" class="btn" data-a="eliminar">Eliminar</button></div>
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
       <div class="escribiendo"></div>
-      <div class="c-barra"><button class="cromo chico" data-a="emo" title="Emoticonos" aria-expanded="false">${glifo("g-emo", "")}</button><button class="cromo chico" data-a="zumbido" title="Enviar un zumbido">${glifo("g-zumbido", "")}</button>${ch.con === "matrix" ? `<button class="cromo chico" data-a="adjuntar" title="Mandar una foto o un archivo">${glifo("g-adjunto", "")}</button><input type="file" class="c-archivo" multiple hidden><button class="cromo chico" data-a="lugar" title="Mandar una ubicación">${glifo("g-lugar", "")}</button><button class="cromo chico" data-a="voz" title="Grabar una nota de voz">${glifo("g-mic", "")}</button><button class="cromo chico" data-a="stickers" title="Stickers" aria-expanded="false">${glifo("g-sticker", "")}</button>` : ""}
+      <div class="c-barra"><button class="cromo chico" data-a="emo" title="Emoticonos" aria-expanded="false">${glifo("g-emo", "")}</button><button class="cromo chico" data-a="zumbido" title="Enviar un zumbido">${glifo("g-zumbido", "")}</button>${ch.con === "matrix" || ch.con === "paseo" /* en el Paseo se muestran, para contar qué hacen */ ? `<button class="cromo chico" data-a="adjuntar" title="Mandar una foto o un archivo">${glifo("g-adjunto", "")}</button><input type="file" class="c-archivo" multiple hidden><button class="cromo chico" data-a="lugar" title="Mandar una ubicación">${glifo("g-lugar", "")}</button><button class="cromo chico" data-a="voz" title="Grabar una nota de voz">${glifo("g-mic", "")}</button><button class="cromo chico" data-a="stickers" title="Stickers" aria-expanded="false">${glifo("g-sticker", "")}</button>` : ""}
         ${c.grupo || ch.red === "mail" ? `<span class="por"><span>Se envía por</span> ${icoRed(ch.red)} <b>${esc(r.nombre)}</b></span>` : `<button type="button" class="por por-cual" data-a="por" title="Cambiar por cuál app se envía" aria-haspopup="menu"><span>Se envía por</span> ${icoRed(ch.red)} <b>${esc(r.nombre)}</b><i aria-hidden="true">▾</i></button>`}</div>
       <div class="c-responde" hidden></div>
       <form class="c-entrada"><textarea rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje para ${esc(c.nombre)}" maxlength="4000"></textarea><button class="orbe-enviar" type="submit" aria-label="Enviar" title="Enviar">${glifo("g-enviar", "")}</button></form>`;
@@ -4252,6 +4255,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
+  return { irA, abrirCuentas, abrirOpciones, escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

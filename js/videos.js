@@ -1,8 +1,8 @@
 /* ALÓ! · videos.js — Videos de Aló! (0.9.6, pedido de Vicente): solo videos, de más de 10 minutos, sin cuenta y sin tragarte la tarde.
    · Cinco para ti cada día y un buscador. El «algoritmo» vive en este equipo: son tus temas, lo que viste y lo que te gustó. Dice por qué sale
      cada uno, y nadie más lo ve.
-   · Dos partes: YouTube, por su puerta oficial (servidor/videos.go; el reproductor es el suyo, así que los anuncios que ponga YouTube se ven: sus
-     reglas prohíben taparlos), y «Sin anuncios»: PeerTube e Internet Archive, videos libres que además se pueden descargar.
+   · Dos partes: YouTube (se busca con yt-dlp en tu servidor, servidor/bajador.go: sin cuenta, sin clave y sin tope; se ve en el reproductor oficial,
+     con los anuncios que YouTube ponga), y «Sin anuncios»: PeerTube e Internet Archive, videos libres que además se pueden descargar.
    · El reproductor: sigue donde quedaste, velocidad, repetir un pedazo (A-B), marcas con nota, dormir, bajar la calidad solo si se corta. */
 "use strict";
 const Videos = (() => {
@@ -20,9 +20,9 @@ const Videos = (() => {
   const conServidor = () => !!(Matrix.sesion() && Matrix.alo);
 
   /* ---------- de dónde salen ---------- */
-  async function estadoYt() { if (!conServidor()) return (yt = { clave: false, dueno: false }); try { yt = await Matrix.alo("GET", "/_alo/videos/estado"); } catch (e) { yt = { clave: false, dueno: false, viejo: e.status === 404 }; } return yt; }
+  async function estadoYt() { const b = await Disquera.mirarBajador(); return (yt = { clave: !!b.listo, bajando: b.bajando }); }
   const deYt = l => l.map(v => Object.assign({ de: "yt" }, v));
-  const buscarYt = t => Matrix.alo("GET", "/_alo/videos/buscar?min=" + MIN + "&q=" + encodeURIComponent(t)).then(r => deYt(r.videos || []));
+  const buscarYt = t => Matrix.alo("GET", "/_alo/bajador/buscar?n=40&min=" + MIN + "&q=" + encodeURIComponent(t)).then(r => deYt(r.videos || []));
   const pedir = async (u, ms = 12000) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(u, { signal: c.signal, referrerPolicy: "no-referrer" }); if (!r.ok) throw new Error("contestó " + r.status); return await r.json(); } finally { clearTimeout(t); } };
   async function dePeertube(t, idioma) {
     const r = await pedir("https://sepiasearch.org/api/v1/search/videos?count=25&nsfw=false&sort=-match&durationMin=" + MIN + (idioma ? "&languageOneOf=" + idioma : "") + "&search=" + encodeURIComponent(t));
@@ -68,7 +68,7 @@ const Videos = (() => {
     if (caja && caja.isConnected) { Ventanas.enfocar("videos"); if (v) verVideo(v); return; }
     Ventanas.abrir({ id: "videos", titulo: "Videos de Aló!", icono: glifo("g-video", ""), ancho: Math.min(1060, innerWidth - 40), alto: Math.min(740, innerHeight - 40), clase: "v-videos", alCerrar: () => { soltar(); caja = null; }, contenido: async c => {
       caja = c; hoja(c); c.innerHTML = '<div class="vi"></div>'; caja = $(".vi", c);
-      caja.addEventListener("click", clic); caja.addEventListener("submit", e => { e.preventDefault(); if (e.target.matches(".vi-buscar")) buscar($("input", e.target).value.trim()); else if (e.target.matches(".vi-clave")) ponerClave(e.target); });
+      caja.addEventListener("click", clic); caja.addEventListener("submit", e => { e.preventDefault(); if (e.target.matches(".vi-buscar")) buscar($("input", e.target).value.trim()); });
       if (v) return verVideo(v);
       inicio(); if (!yt) { await estadoYt(); if (caja && !ver) inicio(); }
     } });
@@ -90,16 +90,12 @@ const Videos = (() => {
       ${sigue.length ? `<h2 class="vi-tit">Seguir viendo</h2><div class="vi-fila">${sigue.map(v => tarjeta(v)).join("")}</div>` : ""}
       ${mia.guardados.length ? `<h2 class="vi-tit">Para después</h2><div class="vi-fila">${mia.guardados.slice(0, 8).map(v => tarjeta(v)).join("")}</div>` : ""}
       <h2 class="vi-tit chico">Tus temas</h2><div class="vi-temas">${Object.entries(TEMAS).map(([k, t]) => `<button type="button" data-tema="${k}" aria-pressed="${!!mia.temas[k]}">${emoHtml(t[0])}${t[1]}</button>`).join("")}</div>${conTemas ? "" : '<div class="pt-acciones"><button type="button" class="btn-aero" data-v="listo" disabled>Mostrarme los cinco</button></div>'}
-      <p class="nota vi-pie">${f === "yt" ? "YouTube, por su puerta oficial y sin tu cuenta. Los anuncios que salgan los pone YouTube (sus reglas no dejan sacarlos): puedes seguir usando Aló! mientras pasan." : "Videos libres de PeerTube e Internet Archive: sin anuncios, y muchos se pueden descargar."} Lo que ves no sale de este equipo.</p></div>`;
+      <p class="nota vi-pie">${f === "yt" ? "YouTube sin tu cuenta y sin tope de búsquedas. El video se ve en su reproductor: si pone un anuncio, puedes seguir usando Aló! mientras pasa." : "Videos libres de PeerTube e Internet Archive: sin anuncios, y muchos se pueden descargar."} Lo que ves no sale de este equipo.</p></div>`;
     const c = q(".vi-cinco"); if (!c) return;
     try { const l = await paraTi(otros); if (n !== turno || !c.isConnected) return; c.innerHTML = l.length ? l.map((v, i) => tarjeta(v, !i)).join("") : '<p class="nota">Hoy no encontré videos nuevos de tus temas. Prueba con otros temas o con el buscador.</p>'; }
     catch (e) { if (n === turno && c.isConnected) c.innerHTML = `<p class="nota">⚠ ${esc(e.message)}</p>`; }
   }
-  const sinClave = () => (yt && yt.dueno ? `<div class="vi-guia"><h2 class="vi-tit">Falta una clave gratis (2 minutos, una sola vez)</h2><p>YouTube deja buscar sin cuenta, pero pide que cada servidor tenga su clave. No se paga, no pide tarjeta y no es tu contraseña.</p>
-      <ol class="pt-pasos"><li>Entra a <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> con cualquier cuenta de Google y crea un proyecto (ponle <i>Alo</i>).</li><li>Abre <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> y toca <b>Habilitar</b>.</li><li>En <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credenciales</a>: <b>Crear credenciales ▸ Clave de API</b>. Si pregunta, limítala a «YouTube Data API v3».</li><li>Pégala aquí:</li></ol>
-      <form class="vi-clave"><input name="clave" placeholder="AIza…" autocomplete="off" spellcheck="false" autocapitalize="none" aria-label="Clave de YouTube"><button type="submit" class="btn-aero">Activar</button><small role="alert"></small></form><p class="nota">Queda en tu servidor y sirve para todos los que lo usan. Mientras tanto: pega arriba cualquier enlace de YouTube, o usa <b>Sin anuncios</b>.</p></div>`
-    : `<div class="vi-guia"><h2 class="vi-tit">Buscar en YouTube</h2><p>${conServidor() ? (yt && yt.viejo ? "Tu servidor se está actualizando: vuelve en un rato." : "Falta que el dueño del servidor active la búsqueda (una vez, gratis): en Videos ▸ YouTube, desde su cuenta.") : "La búsqueda de YouTube necesita tu servidor de Aló!."} Igual puedes pegar arriba cualquier enlace de YouTube y se ve aquí.</p></div>`);
-  async function ponerClave(f) { const b = $("button", f), s = $("small", f); b.disabled = true; s.textContent = "Probándola…"; try { await Matrix.alo("POST", "/_alo/videos/clave", { clave: $("input", f).value.trim() }); await estadoYt(); mia.fuente = "yt"; guardar(); inicio(); App.toast({ titulo: "Videos", texto: "¡Listo! YouTube quedó activado para todo tu servidor." }); } catch (e) { b.disabled = false; s.textContent = "⚠ " + e.message; } }
+  const sinClave = () => `<div class="vi-guia">${Disquera.activarHtml("Busca en YouTube sin cuenta y sin tope")}<p class="nota">Mientras tanto, pega arriba cualquier enlace de YouTube, o usa <b>Sin anuncios</b>.</p></div>`;
   async function buscar(t, mas) {
     if (!t) return inicio(); const enl = VerAqui.leer(t); if (enl) { if (enl.de === "yt") return verVideo({ de: "yt", id: enl.id }); return VerAqui.abrir(enl); }
     soltar(); ver = null; const n = ++turno, f = fuente();
@@ -117,6 +113,7 @@ const Videos = (() => {
     if (d.no) { const v = mostrados.get(d.no); mia.no[v.canalId] = (mia.no[v.canalId] || 0) + 1; const h = mia.hoy[fuente()]; if (h) h.l = h.l.filter(x => clave(x) !== d.no); guardar(); b.closest(".vi-t").remove(); return App.toast({ mini: true, titulo: "Anotado", texto: "Menos de " + v.canal + ".", dura: 2500 }); }
     if (d.fuente) { mia.fuente = d.fuente; guardar(); const i = q(".vi-buscar input"), res = q(".vi-res"); return res && i.value.trim() ? buscar(i.value.trim()) : inicio(); }
     if (d.tema) { if (mia.temas[d.tema]) delete mia.temas[d.tema]; else mia.temas[d.tema] = 1; mia.hoy = {}; guardar(); b.setAttribute("aria-pressed", !!mia.temas[d.tema]); const l = q("[data-v=listo]"); if (l) l.disabled = !Object.keys(mia.temas).length; return; }
+    if ("activar" in d) return Disquera.activar(() => { const g = caja && q(".vi-guia"); if (g) g.outerHTML = sinClave(); }).then(estadoYt).then(() => { if (yt.clave && !ver) { mia.fuente = "yt"; guardar(); inicio(); } });
     if (d.v === "otros") return inicio(true); if (d.v === "inicio" || d.v === "listo") return inicio();
     if (ver && d.c) return ver.accion(d.c, b);
   }
@@ -159,7 +156,7 @@ const Videos = (() => {
       <div class="vi-mandos"><div class="wmp-linea vi-linea"><span class="wmp-cargado"></span><span class="vi-ab"></span><span class="wmp-hecho"></span><input type="range" class="wmp-buscar" min="0" max="1000" value="0" aria-label="Avanzar o retroceder"><span class="vi-puntos"></span></div>
         <div class="vi-bts"><span class="vi-reloj">0:00 / ${tiempo(v.seg)}</span><span class="vi-centro">${b("atras", G.atras, "Retroceder 10 s (J)")}<button type="button" class="wmp-play" data-c="play" title="Reproducir o pausar (K)" aria-label="Reproducir">${G.play}</button>${b("adel", G.adel, "Adelantar 10 s (L)")}${b("mudo", G.vol, "Silenciar (M)")}<input type="range" class="wmp-vol" min="0" max="100" value="${Almacen.leer("videosVol", 100)}" aria-label="Volumen"></span>
           <span class="vi-mas">${b("vel", "1×", "Velocidad (< y >)", "wmp-txt")}${b("ab", "A-B", "Repetir un pedazo: toca al principio y al final", "wmp-txt")}${b("marca", "🔖", "Marcar este momento (B)", "wmp-txt")}${v.de !== "yt" ? b("cal", "Auto", "Calidad", "wmp-txt") : ""}${b("dormir", "🌙", "Apagar solo", "wmp-txt")}${docDe(caja) === document && !esMovil() ? b("mini", "▣", "Chiquito en una esquina", "wmp-txt") : ""}${b("completa", G.completa, "Pantalla completa (F)")}</span></div></div>
-      <div class="vi-info"><h2>${esc(v.titulo || "Video")}</h2><p class="vi-canal">${esc(v.canal || "")}</p><div class="vi-acc"><button type="button" class="btn" data-c="gusta" aria-pressed="${!!ya.gusta}">👍 Me gusta</button><button type="button" class="btn" data-c="despues" aria-pressed="${mia.guardados.some(x => clave(x) === k)}">🕒 Para después</button><button type="button" class="btn" data-c="mandar">${glifo("g-enviar", "")} Mandar</button>${v.de !== "yt" ? `<button type="button" class="btn" data-c="bajar" hidden>⬇ Descargar</button>` : ""}<a class="vi-fuera" target="_blank" rel="noopener" href="${v.de === "yt" ? "https://www.youtube.com/watch?v=" + encodeURIComponent(v.id) : "#"}">${v.de === "yt" ? "Ver en YouTube" : "Ver en su página"}</a></div><div class="vi-marcas"></div><p class="vi-desc"></p></div></div>`;
+      <div class="vi-info"><h2>${esc(v.titulo || "Video")}</h2><p class="vi-canal">${esc(v.canal || "")}</p><div class="vi-acc"><button type="button" class="btn" data-c="gusta" aria-pressed="${!!ya.gusta}">👍 Me gusta</button><button type="button" class="btn" data-c="despues" aria-pressed="${mia.guardados.some(x => clave(x) === k)}">🕒 Para después</button><button type="button" class="btn" data-c="mandar">${glifo("g-enviar", "")} Mandar</button>${v.de === "yt" ? '<button type="button" class="btn" data-c="musica">🎵 A mi música</button>' : ""}${v.de !== "yt" ? `<button type="button" class="btn" data-c="bajar" hidden>⬇ Descargar</button>` : ""}<a class="vi-fuera" target="_blank" rel="noopener" href="${v.de === "yt" ? "https://www.youtube.com/watch?v=" + encodeURIComponent(v.id) : "#"}">${v.de === "yt" ? "Ver en YouTube" : "Ver en su página"}</a></div><div class="vi-marcas"></div><p class="vi-desc"></p></div></div>`;
     const pant = q(".vi-pantalla"), linea = q(".wmp-buscar"), dice = t => { const x = q(".vi-dice"); if (!x) return; x.textContent = t; x.hidden = false; clearTimeout(dice.t); dice.t = setTimeout(() => { x.hidden = true; }, 2600); };
     let arrastra = false, ab = [], cortes = [], cal = null, cualCal = 0, partio = false;
     const cambio = (que, dato) => {
@@ -175,7 +172,7 @@ const Videos = (() => {
     };
     const pintarMarcas = () => { const l = mia.marcas[k] || [], d = (ver && ver.motor && ver.motor.dur) || v.seg || 0, c = q(".vi-marcas"); if (!c) return; q(".vi-puntos").innerHTML = d ? l.map(x => `<i style="left:${x.s / d * 100}%"></i>`).join("") : ""; c.innerHTML = l.length ? `<h3>Tus marcas</h3>${l.map((x, i) => `<div><button type="button" class="vi-ir" data-c="ir" data-s="${x.s}">${tiempo(x.s)}</button><input type="text" value="${esc(x.txt || "")}" placeholder="Escribe una nota…" maxlength="160" data-nota="${i}" aria-label="Nota de ${tiempo(x.s)}"><button type="button" class="wmp-b" data-c="sacar" data-i="${i}" aria-label="Quitar">✕</button></div>`).join("")}` : ""; };
     const accion = (a, bt) => {
-      const m = ver.motor; if (!m && !["gusta", "despues", "mandar"].includes(a)) return; const d = m ? m.dur || v.seg || 0 : 0, salto = s => { m.ir(Math.max(0, Math.min(d ? d - 1 : 1e9, m.t + s))); dice((s > 0 ? "+" : "−") + Math.abs(s) + " s"); };
+      const m = ver.motor; if (a === "musica") { bt.disabled = true; dice("Bajando a tu música…"); return Disquera.bajarSuelta({ id: v.id, titulo: v.titulo || "", canal: v.canal || "" }).then(ok => { bt.disabled = false; if (ok) { bt.textContent = "✓ En tu música"; } }); } if (!m && !["gusta", "despues", "mandar"].includes(a)) return; const d = m ? m.dur || v.seg || 0 : 0, salto = s => { m.ir(Math.max(0, Math.min(d ? d - 1 : 1e9, m.t + s))); dice((s > 0 ? "+" : "−") + Math.abs(s) + " s"); };
       if (a === "play") { if (m.quieto) m.tocar(); else m.pausa(); } else if (a === "atras") salto(-10); else if (a === "adel") salto(10); else if (a === "atras5") salto(-5); else if (a === "adel5") salto(5); else if (a === "mudo") { m.mudo(!m.callado); cambio(); }
       else if (a === "ir") { m.ir(+bt.dataset.s); m.tocar(); } else if (a === "sacar") { mia.marcas[k].splice(+bt.dataset.i, 1); if (!mia.marcas[k].length) delete mia.marcas[k]; guardar(); pintarMarcas(); }
       else if (a === "vel") menuDe(bt, [.25, .5, .75, .9, 1, 1.1, 1.25, 1.5, 1.75, 2].concat(v.de === "yt" ? [] : [2.5, 3]).map(x => [String(x).replace(".", ",") + "×" + (x === 1 ? " (normal)" : ""), () => { m.vel(x); cambio(); }]));

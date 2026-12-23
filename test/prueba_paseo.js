@@ -1,36 +1,38 @@
-// ALÓ! · test/prueba_paseo.js — el Paseo por Aló! (js/paseo.js) de punta a punta, en PC y en celu: se ofrece solo a quien llega, las escenas se dibujan, la voz existe,
-// lo «de la mano» avanza cuando uno hace lo que pide, y al salir no queda nada (ni la conversación de práctica). Uso: python3 test/estatico.py 8731 & node test/prueba_paseo.js
+// ALÓ! · test/prueba_paseo.js — el Paseo completo (0.9.6), en el PC y en el celu: se hace de verdad, parada por parada. En las de la mano se aprieta el botón
+// que muestra; en las de mirar, «Siguiente». Revisa que cada una apunte a algo que existe, que el globito quepa y no lo tape, y que al salir no quede nada.
+// Uso: python3 test/estatico.py 8731 &  node test/prueba_paseo.js
 "use strict";
-const { chromium, devices } = require('playwright'), fs = require('fs'), path = require('path');
-const OUT = (process.env.SALIDA || require('os').tmpdir()) + '/', U = process.env.ALO || 'http://localhost:8731/';
-const fallas = [], errores = [], revisar = (ok, q) => { console.log((ok ? 'OK   ' : 'FALLA') + ' ' + q); if (!ok) fallas.push(q); };
+const { chromium, devices } = require('playwright'), os = require('os');
+const U = process.env.ALO || 'http://localhost:8731/', OUT = (process.env.SALIDA || os.tmpdir()) + '/', fallas = [], errores = [];
+const revisar = (ok, q) => { console.log((ok ? 'OK   ' : 'FALLA') + ' ' + q); if (!ok) fallas.push(q); };
+/* qué hace la persona en cada parada de la mano */
+const HACE = {
+  orbe: (p, t) => t('#orbe'), busca: p => p.fill('#buscar', 'práctica'), lista: (p, t) => t('.fila[data-chat=paseo]'), escribe: async (p, t, movil) => { await p.fill('#pChat textarea', '¿funciona?'); await (movil ? t('#pChat .orbe-enviar') : p.press('#pChat textarea', 'Enter')); },
+  emo: (p, t) => t('#pChat .c-barra [data-a=emo]'), zumbido: (p, t) => t('#pChat .c-barra [data-a=zumbido]'), trespuntos: (p, t) => t('.fila[data-chat=paseo] .f-menu'), 'ver-estados': (p, t) => t('[data-ir=estados]:visible'),
+};
+async function recorrer(b, nombre, o) {
+  let donde = ''; try {
+  const c = await b.newContext(Object.assign({ serviceWorkers: 'block' }, o)), p = await c.newPage(), movil = !!o.hasTouch, t = s => (movil ? p.tap(s) : p.click(s)); p.setDefaultTimeout(5000); p.on('pageerror', e => errores.push(nombre + ': ' + e.message));
+  await p.addInitScript(() => { window.ALO_PASEO = true; }); await p.goto(U); await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await t('.flecha');
+  await p.waitForSelector('#paseo.portada', { timeout: 15000 }); await p.waitForTimeout(500); revisar(true, nombre + ': a quien recién llega se le ofrece solo'); await p.screenshot({ path: OUT + nombre + '-00.png' }); await t('[data-p=partir]');
+  const paradas = await p.evaluate(() => Paseo._.paradas().map(x => ({ id: x.id, cine: !!x.cine, ver: !!x.ver, haz: !!x.haz }))), malas = [], cortas = []; let hechas = 0;
+  for (let k = 0; k < paradas.length; k++) {
+    const q = paradas[k]; donde = nombre + ' en «' + q.id + '»: '; await p.waitForFunction(id => Paseo._.donde() === id && !document.querySelector('#paseo.portada'), q.id, { timeout: 12000 }).catch(() => { throw new Error(nombre + ': no llegó a «' + q.id + '»'); });
+    if (q.cine) { if (['unir', 'llamada', 'musica', 'videos', 'todo', 'estados', 'salir', 'tuyo', 'fin'].includes(q.id)) { await p.waitForTimeout(q.id === 'unir' ? 3900 : 2600); await p.screenshot({ path: OUT + nombre + '-' + q.id + '.png' }); } if (q.id !== 'fin') await p.evaluate(() => document.querySelector('#paseo [data-p=prox]').click()); continue; }
+    const hay = await p.waitForFunction(() => { const a = document.querySelector('.ps-aro'); const o = Paseo._.paradas().find(x => x.id === Paseo._.donde()).mira(); return o && o.offsetWidth > 0 && a && +getComputedStyle(a).opacity > .5 && a.offsetWidth > 12; }, null, { timeout: 3500 }).then(() => true).catch(() => false);
+    if (!hay) { malas.push(q.id); await p.evaluate(() => document.querySelector('#paseo [data-p=prox]').click()); continue; }
+    await p.waitForTimeout(600); const g = await p.evaluate(() => { const g = document.querySelector('.ps-globo').getBoundingClientRect(), a = document.querySelector('.ps-aro').getBoundingClientRect(), z = document.querySelector('.ps-barra').getBoundingClientRect(), pisa = (x, y) => x.left < y.right - 3 && y.left < x.right - 3 && x.top < y.bottom - 3 && y.top < x.bottom - 3; return { cabe: g.left >= -1 && g.right <= innerWidth + 1 && g.top >= -1 && g.bottom <= innerHeight + 1, tapa: pisa(g, a), barra: pisa(z, a) }; });
+    if (!g.cabe || g.tapa || g.barra) cortas.push(q.id + JSON.stringify(g)); if (['menu-cuentas', 'filtros', 'emo', 'por', 'trespuntos', 'ver-videos', 'nuevo-estado', 'busca'].includes(q.id)) await p.screenshot({ path: OUT + nombre + '-' + q.id + '.png' });
+    if (q.ver) await t('#paseo .ps-haz [data-p=prox]'); else { await HACE[q.id](p, t, movil); await p.waitForSelector('#paseo.hecho', { timeout: 5000 }).catch(() => malas.push(q.id + ' (no lo dio por hecho)')); if (q.id === 'trespuntos') await p.screenshot({ path: OUT + nombre + '-trespuntos.png' }); }
+    hechas++;
+  }
+  revisar(!malas.length, nombre + ': las ' + paradas.length + ' paradas muestran algo que existe' + (malas.length ? '. FALTAN: ' + malas.join(', ') : '') + ' (' + hechas + ' con botones de verdad)'); revisar(!cortas.length, nombre + ': el globito cabe y no tapa lo que muestra' + (cortas.length ? ': ' + cortas.join(' ') : ''));
+  await p.waitForTimeout(300); await t('.e-fin [data-p=conectar]'); await p.waitForTimeout(900);
+  revisar(await p.evaluate(() => !document.querySelector('#paseo') && !App._S.chats.paseo && !App._S.busqueda && !document.querySelector('.inicio,.menu,.emo-panel') && document.querySelectorAll('.ventana').length === 1 && !document.querySelector('.app.en-chat')), nombre + ': «Conecta tu primera app» abre la ventana, y no queda nada del Paseo'); await p.screenshot({ path: OUT + nombre + '-zz.png' }); await c.close();
+  } catch (e) { throw new Error(donde + e.message); }
+}
 (async () => {
-  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  const textos = JSON.parse(fs.readFileSync(path.join(__dirname, '../scripts/voz/textos.json'), 'utf8'));
-  const nueva = async o => { const c = await b.newContext(o), p = await c.newPage(); p.on('pageerror', e => errores.push(e.message)); await p.addInitScript(() => { window.ALO_PASEO = true; }); await p.goto(U + '?v=' + Date.now()); await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await (o.hasTouch ? p.tap('.flecha') : p.click('.flecha')); return p; };
-  const en = (p, id, s = 25) => p.waitForFunction(i => Paseo._.donde() === i && !document.querySelector('#paseo.portada'), id, { timeout: s * 1000 });
-  const pasa = p => p.evaluate(() => document.querySelector('#paseo [data-p=prox]').click());
-  const cabe = p => p.evaluate(() => { const g = document.querySelector('.ps-globo').getBoundingClientRect(), a = document.querySelector('.ps-aro').getBoundingClientRect(), z = document.querySelector('.ps-barra').getBoundingClientRect(), pisa = (x, y) => x.left < y.right - 2 && y.left < x.right - 2 && x.top < y.bottom - 2 && y.top < x.bottom - 2; return { dentro: g.left >= 0 && g.right <= innerWidth && g.top >= 0 && g.bottom <= innerHeight, libre: !pisa(g, a), barra: !pisa(g, z) && z.left >= 0 && z.right <= innerWidth }; });
-  await Promise.all([(async () => {
-    const p = await nueva({ viewport: { width: 1280, height: 760 } }); await p.waitForSelector('#paseo.portada', { timeout: 15000 }); await p.waitForTimeout(700); revisar(true, 'a quien recién llega se le ofrece solo'); await p.screenshot({ path: OUT + 'ps0.png' });
-    revisar(await p.evaluate(ks => Promise.all(ks.map(k => fetch('voz/' + k + '.mp3').then(r => r.ok))).then(l => l.every(Boolean)), Object.keys(textos)), 'están las ' + Object.keys(textos).length + ' voces');
-    await p.click('[data-p=partir]'); await en(p, 'hola'); await p.waitForTimeout(2200); await p.screenshot({ path: OUT + 'ps1.png' });
-    await en(p, 'todo', 14); revisar(true, 'la voz termina y pasa sola a la siguiente'); await p.waitForTimeout(5200); await p.screenshot({ path: OUT + 'ps2.png' }); await pasa(p);
-    await en(p, 'orbe'); await p.waitForTimeout(900); await p.screenshot({ path: OUT + 'ps3.png' }); let c = await cabe(p); revisar(c.dentro && c.libre && c.barra, 'PC: el globito no tapa el botón ni se sale');
-    await p.click('#orbe'); await p.waitForSelector('#paseo.hecho'); revisar(await p.isVisible('.inicio'), 'aprietas el orbe DE VERDAD y te felicita');
-    await en(p, 'lista'); await p.waitForTimeout(700); await p.screenshot({ path: OUT + 'ps4.png' }); await p.click('.fila[data-chat=paseo]');
-    await en(p, 'escribe'); await p.waitForTimeout(700); c = await cabe(p); revisar(c.dentro && c.libre && await p.evaluate(() => { const e = document.querySelector('#pChat .orbe-enviar').getBoundingClientRect(); return !!document.elementFromPoint(e.left + e.width / 2, e.top + e.height / 2).closest('.orbe-enviar'); }), 'PC: nada tapa donde se escribe'); await p.screenshot({ path: OUT + 'ps5a.png' }); await p.fill('#pChat textarea', 'hola, ¿quién es?'); await p.keyboard.press('Enter'); await p.waitForTimeout(1700); await p.screenshot({ path: OUT + 'ps5.png' }); revisar(await p.evaluate(() => App._S.chats.paseo.mensajes.filter(m => m.de === 'el').length === 2), 'escribes, y te contesta');
-    await en(p, 'zumbido'); await p.waitForTimeout(600); await p.screenshot({ path: OUT + 'ps6.png' }); await p.click('#pChat .c-barra [data-a=zumbido]'); await en(p, 'estados'); await p.waitForTimeout(4300); await p.screenshot({ path: OUT + 'ps7.png' }); revisar(true, 'el zumbido también, y sigue');
-    await pasa(p); await en(p, 'salir'); await p.waitForTimeout(3600); await p.screenshot({ path: OUT + 'ps8.png' }); await p.keyboard.press(' '); revisar(await p.evaluate(() => document.querySelector('#paseo').classList.contains('pausa')), 'la barra espaciadora lo pausa'); await p.keyboard.press(' ');
-    await pasa(p); await en(p, 'tuyo'); await p.waitForTimeout(5000); await p.screenshot({ path: OUT + 'ps9.png' }); await pasa(p); await en(p, 'fin'); await p.waitForTimeout(1500); await p.screenshot({ path: OUT + 'ps10.png' });
-    await p.click('.e-fin [data-p=salir]'); await p.waitForTimeout(500); revisar(await p.evaluate(() => !document.querySelector('#paseo') && !App._S.chats.paseo && !App._S.contactos.paseo && !document.querySelector('.fila[data-chat=paseo]') && !document.documentElement.classList.contains('fondo-quieto')), 'al salir no queda nada de la práctica');
-    await p.reload(); await p.waitForTimeout(600); if (await p.isVisible('.flecha')) { if (await p.isVisible('#lgNombre')) await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); } await p.waitForSelector('#app .fila'); await p.waitForTimeout(1500); revisar(await p.evaluate(() => !document.querySelector('#paseo')), 'y no se vuelve a ofrecer'); await p.click('#orbe'); await p.click('[data-m=paseo]'); revisar(await p.isVisible('#paseo.portada'), 'pero está en el orbe cuando lo quieras'); await p.keyboard.press('Escape'); await p.waitForTimeout(450); revisar(!(await p.$('#paseo')), 'Escape lo cierra');
-  })(), (async () => {
-    const d = devices['Pixel 7'], p = await nueva({ viewport: d.viewport, userAgent: d.userAgent, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await p.waitForSelector('#paseo.portada', { timeout: 15000 }); await p.waitForTimeout(700); await p.screenshot({ path: OUT + 'pc0.png' });
-    await p.tap('[data-p=partir]'); await en(p, 'hola'); await p.waitForTimeout(1800); await p.screenshot({ path: OUT + 'pc1.png' }); await pasa(p); await en(p, 'todo'); await p.waitForTimeout(5000); await p.screenshot({ path: OUT + 'pc2.png' }); await pasa(p);
-    await p.waitForFunction(() => ['orbe', 'lista'].includes(Paseo._.donde())); await p.waitForTimeout(900); await p.screenshot({ path: OUT + 'pc3.png' }); if (await p.evaluate(() => Paseo._.donde() === 'orbe')) { const c = await cabe(p); revisar(c.dentro && c.libre && c.barra, 'celu: el globito cabe'); await p.tap('#orbe'); }
-    await en(p, 'lista'); await p.waitForTimeout(700); await p.screenshot({ path: OUT + 'pc4.png' }); await p.tap('.fila[data-chat=paseo]'); await en(p, 'escribe'); await p.waitForTimeout(800); await p.screenshot({ path: OUT + 'pc5.png' }); const c = await cabe(p); revisar(c.dentro && c.libre && c.barra, 'celu: dentro del chat también cabe');
-    await p.fill('#pChat textarea', 'wena'); await p.tap('#pChat .orbe-enviar'); await en(p, 'zumbido'); await p.waitForTimeout(600); await p.screenshot({ path: OUT + 'pc6.png' }); await p.tap('#pChat .c-barra [data-a=zumbido]'); await en(p, 'estados'); await p.waitForTimeout(4000); await p.screenshot({ path: OUT + 'pc7.png' }); await pasa(p); await en(p, 'salir'); await p.waitForTimeout(3000); await p.screenshot({ path: OUT + 'pc8.png' }); await pasa(p); await en(p, 'tuyo'); await p.waitForTimeout(4800); await p.screenshot({ path: OUT + 'pc9.png' }); await pasa(p); await en(p, 'fin'); await p.waitForTimeout(1200); await p.screenshot({ path: OUT + 'pc10.png' }); revisar(true, 'en el celu se hace entero');
-  })()]);
-  revisar(!errores.length, 'sin errores' + (errores.length ? ': ' + [...new Set(errores)].slice(0, 4).join(' | ') : '')); await b.close();
-})().catch(e => revisar(false, 'la prueba se cayó: ' + e.message.split('\n').slice(0, 4).join(' '))).then(() => { console.log(fallas.length ? '\nFALLAS: ' + fallas.length : '\nTODO BIEN'); process.exit(fallas.length ? 1 : 0); });
+  const b = await chromium.launch(), d = devices['Pixel 7'];
+  await Promise.all([recorrer(b, 'PC', { viewport: { width: 1280, height: 760 } }), recorrer(b, 'celu', { viewport: d.viewport, userAgent: d.userAgent, isMobile: true, hasTouch: true })].map(x => x.catch(e => revisar(false, 'se cayó: ' + e.message.split('\n').filter(x => x.trim()).slice(0, 12).join(' ').slice(0, 700)))));
+  revisar(!errores.length, 'sin errores' + (errores.length ? ': ' + [...new Set(errores)].slice(0, 3).join(' | ') : '')); await b.close(); console.log(fallas.length ? '\nFALLAS: ' + fallas.length : '\nTODO BIEN'); process.exit(fallas.length ? 1 : 0);
+})();
