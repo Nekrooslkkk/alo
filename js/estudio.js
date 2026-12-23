@@ -175,7 +175,7 @@ const Estudio = (() => {
     const mia = () => caja === el && (vista === "estudio" || vista === "letra") && api.vista() === vista;
     el.addEventListener("pointerdown", e => { const r = e.target.closest(".es-ruedita"); if (!r || !mia()) return; e.preventDefault(); r.focus(); r.setPointerCapture(e.pointerId); const y = e.clientY, x = e.clientX, v = A[r.dataset.k], rango = +r.dataset.max - +r.dataset.min; const mueve = ev => poner(r.dataset.k, redondea(v + ((y - ev.clientY) + (ev.clientX - x)) / 170 * rango, r), r), fin = () => { r.removeEventListener("pointermove", mueve); r.removeEventListener("pointerup", fin); r.removeEventListener("pointercancel", fin); }; r.addEventListener("pointermove", mueve); r.addEventListener("pointerup", fin); r.addEventListener("pointercancel", fin); });
     el.addEventListener("dblclick", e => { const r = e.target.closest(".es-ruedita"); if (r) poner(r.dataset.k, NORMAL[r.dataset.k], r); });
-    el.addEventListener("wheel", e => { const r = e.target.closest(".es-ruedita"); if (!r || document.activeElement !== r) return; e.preventDefault(); poner(r.dataset.k, redondea(A[r.dataset.k] + (e.deltaY < 0 ? 1 : -1) * +r.dataset.paso, r), r); }, { passive: false });
+    el.addEventListener("wheel", e => { const r = e.target.closest(".es-ruedita"); if (!r || docDe(r).activeElement !== r) return; e.preventDefault(); poner(r.dataset.k, redondea(A[r.dataset.k] + (e.deltaY < 0 ? 1 : -1) * +r.dataset.paso, r), r); }, { passive: false });
     el.addEventListener("keydown", e => { const r = e.target.closest(".es-ruedita"), d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (r && d) { e.preventDefault(); poner(r.dataset.k, redondea(A[r.dataset.k] + d * +r.dataset.paso, r), r); } });
     el.addEventListener("input", e => { const i = e.target.dataset.eq; if (i == null) return; A.eq[+i] = +e.target.value; e.target.style.setProperty("--v", (A.eq[+i] + 12) / 24); puesta = "Mío"; aplicar(); });
     el.addEventListener("change", e => { if (e.target.dataset.es === "oirme") G.oirme = e.target.checked; else if (e.target.tagName === "SELECT" && PUESTAS[e.target.value]) { puesta = e.target.value; A.eq = PUESTAS[puesta].slice(); aplicar(); pintar(true); } });
@@ -197,7 +197,7 @@ const Estudio = (() => {
       else if (q === "marcar") { L.modo = "marcar"; L.sig = 0; p.letra.forEach(x => { x.t = null; }); pintar(true); if (m) { m.currentTime = 0; m.play().catch(() => {}); } }
       else if (q === "toca") tocaVerso(p);
     });
-    document.addEventListener("keydown", e => { if (e.code === "Space" && L.modo === "marcar" && vista === "letra" && caja && caja.isConnected && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); tocaVerso(api.pista()); } });
+    Afuera.enTodos(d => d.addEventListener("keydown", e => { if (e.code === "Space" && L.modo === "marcar" && vista === "letra" && caja && caja.isConnected && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); tocaVerso(api.pista()); } }));
     pintar(true);
   }
   /* al cambiar de canción: el pedazo que se repetía ya no vale; lo demás se queda como lo dejaste */

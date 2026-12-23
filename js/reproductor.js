@@ -291,7 +291,7 @@ const Reproductor = (() => {
     if (!videoEl) {
       videoEl = document.createElement("video");
       videoEl.id = "repVideo"; videoEl.playsInline = true; videoEl.hidden = true;
-      videoEl.addEventListener("dblclick", () => { try { (document.fullscreenElement ? document.exitFullscreen() : videoEl.requestFullscreen()).catch(() => {}); } catch (e) { /* no se puede */ } });
+      videoEl.addEventListener("dblclick", () => { try { const d = docDe(videoEl); (d.fullscreenElement ? d.exitFullscreen() : videoEl.requestFullscreen()).catch(() => {}); } catch (e) { /* no se puede */ } });
       enlazarEventosMedio(videoEl);
     }
     const hueco = contVentana && $("#repCaratula", contVentana);
@@ -939,7 +939,7 @@ const Reproductor = (() => {
     pop.style.left = Math.max(6, Math.min(r.left - 120, docActivo().defaultView.innerWidth - pop.offsetWidth - 8)) + "px";
     pop.style.top = Math.min(r.bottom + 4, docActivo().defaultView.innerHeight - pop.offsetHeight - 8) + "px";
     const cerrar = ev => { if (!ev.target.closest(".rep-pop")) { pop.remove(); document.removeEventListener("click", cerrar, true); } };
-    setTimeout(() => document.addEventListener("click", cerrar, true), 0);
+    setTimeout(() => docDe(pop).addEventListener("click", cerrar, true), 0);
     pop.addEventListener("click", ev => {
       const b = ev.target.closest("[data-pl]");
       if (!b) return;

@@ -9,6 +9,7 @@
 "use strict";
 const Fondo = (() => {
   let cv = null, hilo = null, pintor = null, raf = 0, ultimo = 0, quieto = false, sinMirar = false;
+  const pesados = new Set(); /* 0.9.3 · quién necesita la tarjeta de video para él solo (el mapa) */
   const raiz = document.documentElement;
   const movil = () => window.matchMedia("(max-width: 760px)").matches;
   const poco = () => movil() || (navigator.hardwareConcurrency || 4) <= 4;
@@ -71,7 +72,7 @@ const Fondo = (() => {
     pintor.dibujar(performance.now());
   }
 
-  const puede = () => !document.hidden && !liviano() && !quieto && !sinMirar;
+  const puede = () => !document.hidden && !liviano() && !quieto && !sinMirar && !pesados.size;
   /* sin hilo aparte (navegadores viejos): se dibuja aquí, más espaciado */
   function bucle(t) {
     raf = 0;
@@ -89,12 +90,13 @@ const Fondo = (() => {
   /* congelar: el celular no gasta batería animando lo que la app tapa */
   function congelar(on) {
     quieto = !!on;
-    raiz.classList.toggle("fondo-quieto", quieto || sinMirar);
+    raiz.classList.toggle("fondo-quieto", quieto || sinMirar || !!pesados.size);
     actualizar();
   }
   /* 0.9.2 · estás en otro programa: el fondo se queda quieto donde iba, y sigue apenas vuelves. Medido en el PC de Vicente: se gastaba 2/3 de un
      núcleo dibujando algo que nadie miraba */
-  function mirar(on) { if (sinMirar === !on) return; sinMirar = !on; raiz.classList.toggle("fondo-quieto", quieto || sinMirar); actualizar(); }
+  function ceder(quien, on) { pesados[on ? "add" : "delete"](quien); raiz.classList.toggle("fondo-quieto", quieto || sinMirar || !!pesados.size); actualizar(); }
+  function mirar(on) { if (sinMirar === !on) return; sinMirar = !on; raiz.classList.toggle("fondo-quieto", quieto || sinMirar || !!pesados.size); actualizar(); }
   /* ¿el equipo aguanta la animación? cuenta los cuadros por segundo un par de segundos */
   function medirFluidez(cb, ms = 2400) {
     if (document.hidden || liviano() || quieto) return cb(60);
@@ -103,5 +105,5 @@ const Fondo = (() => {
     const paso = t => { n++; if (t - ini < ms) requestAnimationFrame(paso); else cb(n / ((t - ini) / 1000)); };
     requestAnimationFrame(paso);
   }
-  return { montar, congelar, mirar, quieto: () => !puede(), medirFluidez, enHilo: () => !!hilo, _CINTAS: Pintor.CINTAS, _MALLAS: Pintor.MALLAS, dibujar: () => (hilo ? enviar({ tipo: "tema", oscuro: oscuro(), poco: poco() }) : pintor && pintor.dibujar(performance.now())) };
+  return { montar, congelar, mirar, ceder, quieto: () => !puede(), medirFluidez, enHilo: () => !!hilo, _CINTAS: Pintor.CINTAS, _MALLAS: Pintor.MALLAS, dibujar: () => (hilo ? enviar({ tipo: "tema", oscuro: oscuro(), poco: poco() }) : pintor && pintor.dibujar(performance.now())) };
 })();

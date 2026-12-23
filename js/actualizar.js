@@ -136,9 +136,8 @@ const Actualizar = (() => {
     window.AloApkLista = (v, sola) => { if (sola) { const b = $("#btnActualizar"); if (b) b.remove(); } if (pend && pend.que === "apk" && pend.sola && !sola) pend = null; hay("apk", v, { sola }); };
     window.AloApkFalla = t => App.anotarError("actualizar la APK: " + t);
     window.AloHayInstalador = () => {}; /* lo reemplaza lo de arriba */
-    document.addEventListener("keydown", () => { tecla = Date.now(); }, true);
-    document.addEventListener("input", () => { tecla = Date.now(); }, true);
-    ["pointerdown", "pointermove", "wheel", "touchmove"].forEach(t => document.addEventListener(t, () => { dedo = Date.now(); }, { passive: true, capture: true }));
+    Afuera.enTodos(d => { d.addEventListener("keydown", () => { tecla = Date.now(); }, true); d.addEventListener("input", () => { tecla = Date.now(); }, true); });
+    ["pointerdown", "pointermove", "wheel", "touchmove"].forEach(t => Afuera.enTodos(d => d.addEventListener(t, () => { dedo = Date.now(); }, { passive: true, capture: true })));
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") revisar(); });
     setTimeout(revisar, 3000);
     setInterval(revisar, REVISA);

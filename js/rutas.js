@@ -44,7 +44,7 @@ const Rutas = (() => {
 
   /* ---------- lo tuyo (se queda en este equipo) ---------- */
   const mio = { get: (k, d) => Almacen.leer("rutas." + k, d), set: (k, v) => Almacen.escribir("rutas." + k, v) };
-  const recordar = l => { if (!l.nom || l.tipo === "yo") return; const c = l => ({ nom: l.nom, sub: l.sub || "", lat: l.lat, lon: l.lon }); mio.set("ultimos", [c(l)].concat(mio.get("ultimos", []).filter(x => x.nom !== l.nom)).slice(0, 6)); };
+  const recordar = l => { if (!l.nom || l.tipo === "yo" || l.tipo === "mio") return; const c = l => ({ nom: l.nom, sub: l.sub || "", lat: l.lat, lon: l.lon }); mio.set("ultimos", [c(l)].concat(mio.get("ultimos", []).filter(x => x.nom !== l.nom)).slice(0, 6)); };
 
   const E = { mapa: null, listo: false, vista: "inicio", A: null, B: null, modo: mio.get("modo", "micro"), hora: null, res: {}, op: 0, abierta: -1, yo: null, viaje: null, juntar: [], turno: 0 };
   let caja = null;
@@ -53,14 +53,14 @@ const Rutas = (() => {
   /* ---------- la ventana ---------- */
   function abrir(o = {}) {
     if (o.a) { E.B = Object.assign({ nom: "El lugar" }, o.a); E.A = null; E.vista = "rutas"; }
-    if (caja && document.contains(caja)) { Ventanas.enfocar("rutas"); if (o.a) { mostrar(); buscarRutas(); } return; }
+    if (caja && caja.isConnected) { /* isConnected y no document.contains(): en Windows vive en otra ventana */ Ventanas.enfocar("rutas"); if (o.a) { mostrar(); buscarRutas(); } return; }
     Ventanas.abrir({ id: "rutas", titulo: "Mapa de Aló!", icono: glifo("g-lugar", ""), ancho: Math.min(1180, innerWidth - 40), alto: Math.min(780, innerHeight - 40), clase: "v-rutas", contenido: c => {
-      hoja("css/rutas.css"); caja = c; c.classList.add("rt");
+      hoja("css/rutas.css"); Afuera.vestir(docDe(c), "css/rutas.css?v=" + VERSION); caja = c; c.classList.add("rt"); Fondo.ceder("mapa", true);
       const carga = Cargas.crear({ de: "nube", a: esMovil() ? "celu" : "pc", vuelan: ["alo"], titulo: "Trayendo el mapa de la Región Metropolitana", nota: "Es una sola vez: después abre al tiro y funciona sin internet." });
       const tapa = nodo('<div class="rt-carga"></div>'); tapa.appendChild(carga.el); c.appendChild(tapa);
       alCargar = x => carga.poner({ hecho: Math.min(x.hecho, x.total), total: x.total, unidad: "bytes" });
       partir(c, o).then(() => { tapa.remove(); alCargar = () => {}; }).catch(e => { carga.falla("No se pudo traer el mapa"); carga.poner({ nota: navigator.onLine === false ? "Parece que no hay internet. La primera vez se necesita; después no." : e.message }); if (typeof console !== "undefined") console.warn("mapa:", e); tapa.appendChild(nodo('<button type="button" class="btn-aero">Probar de nuevo</button>')).onclick = () => { Ventanas.cerrar("rutas"); setTimeout(() => abrir(o), 60); }; });
-    }, alCerrar: () => { parar(); if (E.mapa) E.mapa.remove(); E.mapa = null; caja = null; if (E.ojo) navigator.geolocation.clearWatch(E.ojo); E.ojo = 0; } });
+    }, alCerrar: () => { Fondo.ceder("mapa", false); parar(); if (E.mapa) E.mapa.remove(); E.mapa = null; E.listo = false; caja = null; if (E.ojo) navigator.geolocation.clearWatch(E.ojo); E.ojo = 0; } });
   }
   const guion = src => new Promise((si, no) => { if ($$("script").some(s => s.dataset.rt === src)) return si(); const s = document.createElement("script"); s.dataset.rt = src; s.src = src + "?v=" + VERSION; s.onload = si; s.onerror = () => { s.remove(); no(new Error("no se pudo abrir " + src)); }; document.head.appendChild(s); });
   const hoja = href => { if (!$(`link[data-rt="${href}"]`)) { const l = document.createElement("link"); l.rel = "stylesheet"; l.dataset.rt = href; l.href = href + "?v=" + VERSION; document.head.appendChild(l); } };
@@ -75,17 +75,19 @@ const Rutas = (() => {
       const pm = new pmtiles.PMTiles({ getKey: () => "santiago", getBytes: async (d, l, s) => ({ data: await trozos.pedir(d, l, s) }) }), pr = new pmtiles.Protocol();
       pr.add(pm); maplibregl.addProtocol("pmtiles", pr.tile); maplibregl.addProtocol("glifo", EstiloMapa.protocoloGlifos(glifos));
     }
-    if (!document.contains(c)) return;
+    if (!c.isConnected) return;
+    const doc = docDe(c); Afuera.prestarRaton(doc);
+    await Promise.all(["css/rutas.css", "js/mapa/lib/maplibre-gl.css"].map(h => Afuera.vestir(doc, h + "?v=" + VERSION)));
     c.insertAdjacentHTML("afterbegin", `<div class="rt-mapa"></div>
       <div class="rt-guia" hidden></div>
       <section class="rt-panel" aria-label="Buscar y rutas"><form class="rt-buscar" role="search"><span class="rt-lupa">${glifo("g-buscar", "")}</span><input type="search" enterkeyhint="search" autocomplete="off" placeholder="¿A dónde vamos?" aria-label="Buscar un lugar, una dirección, un cruce o una micro"><button type="button" class="rt-atras" aria-label="Volver" title="Volver" hidden>${glifo("g-x", "")}</button></form><div class="rt-cuerpo" aria-live="polite"></div></section>
       <div class="rt-mandos"><button type="button" data-z="1" aria-label="Acercar" title="Acercar">+</button><button type="button" data-z="-1" aria-label="Alejar" title="Alejar">−</button><button type="button" data-z="yo" class="rt-yo" aria-label="Dónde estoy" title="Dónde estoy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2.200"/><circle cx="12" cy="12" r="6.200" fill="none" stroke="currentColor" stroke-width="2.200"/><circle cx="12" cy="12" r="2.600" fill="currentColor"/></svg></button></div>`);
     const est = tema(), ult = mio.get("vista", null);
-    E.mapa = new maplibregl.Map({ container: $r(".rt-mapa"), style: est, center: ult ? ult.c : CENTRO, zoom: ult ? ult.z : 11.5, minZoom: 7, maxZoom: 19, maxBounds: [[-73.2, -35.3], [-68.4, -31.9]], attributionControl: false, dragRotate: false, pitchWithRotate: false, fadeDuration: 0, localIdeographFontFamily: "sans-serif" });
-    E.mapa.touchZoomRotate.disableRotation();
+    E.mapa = new maplibregl.Map({ container: $r(".rt-mapa"), style: est, center: ult ? ult.c : CENTRO, zoom: ult ? ult.z : 11.5, minZoom: 7, maxZoom: 19, maxBounds: [[-73.2, -35.3], [-68.4, -31.9]], attributionControl: false, dragRotate: false, pitchWithRotate: false, fadeDuration: 0, trackResize: false, validateStyle: false, crossSourceCollisions: false, renderWorldCopies: false, maxTileCacheZoomLevels: 7, pixelRatio: Math.min(vistaDe(c).devicePixelRatio || 1, document.documentElement.classList.contains("liviano") ? 1 : 2), localIdeographFontFamily: "sans-serif" });
+    E.mapa.touchZoomRotate.disableRotation(); E.mapa.scrollZoom.setWheelZoomRate(1 / 300);
     E.mapa.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     E.mapa.on("styleimagemissing", ev => { if (!E.mapa.hasImage(ev.id)) E.mapa.addImage(ev.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
-    E.mapa.on("moveend", () => { const p = E.mapa.getCenter(); mio.set("vista", { c: [p.lng, p.lat], z: E.mapa.getZoom() }); });
+    E.mapa.on("moveend", () => { const p = E.mapa.getCenter(); mio.set("vista", { c: [p.lng, p.lat], z: E.mapa.getZoom() }); verNumeros(); });
     E.mapa.on("click", clicMapa);
     eventos(c);
     await Promise.all([cerebro.then(x => { E.info = x; }), new Promise(ok => E.mapa.once("load", ok))]);
@@ -100,15 +102,15 @@ const Rutas = (() => {
   async function guardarTodo() {
     const red = navigator.connection || {};
     if (!trozos || trozos.guardado() || red.saveData || red.type === "cellular" || mio.get("sinGuardar", false)) return;
-    await new Promise(ok => setTimeout(ok, 12000));
-    try { await Guardado.traer(BASE + "santiago.pmtiles"); await trozos.mirar(); if (E.vista === "inicio") mostrar(); } catch (e) { /* se intenta la próxima vez */ }
+    await new Promise(ok => setTimeout(ok, 2500)); /* mientras no esté guardado, cada pedazo del mapa se pide por internet: por eso se sentía lento */
+    try { await pedir("todosLosNumeros").catch(() => {}); await Guardado.traer(BASE + "santiago.pmtiles"); await trozos.mirar(); if (E.vista === "inicio") mostrar(); } catch (e) { /* se intenta la próxima vez */ }
   }
 
   /* ---------- las capas propias ---------- */
   const VACIO = { type: "FeatureCollection", features: [] };
   function capas() {
     const m = E.mapa, f = (id, data) => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data }); }, borde = oscuro() ? "#05080c" : "#ffffff";
-    f("metro", E.dibujo.metro); f("paraderos", E.dibujo.paraderos); f("otras", VACIO); f("ruta", VACIO); f("puntos", VACIO); f("cerradas", cerradasGeo());
+    f("metro", E.dibujo.metro); f("paraderos", E.dibujo.paraderos); f("otras", VACIO); f("ruta", VACIO); f("puntos", VACIO); f("cerradas", cerradasGeo()); f("numeros", VACIO);
     const l = x => { if (!m.getLayer(x.id)) m.addLayer(x); }, redonda = { "line-cap": "round", "line-join": "round" };
     l({ id: "metro", type: "line", source: "metro", layout: redonda, paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.5, 13, 4, 17, 7], "line-opacity": .75 } });
     l({ id: "otras", type: "line", source: "otras", layout: redonda, paint: { "line-color": oscuro() ? "#8b97a5" : "#7d8a98", "line-width": 6, "line-opacity": .7 } });
@@ -119,13 +121,25 @@ const Rutas = (() => {
     l({ id: "cerradas", type: "circle", source: "cerradas", paint: { "circle-radius": 8, "circle-color": "#d8202e", "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
     l({ id: "paraderos", type: "circle", source: "paraderos", minzoom: 14.3, filter: ["==", ["get", "t"], 0], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 14.3, 2.5, 18, 7], "circle-color": "#1d74d6", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
     l({ id: "estaciones", type: "circle", source: "paraderos", minzoom: 10.5, filter: ["!=", ["get", "t"], 0], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10.5, 2.5, 15, 7], "circle-color": "#fff", "circle-stroke-color": "#c8102e", "circle-stroke-width": 2.5 } });
+    l({ id: "numeros", type: "symbol", source: "numeros", minzoom: 16.5, layout: { "text-field": ["get", "n"], "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 16.5, 9.5, 19, 13], "text-padding": 1 }, paint: { "text-color": oscuro() ? "#a9c3dc" : "#5a6673", "text-halo-color": oscuro() ? "#0b1520" : "#fff", "text-halo-width": 1.3 } });
     l({ id: "est-nom", type: "symbol", source: "paraderos", minzoom: 13, filter: ["!=", ["get", "t"], 0], layout: { "text-field": ["get", "n"], "text-font": ["Noto Sans Medium"], "text-size": 12, "text-offset": [0, 1.1], "text-anchor": "top" }, paint: { "text-color": oscuro() ? "#ffd8dc" : "#8c0b1f", "text-halo-color": oscuro() ? "#0b1520" : "#fff", "text-halo-width": 1.6 } });
+  }
+  /* de cerca se ven los números de las casas: así se comprueba a ojo que la dirección está bien */
+  let numT = 0;
+  function verNumeros() {
+    clearTimeout(numT); numT = setTimeout(async () => {
+      if (!E.mapa || !E.listo) return;
+      if (E.mapa.getZoom() < 16.6) { if (E.conNumeros) { poner("numeros", []); E.conNumeros = false; } return; }
+      const b = E.mapa.getBounds(), l = await pedir("numerosEn", { o: b.getWest(), e: b.getEast(), s: b.getSouth(), n: b.getNorth() }).catch(() => []);
+      E.conNumeros = true; poner("numeros", l.map(x => ({ type: "Feature", properties: { n: x[0] }, geometry: { type: "Point", coordinates: [x[1], x[2]] } })));
+    }, 220);
   }
   const cerradasGeo = () => ({ type: "FeatureCollection", features: mio.get("cerradas", []).map((c, i) => ({ type: "Feature", properties: { i }, geometry: { type: "Point", coordinates: [c.lon, c.lat] } })) });
   const poner = (id, f) => { const s = E.mapa && E.mapa.getSource(id); if (s) s.setData({ type: "FeatureCollection", features: f }); };
   const linea = (c, p) => ({ type: "Feature", properties: p || {}, geometry: { type: "LineString", coordinates: c } });
   const marcas = {};
   function marca(k, l, clase) { if (marcas[k]) { marcas[k].remove(); delete marcas[k]; } if (l && E.mapa) marcas[k] = new maplibregl.Marker({ element: nodo(`<span class="rt-marca ${clase || k}"><i></i></span>`), anchor: clase === "pin" || k === "B" ? "bottom" : "center" }).setLngLat([l.lon, l.lat]).addTo(E.mapa); return marcas[k]; }
+  const movible = m => { m.setDraggable(true); m.getElement().classList.add("movible"); };
   function encuadrar(p) {
     if (!p.length) return;
     const b = new maplibregl.LngLatBounds(p[0], p[0]); p.forEach(q => b.extend(q));
@@ -133,40 +147,101 @@ const Rutas = (() => {
     E.mapa.fitBounds(b, { padding: mv ? { top: 90, left: 40, right: 60, bottom: Math.min(t.height * .5, 380) } : { top: 60, bottom: 60, right: 80, left: Math.min(430, t.width * .5) }, maxZoom: 16.5, duration: 600 });
   }
 
+  /* ---------- tus lugares: Casa, Trabajo y los que quieras (se quedan en este equipo) ---------- */
+  const DIB = {
+    casa: ["Casa", "#c9421d", "M16 4 3 15.500h4V28h7v-8h4v8h7V15.500h4z"], trabajo: ["Trabajo", "#1d6fb8", "M12 5h8a2 2 0 0 1 2 2v3h5a2 2 0 0 1 2 2v5H18v-2h-4v2H3v-5a2 2 0 0 1 2-2h5V7a2 2 0 0 1 2-2zm0 5h8V7h-8zM3 19h11v2h4v-2h11v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],
+    estudio: ["Estudio", "#7a3fb0", "M16 5 1 12l15 7 11-5.200V22h2V12zM7 17v6c2 3 5 4 9 4s7-1 9-4v-6l-9 4.200z"], amor: ["Pareja", "#d61f5a", "M16 28C6 20 3 16 3 11.500A6.500 6.500 0 0 1 16 9a6.500 6.500 0 0 1 13 2.500C29 16 26 20 16 28z"],
+    familia: ["Familia", "#2f9e1a", "M10 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm12 0a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-6 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2 27c0-7 3-12 8-12 1 0 2 .3 3 .8a5 5 0 0 0 .3 5.700C11 23 10 25 10 27zm28 0h-8c0-2-1-4-3.300-5.500a5 5 0 0 0 .3-5.700c1-.5 2-.8 3-.8 5 0 8 5 8 12zM12 27c0-3 1.500-5 4-5s4 2 4 5z"],
+    cancha: ["Cancha", "#11885c", "M16 3a13 13 0 1 1 0 26 13 13 0 0 1 0-26zm0 6-5 3.700 2 5.800h6l2-5.800zM16 5l-3 1.800 3 2 3-2zM5.500 15l1 3.300 3.300-.2 1-3.300-2.800-2zm21 0-2.500-2.200-2.800 2 1 3.300 3.300.2zM11 25.500l3.300 1.300 1.700-3-1.700-2.800H12zm10 0-1-4.500h-2.300L16 23.800l1.700 3z"], gym: ["Gimnasio", "#5d6875", "M3 12h3V9h4v14H6v-3H3zm26 0h-3V9h-4v14h4v-3h3zM11 14.500h10v3H11z"],
+    compras: ["Compras", "#c77d00", "M3 5h4l1 4h20l-3 11H10L6 7H3zm8 17a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm12 0a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"], estrella: ["Favorito", "#c79a00", "m16 2 4.300 9.200 10 1.200-7.400 6.900 2 9.900L16 24.300 7.100 29.200l2-9.900L1.700 12.400l10-1.200z"],
+  };
+  const ladrillo = (k, clase = "") => `<span class="baldosa ${clase}" style="--bc:${(DIB[k] || DIB.estrella)[1]}"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="${(DIB[k] || DIB.estrella)[2]}"/></svg></span>`;
+  const misLugares = () => {
+    let l = mio.get("lugares", null);
+    if (!l) { l = mio.get("guardados", []).map(x => ({ id: uid(), ico: "estrella", nom: x.nom, dir: x.sub || "", lat: x.lat, lon: x.lon })); if (l.length) mio.set("lugares", l); } /* los que ya tenías con estrella */
+    return l;
+  };
+  const guardarLugar = x => { const l = misLugares().filter(y => y.id !== x.id && !(["casa", "trabajo"].includes(x.ico) && y.ico === x.ico)); const i = misLugares().findIndex(y => y.id === x.id); l.splice(i < 0 ? l.length : i, 0, x); const o = { casa: 0, trabajo: 1 }; l.sort((a, b) => (o[a.ico] ?? 2) - (o[b.ico] ?? 2)); mio.set("lugares", l.slice(0, 40)); };
+  const deMio = x => ({ nom: x.nom, sub: x.dir, lat: x.lat, lon: x.lon, tipo: "mio", mio: x.id, ico: x.ico });
+  const elMio = l => misLugares().find(x => (l.mio ? x.id === l.mio : Math.hypot((x.lat - l.lat) * 111000, (x.lon - l.lon) * 93000) < 12));
+  /* las direcciones que TÚ arreglaste a mano mandan sobre el registro */
+  const arreglada = x => { const a = x.clave && mio.get("arregladas", {})[x.clave]; return a ? Object.assign({}, x, { lat: a.lat, lon: a.lon, ok: "tuya", nota: "" }) : x; };
+  const certeza = x => (x.ok === "exacta" ? '<em class="rt-ok">✓ exacta</em>' : x.ok === "tuya" ? '<em class="rt-ok">✓ la arreglaste tú</em>' : x.ok === "aprox" ? '<em class="rt-ok mas">≈ aproximada</em>' : x.ok === "calle" ? '<em class="rt-ok mas">solo la calle</em>' : "");
+
   /* ---------- lo que se ve en el panel ---------- */
   const cuerpo = h => { const c = $r(".rt-cuerpo"); if (!c) return null; c.innerHTML = h; c.scrollTop = 0; $r(".rt-atras").hidden = E.vista === "inicio" && !$r("input").value; return c; };
-  const fila = (l, i, que = "lugar", ico) => `<button type="button" class="rt-fila" data-${que}="${i}"><span class="rt-fi">${ico || glifo("g-lugar", "")}</span><span><b>${esc(l.nom)}</b><small>${esc(l.sub || "")}</small></span></button>`;
+  const icoDe = l => (l.tipo === "mio" ? ladrillo(l.ico, "chica") : l.tipo === "yo" ? '<i class="rt-aqui"></i>' : l.tipo === "metro" ? '<b class="rt-m">M</b>' : l.tipo === "cruce" ? "✛" : glifo("g-lugar", ""));
+  const fila = (l, i, que = "lugar", ico) => `<button type="button" class="rt-fila" data-${que}="${i}"><span class="rt-fi">${ico || icoDe(l)}</span><span><b>${esc(l.nom)}</b><small>${esc(l.sub || "")}</small>${l.ok ? `<small>${certeza(l)}${l.nota ? " " + esc(l.nota) : ""}</small>` : ""}</span></button>`;
   const HERR = [["juntar", "Juntémonos a la mitad", "Dónde se junta un grupo sin que nadie se mate viajando", "#1d6fb8", "M9 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm14 0a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2 26c0-6 3-9 7-9 3 0 5 1.500 6 4 1-2.500 3-4 6-4h2c4 0 7 3 7 9z"], ["alcance", "Hasta dónde llego", "Todo lo que queda a 30 minutos de aquí en micro y Metro", "#2f9e1a", "M16 3a13 13 0 1 1 0 26 13 13 0 0 1 0-26zm-1.500 5v9l7 4 1.500-2.500-5.500-3.200V8z"], ["paseo", "Paseo al azar", "MicroTroll: súbete a lo que venga y conoce la ciudad", "#8a2fb0", "M7 5h18a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zm3 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"], ["cole", "Mis colectivos", "Agrega los de tu barrio y entran a las rutas con su precio", "#c79a00", "M12 3h8v4h2.500l3 7c1.600.6 2.500 1.800 2.500 3.500V26h-3v3h-4v-3H11v3H7v-3H4v-8.500C4 15.800 4.900 14.600 6.500 14l3-7H12zm-1 7-1.700 4h13.400L21 10z"]];
   function mostrar() {
     if (!caja || !E.listo) return;
     if (E.vista === "rutas") return pintarRutas();
     if (E.vista === "lugar") return;
     marca("B"); marca("A"); poner("ruta", []); poner("otras", []); poner("puntos", []); quitarMancha();
-    const g = mio.get("guardados", []), u = mio.get("ultimos", []).filter(x => !g.some(y => y.nom === x.nom));
-    const c = cuerpo(`${g.length || u.length ? `<div class="rt-lista">${g.map((l, i) => fila(l, i, "guardado", glifo("g-estrella", ""))).join("")}${u.slice(0, esMovil() ? 3 : 5).map((l, i) => fila(l, i, "ultimo")).join("")}</div>` : '<p class="rt-ayuda">Busca una dirección («Apoquindo 4500»), un cruce («Alameda con Ahumada»), un lugar o una micro («210», «L5»). También puedes tocar cualquier punto del mapa.</p>'}
-      <div class="rt-herr">${HERR.map(([k, t, s, col, d]) => `<button type="button" data-h="${k}"><span class="baldosa" style="--bc:${col}"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg></span><span><b>${t}</b><small>${s}</small></span></button>`).join("")}</div>
-      <p class="rt-pie">${trozos && trozos.guardado() ? "✓ Guardado en este equipo: funciona sin internet. " : ""}Las rutas se calculan aquí mismo: nadie sabe para dónde vas.</p>`);
+    const g = misLugares(), u = mio.get("ultimos", []).filter(x => !g.some(y => y.nom === x.nom)).slice(0, 3), falta = ["casa", "trabajo"].filter(k => !g.some(x => x.ico === k));
+    const c = cuerpo(`<h4 class="rt-tit">Mis lugares</h4><div class="rt-mios">${g.map((x, i) => `<div class="rt-mio"><button type="button" data-mio="${i}" title="Cómo llegar a ${esc(x.nom)}">${ladrillo(x.ico)}<b>${esc(x.nom)}</b><small>${esc(x.dir)}</small></button><button type="button" class="rt-lapiz" data-editar="${i}" aria-label="Cambiar ${esc(x.nom)}" title="Cambiar">✎</button></div>`).join("")}${falta.map(k => `<div class="rt-mio falta"><button type="button" data-nuevo="${k}">${ladrillo(k)}<b>${DIB[k][0]}</b><small>Agregar dirección</small></button></div>`).join("")}<div class="rt-mio falta"><button type="button" data-nuevo="estrella"><span class="baldosa mas">+</span><b>Otro</b><small>El que quieras</small></button></div></div>
+      ${u.length ? `<h4 class="rt-tit">Lo último que buscaste <button type="button" class="rt-link" data-olvida>Borrar</button></h4><div class="rt-lista">${u.map((l, i) => fila(l, i, "ultimo")).join("")}</div>` : '<p class="rt-ayuda">Busca una dirección («Apoquindo 4500»), un cruce («Alameda con Ahumada»), un lugar, una «farmacia» o una micro («210», «L5»). También puedes tocar el mapa.</p>'}
+      <h4 class="rt-tit">Para salir</h4><div class="rt-herr">${HERR.map(([k, t, s, col, d]) => `<button type="button" data-h="${k}"><span class="baldosa" style="--bc:${col}"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg></span><span><b>${t}</b><small>${s}</small></span></button>`).join("")}</div>
+      <p class="rt-pie">${trozos && trozos.guardado() ? "✓ Guardado en este equipo: funciona sin internet. " : ""}Las rutas se calculan aquí mismo: nadie sabe para dónde vas. Direcciones: © INE (CC BY 4.0) y © OpenStreetMap.</p>`);
     if (!c) return;
-    c.onclick = e => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if (d.guardado != null) verLugar(g[+d.guardado]); else if (d.ultimo != null) verLugar(u[+d.ultimo]); else if (d.h) ({ juntar: verJuntar, alcance: verAlcance, paseo: verPaseo, cole: verColectivos })[d.h](); };
+    c.onclick = e => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+      if (d.mio != null) { E.B = deMio(g[+d.mio]); E.A = null; E.vista = "rutas"; buscarRutas(); }
+      else if (d.editar != null) editarLugar(g[+d.editar]);
+      else if (d.nuevo) agregarLugar(d.nuevo);
+      else if (d.olvida != null) { mio.set("ultimos", []); mostrar(); }
+      else if (d.ultimo != null) verLugar(u[+d.ultimo]); else if (d.h) ({ juntar: verJuntar, alcance: verAlcance, paseo: verPaseo, cole: verColectivos })[d.h](); };
   }
+  /* elegir un lugar para algo (de dónde sales, dónde queda tu casa…): lo tuyo a mano, y el buscador listo para escribir */
+  function elegirLugar(pregunta, listo, ayuda = "") {
+    const inp = $r("input"), g = misLugares().map(deMio), u = mio.get("ultimos", []).filter(x => !g.some(y => y.nom === x.nom)).slice(0, 4), l = [{ tipo: "yo", nom: "Donde estoy", sub: "Con el GPS o el WiFi de este equipo" }].concat(g, u), vista = E.vista;
+    E.vista = "elegir"; inp.value = ""; inp.placeholder = pregunta;
+    const da = x => { E.pide = null; E.repintar = null; inp.placeholder = "¿A dónde vamos?"; E.vista = vista; listo(x); };
+    E.pide = da;
+    E.repintar = () => {
+      const c = cuerpo(`<div class="rt-ficha"><h3>${esc(pregunta)}</h3><p>${esc(ayuda || "Escríbelo arriba, elígelo de aquí o toca el punto en el mapa.")}</p></div><div class="rt-lista">${l.map((x, i) => fila(x, i, "e")).join("")}</div>`);
+      if (c) c.onclick = async e => { const b = e.target.closest("[data-e]"); if (!b) return; const x = l[+b.dataset.e]; if (x.tipo !== "yo") return da(x); b.disabled = true; const y = await dondeEstoy().catch(er => { aviso(er && er.code === 1 ? "No diste el permiso de ubicación." : "No se pudo saber dónde estás."); return null; }); b.disabled = false; if (!y) return; const q = await pedir("queHay", { lat: y.lat, lon: y.lon, t: 0 }).catch(() => null); da({ tipo: "yo", nom: "Donde estoy", dir: q ? q.nom + (q.sub ? ", " + q.sub : "") : "", lat: y.lat, lon: y.lon }); };
+    };
+    E.repintar(); inp.focus();
+  }
+  const agregarLugar = k => elegirLugar({ casa: "¿Dónde queda tu casa?", trabajo: "¿Dónde trabajas?" }[k] || "¿Qué lugar quieres guardar?", x => editarLugar({ ico: k, nom: k === "estrella" ? (x.tipo === "lugar" ? x.nom : "") : DIB[k][0], dir: x.dir || (x.tipo === "lugar" || x.tipo === "metro" ? [x.nom, x.sub].filter(Boolean).join(", ") : x.nom + (x.sub ? ", " + x.sub.split(" · ")[0] : "")), lat: x.lat, lon: x.lon, ok: x.ok }));
+  /* un lugar tuyo: nombre, dibujo y la aguja justo donde es */
+  function editarLugar(x) {
+    parar(); E.vista = "editar"; const y = Object.assign({ id: uid() }, x), nuevo = !x.id; poner("ruta", []); poner("otras", []); poner("puntos", []); quitarMancha(); marca("A"); marca("B");
+    const c = cuerpo(`<form class="rt-ficha rt-editar"><h3>${nuevo ? "Guardar este lugar" : "Cambiar «" + esc(x.nom) + "»"}</h3><p>${esc(y.dir)}</p><p class="rt-mueve">👉 <b>Arrastra la aguja</b> si no quedó justo en la puerta.</p>
+      <label class="campo">Nombre<input type="text" name="nom" maxlength="40" required value="${esc(y.nom)}" placeholder="Casa de la abuela, la U, la cancha…"></label>
+      <div class="rt-dibujos" role="radiogroup" aria-label="Dibujo">${Object.keys(DIB).map(k => `<button type="button" role="radio" aria-checked="${k === y.ico}" data-ico="${k}" title="${DIB[k][0]}">${ladrillo(k)}</button>`).join("")}</div>
+      <div class="rt-bts"><button type="submit" class="btn-aero">Guardar</button>${nuevo ? "" : '<button type="button" class="btn" data-otra>Cambiar dirección</button><button type="button" class="btn peligro" data-borrar>Borrar</button>'}</div></form>`);
+    const m = marca("pin", y, "pin"); movible(m); m.on("dragend", () => { const p = m.getLngLat(); y.lat = p.lat; y.lon = p.lng; y.movido = true; });
+    centrar(y, 17.4);
+    c.onclick = e => { const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.ico) { const antes = DIB[y.ico][0], n = $("input", c); y.ico = b.dataset.ico; $$("[data-ico]", c).forEach(z => z.setAttribute("aria-checked", z === b)); if (!n.value || n.value === antes) n.value = y.ico === "estrella" ? "" : DIB[y.ico][0]; }
+      else if (b.hasAttribute("data-borrar")) { mio.set("lugares", misLugares().filter(z => z.id !== y.id)); volver(); aviso("«" + x.nom + "» ya no está en tus lugares"); }
+      else if (b.hasAttribute("data-otra")) elegirLugar("¿Dónde queda ahora?", z => editarLugar(Object.assign({}, y, { dir: z.dir || z.nom + (z.sub ? ", " + z.sub.split(" · ")[0] : ""), lat: z.lat, lon: z.lon }))); };
+    c.onsubmit = null; $("form", c).onsubmit = e => { e.preventDefault(); const nom = $("input", c).value.trim(); if (!nom) return; guardarLugar({ id: y.id, ico: y.ico, nom, dir: y.dir, lat: +y.lat.toFixed(6), lon: +y.lon.toFixed(6) }); volver(); aviso("Listo: «" + nom + "» quedó en tus lugares"); };
+    if (nuevo && !y.nom) $("input", c).focus();
+  }
+  const volver = () => { E.vista = "inicio"; E.pide = null; E.repintar = null; marca("pin"); mostrar(); };
+  const centrar = (l, z) => E.mapa.easeTo({ center: [l.lon, l.lat], zoom: Math.max(z, E.mapa.getZoom()), offset: esMovil() ? [0, -110] : [190, 0], duration: 500 });
   function eventos(c) {
     const inp = $r("input"); let t = 0, l = [];
     const buscar = async ya => {
       clearTimeout(t); const q = inp.value.trim();
-      if (q.length < 2) { if (E.vista === "inicio") mostrar(); return; }
+      if (q.length < 2) { E.turno++; if (E.repintar) E.repintar(); else if (E.vista === "inicio") mostrar(); return; }
       t = setTimeout(async () => {
-        const n = ++E.turno, r = await pedir("buscar", { q, cerca: centro() }).catch(() => []); if (n !== E.turno || !caja) return;
-        l = r; const k = cuerpo(r.length ? `<div class="rt-lista">${r.map((x, i) => fila(x, i, "res", x.tipo === "recorrido" ? `<em class="rt-linea" style="background:${x.color}">${esc(x.ruta)}</em>` : "")).join("")}</div>` : `<p class="rt-ayuda">No encontré «${esc(q)}» en la Región Metropolitana. Prueba con la calle y el número, o toca el punto en el mapa.</p>`);
+        const n = ++E.turno, hay = await pedir("buscar", { q, cerca: E.yo && cubre(E.yo) && E.mapa.getZoom() < 12.5 ? E.yo : centro() }).catch(() => []); if (n !== E.turno || !caja) return;
+        /* lo tuyo va primero: «casa», «la u»… */
+        const nq = sinTildes(q), r = misLugares().filter(x => sinTildes(x.nom).split(" ").some(w => w.startsWith(nq)) || sinTildes(x.nom).startsWith(nq)).map(deMio).concat(hay.map(arreglada)).slice(0, 10); l = r; const k = cuerpo(r.length ? `<div class="rt-lista">${r.map((x, i) => fila(x, i, "res", x.tipo === "recorrido" ? `<em class="rt-linea" style="background:${x.color}">${esc(x.ruta)}</em>` : "")).join("")}</div>` : `<p class="rt-ayuda">No encontré «${esc(q)}» en la Región Metropolitana. Prueba con la calle, el número y la comuna, o toca el punto en el mapa.</p>`);
         if (k) k.onclick = e => { const b = e.target.closest("[data-res]"); if (b) elegir(l[+b.dataset.res]); };
         if (ya && l[0]) elegir(l[0]);
-      }, ya ? 0 : 130);
+      }, ya ? 0 : 90);
     };
-    const elegir = x => { inp.blur(); inp.value = ""; if (x.tipo === "recorrido") return verRecorrido(x.i); if (E.pide) { const f = E.pide; E.pide = null; return f(x); } if (x.tipo === "paradero") return verParadero(x.stop); verLugar(x); };
+    const sinTildes = x => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    const elegir = x => { if (x.tipo === "fuera") return; inp.blur(); inp.value = ""; if (x.tipo === "recorrido") return verRecorrido(x.i); if (E.pide) { const f = E.pide; E.pide = null; return f(x); } if (x.tipo === "paradero") return verParadero(x.stop); verLugar(x); };
     inp.oninput = () => buscar(false);
     $r(".rt-buscar").onsubmit = e => { e.preventDefault(); buscar(true); };
-    $r(".rt-atras").onclick = () => { if (inp.value) { inp.value = ""; } parar(); E.pide = null; inp.placeholder = "¿A dónde vamos?"; E.vista = "inicio"; E.A = E.B = null; E.res = {}; marca("pin"); mostrar(); };
+    $r(".rt-atras").onclick = () => { if (inp.value) { inp.value = ""; } parar(); E.pide = null; E.repintar = null; inp.placeholder = "¿A dónde vamos?"; E.vista = "inicio"; E.A = E.B = null; E.res = {}; marca("pin"); mostrar(); };
     $r(".rt-mandos").onclick = e => { const b = e.target.closest("[data-z]"); if (!b) return; if (b.dataset.z === "yo") return seguirme(true); E.mapa.easeTo({ zoom: E.mapa.getZoom() + +b.dataset.z, duration: 200 }); };
-    new ResizeObserver(() => { if (E.mapa) E.mapa.resize(); }).observe(c);
+    new (vistaDe(c).ResizeObserver)(() => { if (E.mapa) E.mapa.resize(); }).observe(c);
     E.temaOjo && E.temaOjo.disconnect();
     E.temaOjo = new MutationObserver(() => { if (!E.mapa) return; const antes = E.ultima; E.mapa.setStyle(tema()); E.mapa.once("styledata", () => setTimeout(() => { capas(); if (antes) antes(); }, 60)); });
     E.temaOjo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
@@ -185,17 +260,17 @@ const Rutas = (() => {
   const pasan = (p, n = 6) => p.pasan.slice(0, n).map(x => `<em class="rt-linea" style="background:${x.color};color:${x.texto}" title="${esc("Hacia " + x.hacia)}">${esc(x.n)}</em>`).join("") + (p.pasan.length > n ? `<small>+${p.pasan.length - n}</small>` : "");
   async function verLugar(l, ya) {
     parar(); E.vista = "lugar"; E.lugar = l; recordar(l); poner("ruta", []); poner("otras", []); poner("puntos", []); quitarMancha(); marca("A"); marca("B"); marca("pin", l, "pin");
-    E.mapa.easeTo({ center: [l.lon, l.lat], zoom: Math.max(15, E.mapa.getZoom()), offset: esMovil() ? [0, -110] : [190, 0], duration: 500 });
-    const g = mio.get("guardados", []), es = g.some(x => x.nom === l.nom);
+    centrar(l, l.ok === "exacta" || l.ok === "tuya" ? 17 : l.ok === "aprox" ? 16.4 : 15); const es = elMio(l);
     const pintar = x => {
-      const c = cuerpo(`<div class="rt-ficha"><h3>${esc(l.nom)}</h3><p>${esc(l.sub || (x && x.sub) || "")}</p>
-        <div class="rt-bts"><button type="button" class="btn-aero" data-l="ir">${glifo("g-flecha", "")} Cómo llegar</button><button type="button" class="btn" data-l="mandar">${glifo("g-enviar", "")} Mandar a un chat</button><button type="button" class="btn" data-l="estrella" aria-pressed="${es}" title="${es ? "Sacar de guardados" : "Guardar"}">${es ? "★" : "☆"}</button></div>
+      const c = cuerpo(`<div class="rt-ficha"><h3>${esc(l.nom)}</h3><p>${esc(l.sub || (x && x.sub) || "")}</p>${l.ok ? `<p class="rt-sello">${certeza(l)} ${esc(l.nota || "")}${l.clave ? ` <button type="button" class="rt-link" data-l="arreglar">¿No es justo ahí? Muévela</button>` : ""}</p>` : ""}
+        <div class="rt-bts"><button type="button" class="btn-aero" data-l="ir">${glifo("g-flecha", "")} Cómo llegar</button><button type="button" class="btn" data-l="mandar">${glifo("g-enviar", "")} Mandar a un chat</button><button type="button" class="btn" data-l="estrella" aria-pressed="${!!es}">${es ? "★ " + esc(es.nom) : "☆ Guardar"}</button></div>
         ${x && x.paraderos.length ? `<h4>Qué pasa por aquí</h4><div class="rt-lista">${x.paraderos.map((p, i) => `<button type="button" class="rt-fila" data-par="${i}"><span class="rt-fi">${p.tipo ? "Ⓜ" : glifo("g-lugar", "")}</span><span><b>${esc(p.nom)}</b><small>${p.cod ? esc(p.cod) + " · " : ""}a ${largo(p.m)}</small><span class="rt-pasan">${pasan(p)}</span></span></button>`).join("")}</div>` : ""}
         <button type="button" class="rt-link" data-l="cerrada">🚧 Por esta calle no se puede pasar</button></div>`);
       if (!c) return;
       c.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.par) return verParadero(x.paraderos[+b.dataset.par].stop); const q = b.dataset.l;
         if (q === "ir") { E.B = l; E.A = null; E.vista = "rutas"; marca("pin"); buscarRutas(); } else if (q === "mandar") mandar(l); else if (q === "cerrada") cerrarCalle(l);
-        else if (q === "estrella") { mio.set("guardados", es ? g.filter(y => y.nom !== l.nom) : [{ nom: l.nom, sub: l.sub || "", lat: l.lat, lon: l.lon }].concat(g).slice(0, 12)); verLugar(l, x); } };
+        else if (q === "estrella") editarLugar(es || { ico: "estrella", nom: l.tipo === "lugar" ? l.nom : "", dir: l.nom + (l.sub ? ", " + l.sub.split(" · ")[0] : ""), lat: l.lat, lon: l.lon });
+        else if (q === "arreglar") { const m = marcas.pin; movible(m); b.replaceWith("Arrastra la aguja hasta el lugar exacto…"); m.on("dragend", () => { const p = m.getLngLat(), a = mio.get("arregladas", {}); a[l.clave] = { lat: +p.lat.toFixed(6), lon: +p.lng.toFixed(6) }; const k = Object.keys(a); if (k.length > 300) delete a[k[0]]; mio.set("arregladas", a); aviso("Anotado: la próxima vez «" + l.nom + "» va a salir ahí"); verLugar(arreglada(l)); }); } };
     };
     pintar(ya); if (!ya) pedir("queHay", { lat: l.lat, lon: l.lon, t: ahora().min * 60 }).then(x => { if (E.lugar === l && E.vista === "lugar") pintar(x); }).catch(() => {});
   }
@@ -225,6 +300,7 @@ const Rutas = (() => {
     if (!E.B) return;
     if (!E.A) { const y = E.yo || await dondeEstoy().catch(() => null); if (y && cubre(y)) E.A = Object.assign({ tipo: "yo", nom: "Donde estoy" }, y); }
     if (!E.A) { E.res = {}; pintarRutas(); return; }
+    E.cerca = Math.round(Math.hypot((E.A.lat - E.B.lat) * 111000, (E.A.lon - E.B.lon) * 93000));
     recordar(E.B);
     const n = ++E.turno, k = cuando(), quien = mio.get("quien", "adulto"); E.res = {}; E.op = 0; E.abierta = -1; pintarRutas();
     /* primero lo que elegiste, y altiro los demás para comparar tiempos */
@@ -253,13 +329,13 @@ const Rutas = (() => {
     const c = cuerpo(`<div class="rt-ab"><button type="button" data-de="A"><i class="rt-pa"></i><span>${esc(E.A ? E.A.nom : "¿Desde dónde?")}</span></button><button type="button" data-de="B"><i class="rt-pb"></i><span>${esc(E.B.nom)}</span></button><button type="button" class="rt-dar" data-l="vuelta" aria-label="Dar vuelta el viaje" title="Dar vuelta el viaje">⇅</button></div>
       <div class="rt-modos" role="tablist">${Object.keys(MODOS).map(m => `<button type="button" role="tab" aria-selected="${m === E.modo}" data-modo="${m}" title="${MODOS[m][0]}">${icoModo(m)}<b>${minimo(m)}</b></button>`).join("")}</div>
       <div class="rt-cuando"><label>Salir <input type="time" value="${reloj(inicio)}" aria-label="Hora de salida"></label>${E.hora == null ? "<span>ahora</span>" : '<button type="button" class="rt-link" data-l="ahora">Volver a ahora</button>'}${E.modo === "micro" ? `<select aria-label="Cómo pagas">${Object.entries(QUIEN).map(([v, t]) => `<option value="${v}"${v === mio.get("quien", "adulto") ? " selected" : ""}>${t}</option>`).join("")}</select>` : ""}</div>
-      ${!E.A ? '<p class="rt-ayuda">No sé dónde estás. Toca «¿Desde dónde?» y escribe una dirección, o toca el punto en el mapa.</p>' : !r ? '<div class="rt-calcula"><span class="vista-progreso lenta"><i></i></span><small>Buscando el mejor camino…</small></div>' : r.error ? `<p class="rt-ayuda">${r.error === "no-hay" ? "No hay forma de llegar así a esa hora." : r.error === "origen" || r.error === "destino" ? "No hay una calle cerca del " + r.error + "." : "No se pudo calcular: " + esc(r.error)}</p>` : r.ops.map((o, i) => tarjeta(o, i, inicio, r)).join("")}
+      ${!E.A ? '<p class="rt-ayuda">No sé dónde estás. Toca «¿Desde dónde?» y escribe una dirección, o toca el punto en el mapa.</p>' : !r ? '<div class="rt-calcula"><span class="vista-progreso lenta"><i></i></span><small>Buscando el mejor camino…</small></div>' : r.error ? `<p class="rt-ayuda">${E.cerca < 160 ? "Ya estás ahí: queda a unos " + Math.max(10, Math.round(E.cerca / 10) * 10) + " metros." : r.error === "no-hay" ? "No hay forma de llegar así a esa hora." : r.error === "origen" || r.error === "destino" ? "No hay una calle cerca del " + r.error + "." : "No se pudo calcular: " + esc(r.error)}</p>` : r.ops.map((o, i) => tarjeta(o, i, inicio, r)).join("")}
       ${r && r.ops ? `<p class="rt-pie">${E.modo === "micro" ? "Horarios y frecuencias oficiales de un día laboral (Red, " + esc((E.info.feed || "").split(".")[0]) + ")" + (k.dia >= 5 ? ": el fin de semana pasan menos" : "") + ". " + (E.info.precios ? "Precios revisados el " + E.info.precios.revisado.split("-").reverse().join("-") + "." : "") : E.modo === "auto" ? "El tiempo cuenta el taco normal de esa hora, no el de este minuto. Respeta sentidos, giros prohibidos, calles privadas y las que cierran por horario." : ""}</p>` : ""}`);
     if (!c) return;
     c.onclick = e => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
       if (d.modo) { E.modo = d.modo; mio.set("modo", E.modo); E.op = 0; E.abierta = -1; pintarRutas(true); }
-      else if (d.de) { const inp = $r("input"); inp.placeholder = d.de === "A" ? "¿Desde dónde? Escribe o toca el mapa" : "¿A dónde?"; inp.focus(); E.pide = x => { inp.placeholder = "¿A dónde vamos?"; E[d.de] = x; E.vista = "rutas"; buscarRutas(); }; }
+      else if (d.de) elegirLugar(d.de === "A" ? "¿Desde dónde sales?" : "¿A dónde vas?", x => { E[d.de] = x; E.vista = "rutas"; buscarRutas(); });
       else if (d.op) { const i = +d.op; E.abierta = E.abierta === i ? -1 : i; E.op = i; pintarRutas(true); }
       else if (d.l === "vuelta") { [E.A, E.B] = [E.B, E.A || E.B]; buscarRutas(); }
       else if (d.l === "ahora") { E.hora = null; buscarRutas(); }
@@ -416,5 +492,8 @@ const Rutas = (() => {
   }
   /* al cambiar de pantalla, el mapa vuelve a tocarse normal */
   const vuelve = f => (...a) => { E.toca = null; return f(...a); };
-  return { abrir, cubre, ir: vuelve(l => abrir({ a: { lat: l.lat, lon: l.lon, nom: l.nombre || "La ubicación", sub: l.dir || "" } })), _: E, _pedir: pedir };
+  /* buscar un lugar desde otra parte de la app (mandar una ubicación): mismos datos, sin abrir el mapa grande */
+  let base = null;
+  const buscarSolo = async (q, cerca) => { if (!E.listo) await (base = base || pedir("base", { base: BASE }).catch(e => { base = null; throw e; })); return (await pedir("buscar", { q, cerca })).filter(x => x.lat).map(arreglada); };
+  return { abrir, buscar: buscarSolo, misLugares: () => misLugares().map(deMio), cubre, ir: vuelve(l => abrir({ a: { lat: l.lat, lon: l.lon, nom: l.nombre || "La ubicación", sub: l.dir || "" } })), _: E, _pedir: pedir };
 })();

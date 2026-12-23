@@ -21,6 +21,20 @@ const Afuera = (() => {
     css = l.join("\n").replace(/@media \(max-width: ?760px\)/g, "@media (max-width:1px)").replace(/@media \(min-width: ?(761|981)px\)/g, "@media (min-width:1px)");
   }
 
+  /* un diseño que se carga después (el del mapa): se le pone a ese documento, con las mismas reglas de arriba */
+  const vestidos = new Map();
+  const reglas = (t, u) => t.replace(/url\((["']?)(?!data:|https?:|#)([^)"']+)\1\)/g, (x, q, r) => `url("${new URL(r, u).href}")`).replace(/@media \(max-width: ?760px\)/g, "@media (max-width:1px)");
+  async function vestir(doc, href) {
+    if (doc === document || doc.querySelector(`style[data-de="${href}"]`)) return;
+    const u = new URL(href, location.href).href;
+    if (!vestidos.has(href)) vestidos.set(href, fetch(u).then(r => r.text()).then(t => reglas(t, u)));
+    const st = doc.createElement("style"); st.dataset.de = href; st.textContent = await vestidos.get(href).catch(() => ""); doc.head.appendChild(st);
+  }
+  /* lo que hay que escuchar en la principal y en todas las de afuera: fn(documento, ventana) */
+  const enTodos = fn => { fn(document, window); alNacer.push(fn); };
+  /* una librería que oye el mouse en «document» (MapLibre, para arrastrar): se le cuenta lo que pasa en la ventana de afuera */
+  function prestarRaton(doc) { if (doc !== document && !doc._raton) { doc._raton = true; ["mousemove", "mouseup"].forEach(t => doc.addEventListener(t, e => document.dispatchEvent(new MouseEvent(t, e)), true)); } }
+
   const lugares = () => Almacen.leer("lugaresVentanas", {}) || {};
   const familia = id => String(id).split(":")[0]; /* todos los chats aparte comparten tamaño */
 
@@ -86,5 +100,5 @@ const Afuera = (() => {
   }
   window.addEventListener("pagehide", () => { vivas.forEach((f, id) => pedir("cerrar", id)); if (libre) pedir("cerrar", libre.id); }); /* se recargó la app: que no queden huérfanas */
 
-  return { preparar, calentar, puede, abrir, lista, barra, cerrar, pedir, tiene: id => vivas.has(id), alNacer: fn => alNacer.push(fn), hay: () => !!CFG.afuera };
+  return { preparar, calentar, puede, abrir, lista, barra, cerrar, pedir, tiene: id => vivas.has(id), alNacer: fn => alNacer.push(fn), enTodos, vestir, prestarRaton, hay: () => !!CFG.afuera };
 })();

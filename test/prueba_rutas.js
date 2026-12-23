@@ -18,6 +18,13 @@ const ok = (c, t) => { console.log((c ? "  ✓ " : "  ✗ ") + t); if (!c) mal++
   await b("los leones 500 providencia", l => l[0].sub.startsWith("Providencia"));
   await b("metro ñuñoa", l => l.some(x => x.tipo === "metro"));
   await b("210", l => l[0].tipo === "recorrido");
+  /* 0.9.3 · como escribe la gente */
+  const ex = n => l => l[0].ok === "exacta" && l[0].nom.endsWith(" " + n);
+  await b("vicuña makena 3939", l => ex(3939)(l) && l[0].sub.startsWith("San Joaquín")); await b("Av. Lib. Bernardo O'Higgins N° 1058, depto 302, Santiago, Chile", ex(1058)); await b("gran avenida 8500 la cisterna", ex(8500));
+  await b("abenida pajaritos 3000 maipu", l => ex(3000)(l) && l[0].sub === "Maipú"); await b("4500 apoquindo", l => /Apoquindo 4500/.test(l[0].nom)); await b("providencia / los leones", l => l[0].tipo === "cruce"); await b("gran avenida con lo ovalle", l => l[0].tipo === "cruce");
+  await b("santa rosa 0728", l => /0728$/.test(l[0].nom)); await b("los aromos 123, viña del mar", l => l[0].tipo === "fuera"); await b("farmacia", l => l.length > 3 && /Farmacia/.test(l[0].sub)); await b("https://www.google.com/maps/@-33.4372,-70.6506,15z", l => l[0].tipo === "punto");
+  const vecino = await H.queHay({ lat: -33.4533, lon: -70.594, t: 0 }); ok(/ \d+$/.test(vecino.nom) && vecino.sub, "al tocar el mapa dice la dirección: " + vecino.nom + ", " + vecino.sub);
+  ok((await H.numerosEn({ o: -70.595, e: -70.592, s: -33.455, n: -33.452 })).length > 40, "de cerca se ven los números de las casas");
   const maipu = await b("plaza de maipú", l => Math.abs(l[0].lat + 33.51) < .02), melipilla = await b("melipilla", l => Math.abs(l[0].lon + 71.21) < .06);
   const val = { lat: -33.4540, lon: -70.5936 };
   const r = async (A, B, o, f, n) => { t = Date.now(); const x = await H.ruta(Object.assign({ A, B, min: 495, dia: 1, quien: "adulto" }, o)); const p = x.ops && x.ops[0]; ok(p && f(p, x), `${n}: ${p ? min(p.seg) + " min, " + (p.m / 1000).toFixed(1) + " km" + (p.precio ? ", $" + p.precio.total : "") + (p.tag ? ", TAG " + (p.tag / 1000).toFixed(1) + " km" : "") + (p.tramos ? " · " + p.tramos.map(q => q.ruta || q.tipo).join(" → ") : "") : JSON.stringify(x)} · ${Date.now() - t} ms`); return x; };

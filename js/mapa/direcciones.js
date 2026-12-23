@@ -59,6 +59,7 @@
         else if (abierta && s.length > 3 && this.son[i].startsWith(s)) r.push([x, .82]);
         else if (max && !hay) { const c1 = cambios(s, this.son[i], max), c2 = cambios(w, x, max), c = c1 == null ? c2 : c2 == null ? c1 : Math.min(c1 || 9, c2 || 9); if (c && c < 9) r.push([x, c === 1 ? .8 : .62]); }
       }
+      if (suelta && this.pal.has(w)) r.forEach(x => { if (x[1] < 1) x[1] *= .82; }); /* la palabra existe tal cual: otra parecida vale menos */
       if (this.memo.size > 400) this.memo.clear();
       this.memo.set(mk, r); return r;
     }
@@ -76,7 +77,7 @@
         const c = s / tot; if (c < .58) return;
         const t = this.tk[i]; let todo = 0; t.forEach(w => { todo += this.peso(w); });
         const de = Math.min(1, s / Math.max(todo, .1)); /* cuánto del nombre escribiste */
-        o.push([i, 6 * c * c + 2.6 * de * c + (this.k[i] === q ? 1.4 : 0) + (n >= l.length && t[0] === l[0] ? .4 : 0)]);
+        o.push([i, 6 * c * c + 2.6 * de * c + (this.k[i] === q ? 1.4 : 0) + (n >= l.length && t[0] === l[0] ? .4 : 0) - (de < .42 ? 1.6 : 0)]);
       });
       return o;
     }
@@ -88,7 +89,7 @@
   const TIPOS = ["avenida", "pasaje", "calle", "camino"];
   const sinTipoMal = (k, idx) => { const [p, ...r] = k.split(" "); return r.length && p.length > 3 && !(idx.pal.has(p) && idx.pal.get(p).length > 40) && TIPOS.some(x => suena(x) === suena(p) || cambios(p, x, x.length > 5 ? 2 : 1) != null) ? r.join(" ") : ""; };
   const APODO = { stgo: "santiago", scl: "santiago", "santiago centro": "santiago", "stgo centro": "santiago", pac: "pedro aguirre cerda", "pte alto": "puente alto", "pto alto": "puente alto", "est central": "estacion central", "san jose maipo": "san jose de maipo", "til til": "tiltil" };
-  const ANTES = /^(metro|estacion|plaza|municipalidad|mall|parque|hospital|calle|camino|villa|poblacion|barrio|cerro|comuna|liceo|colegio|cesfam|universidad|terminal|portal|avenida|av|avda|pasaje|la|lo|los|san|gran|nueva)( de| a| la)*$/;
+  const ANTES = /^(metro|estacion|plaza|municipalidad|mall|parque|hospital|calle|camino|villa|poblacion|barrio|cerro|comuna|liceo|colegio|cesfam|universidad|terminal|portal|avenida|av|avda|pasaje|la|lo|los|san|gran|nueva|.* (?:con|y|esq|esquina))( de| a| la)*$/;
   function entender(q, comunas) {
     const r = { calle: "", num: null, cero: false, com: -1, ciudad: false, todo: norm(q) };
     let t = " " + String(q).toLowerCase().replace(/\s+/g, " ").replace(/([a-záéíóúñü]{3,})\s*[/&]\s*(?=[a-záéíóúñü]{3})/g, "$1 con ") + " ";
@@ -125,7 +126,7 @@
 
   /* cómo le dice la gente ↔ cómo se llama */
   const TAMBIEN = [[/^alameda$/, "libertador bernardo ohiggins"], [/^(av )?bernardo ohiggins$/, "libertador bernardo ohiggins"], [/^gran avenida$/, "gran avenida jose miguel carrera"], [/^costanera$/, "andres bello"], [/^vespucio( norte| sur)?$/, "americo vespucio$1"], [/^norte sur$/, "autopista central"], [/^diez julio$/, "10 julio"]];
-  const LUGAR = [[/^plaza (italia|dignidad)\b/, "plaza baquedano"], [/^(aeropuerto|scl)$/, "aeropuerto arturo merino benitez"], [/^(estadio )?monumental$/, "estadio monumental"], [/^usach$/, "universidad de santiago de chile"], [/^la u$/, "universidad de chile"], [/^la (cato|catolica|puc)$/, "pontificia universidad catolica"]];
+  const LUGAR = [[/^plaza (italia|dignidad)\b/, "plaza baquedano"], [/^(aeropuerto|scl)$/, "aeropuerto arturo merino benitez"], [/^(estadio )?monumental$/, "estadio monumental"], [/^usach$/, "universidad de santiago de chile"], [/^colo ?colo$/, "estadio monumental"], [/^la u$/, "universidad de chile"], [/^la (cato|catolica|puc)$/, "pontificia universidad catolica"]];
 
   /* ---------- las calles y sus números ---------- */
   class Direcciones {
@@ -198,7 +199,16 @@
       l.sort((a, b) => b.p - a.p);
       const v = []; /* la misma dirección contada dos veces (las dos orillas de un límite, un nombre largo y uno corto) */
       l.forEach(x => { if (!v.some(y => metros(x, y) < 70 && (x.ok ? x.num === y.num : clave(x.nom) === clave(y.nom)))) v.push(x); });
+      if (e.com >= 0) v.forEach(x => { if (x.com !== e.com) x.nota = "ojo: no es en " + this.comuna(e.com) + (x.nota ? " · " + x.nota : ""); });
       return { e, l: v };
+    }
+    /* los números que se ven en un pedazo de mapa: [["728", lon, lat]…] */
+    async numerosEn({ o, e, s, n }) {
+      const c = this.d.calles, lat = (s + n) / 2, lon = (o + e) / 2, r = [], medio = Math.hypot((e - o) * KX, (n - s) * KY) / 2;
+      const l = []; for (let i = 0; i < c.length; i++) if (c[i][6] && metros({ lon: c[i][2] / 1e5, lat: c[i][3] / 1e5 }, { lat, lon }) < c[i][4] * .75 + medio + 60) l.push(i);
+      const cerca = new Set(l.map(i => [c[i][1], metros({ lon: c[i][2] / 1e5, lat: c[i][3] / 1e5 }, { lat, lon })]).sort((a, b) => a[1] - b[1]).slice(0, 12).map(x => x[0]));
+      for (const i of l) { if (!cerca.has(c[i][1])) continue; for (const x of await this.deCalle(i) || []) if (x[1] > o && x[1] < e && x[2] > s && x[2] < n) { r.push([(x[0] & 1 ? "0" : "") + (x[0] >> 1), x[1], x[2]]); if (r.length > 1500) return r; } }
+      return r;
     }
     /* la dirección más cerca de un punto (a menos de 90 m) */
     async en(lat, lon) {
@@ -210,5 +220,7 @@
       return o || { nom: "", sub: this.comuna(min[1]) };
     }
   }
-  raiz.Direcciones = { Direcciones, Indice, norm, clave, suena, cambios, entender, TAMBIEN, LUGAR, metros };
+  /* de otra región: mejor decirlo que inventar un punto en Santiago */
+  const FUERA = /(?:^|\s|,)(viña del mar|vina del mar|viña|valpara[ií]so|valpo|rancagua|concepci[oó]n|temuco|la serena|coquimbo|antofagasta|iquique|arica|puerto montt|talca|chill[aá]n|valdivia|osorno|punta arenas|quilpu[eé]|villa alemana|curic[oó]|calama|copiap[oó]|conc[oó]n|puerto varas|talcahuano)\s*(?:,?\s*chile)?\s*$/i;
+  raiz.Direcciones = { FUERA, Direcciones, Indice, norm, clave, suena, cambios, entender, TAMBIEN, LUGAR, metros };
 })(typeof self !== "undefined" ? self : globalThis);

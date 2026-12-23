@@ -86,8 +86,11 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
       const pa = /^p[a-j]\s?\d+$/.test(t) ? t.replace(/\s/g, "").toUpperCase() : "";
       if (pa) red.cod.forEach((c, s) => { if (c === pa) o.push({ tipo: "paradero", nom: red.nom[s], sub: "Paradero " + c, stop: s, lat: red.lat[s], lon: red.lon[s], p: 38 }); });
     }
+    const fu = D.FUERA.exec(q); if (fu && (/\d/.test(q) || q.includes(","))) return [{ tipo: "fuera", nom: "Eso queda en " + fu[1].replace(/(^|\s)(?!del\b)\S/g, x => x.toUpperCase()), sub: "Por ahora este mapa conoce la Región Metropolitana", p: 0 }];
     const { e, l } = await dir.buscar(q, c0);
-    o = o.concat(l.slice(0, 12), cruce(e, c0));
+    const cr = cruce(e, c0); o = o.concat(l.slice(0, 12), cr);
+    const par = !cr.length && e.num == null && / (?:con|esquina) /.test(e.calle) ? e.calle.split(/ (?:con|esquina) /) : [];
+    for (const s of par.slice(0, 2)) { const x = (await dir.buscar(s, c0)).l[0]; if (x) o.push(Object.assign(x, { p: 9, ok: "calle", nota: "no encontré dónde se cruzan" })); }
     /* «farmacia», «bencinera»: las que están más cerca de lo que miras */
     const que = [t, t.replace(/es$/, ""), t.replace(/s$/, "")].map(x => RUBRO[x]).find(Boolean);
     if (que) lugares.lugares.map(x => [x, metros({ lat: x[4] / 1e5, lon: x[3] / 1e5 }, c0)]).filter(([x]) => que.includes(lugares.tipos[x[1]].split("/")[1])).sort((a, b) => a[1] - b[1]).slice(0, 6).forEach(([x, m], i) => o.push(lugar(x, 24 - i * .1, m)));
@@ -252,8 +255,10 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
   }
   const HACE = {
     empezar: async d => { base = d.base; cole = d.cole || []; cerradas = d.cerradas || []; Guardado.limpiar(); await Promise.all([micros(), nombres()]); return { dia: red.dia, feed: red.feed, precios }; },
+    base: async d => { base = base || d.base; await nombres(); return true; },
     ruedas: async () => { await ruedas(); return true; },
     /* los números de todas las comunas (3,6 MB): para buscar sin internet */
+    numerosEn: async d => { await nombres(); return dir.numerosEn(d); },
     todosLosNumeros: async () => { await nombres(); for (let i = 0; i < lugares.comunas.length; i++) await dir.numeros(i); return true; },
     dibujo: async () => { /* las líneas de Metro y tren, y todos los paraderos, para la capa del mapa */
       await micros();

@@ -32,71 +32,89 @@ const Mapa = (() => {
   }
 
   /* ---------- los cuadritos ---------- */
-  function cuadrito(z, x, y) {
-    const n = Math.pow(2, z), k = z + "/" + (((x % n) + n) % n) + "/" + y;
-    if (y < 0 || y >= n) return Promise.resolve(null);
+  /* 0.9.3 · en fila y con prisa: se piden de a 6, y primero lo que estás mirando AHORA (lo que ya pasó de largo se salta) */
+  const listos = new Map(), cola = new Map(); let bajando = 0;
+  const nombre = (z, x, y) => { const n = Math.pow(2, z); return y < 0 || y >= n ? "" : z + "/" + (((x % n) + n) % n) + "/" + y; };
+  function traer(k) {
     if (guardados.has(k)) return guardados.get(k);
-    if (guardados.size > 240) guardados.delete(guardados.keys().next().value);
+    if (guardados.size > 420) for (const v of [...guardados.keys()].slice(0, 80)) { guardados.delete(v); listos.delete(v); }
     const s = Matrix.sesion();
     const p = !s ? Promise.resolve(null) : fetch(s.hs + "/_alo/mapa/" + k, { headers: { Authorization: "Bearer " + s.token } })
-      .then(r => (r.ok ? r.blob() : Promise.reject(new Error("mapa " + r.status)))).then(b => createImageBitmap(b)).catch(() => { setTimeout(() => guardados.delete(k), 15000); return null; });
+      .then(r => (r.ok ? r.blob() : Promise.reject(new Error("mapa " + r.status)))).then(b => createImageBitmap(b)).then(i => { listos.set(k, i); return i; }).catch(() => { setTimeout(() => guardados.delete(k), 15000); return null; });
     guardados.set(k, p);
     return p;
   }
+  const cuadrito = (z, x, y) => { const k = nombre(z, x, y); return k ? traer(k) : Promise.resolve(null); };
+  function correr() {
+    while (bajando < 6 && cola.size) { const [k, f] = [...cola].pop(); cola.delete(k); bajando++; traer(k).then(() => { bajando--; f(); correr(); }); }
+  }
 
-  /* ---------- un mapa en un <canvas>: se arrastra, rueda, dos dedos y + − ---------- */
+  /* ---------- un mapa en un <canvas>: se arrastra (y sigue un poco solo), rueda, dos dedos y + − ---------- */
   function crear(cont, o) {
-    const e = { lat: o.lat, lon: o.lon, z: o.z || 16 }, cv = document.createElement("canvas");
+    const e = { lat: o.lat, lon: o.lon, z: o.z || 16 }, cv = document.createElement("canvas"), W = vistaDe(cont);
     cv.className = "mp-lienzo"; cont.classList.add("mp"); cont.prepend(cv);
     cont.insertAdjacentHTML("beforeend", '<span class="mp-pin" aria-hidden="true"><i></i></span><a class="mp-credito" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>');
-    const pin = $(".mp-pin", cont), g = cv.getContext("2d");
-    let turno = 0, pedido = 0;
+    const pin = $(".mp-pin", cont), g = cv.getContext("2d", { alpha: false }); let pedido = 0, quedan = 0;
     const pintar = () => { if (!pedido) pedido = requestAnimationFrame(dibujar); };
-    async function dibujar() {
+    /* se dibuja al tiro con lo que haya: si un cuadrito no llegó, va el pedazo de uno más lejano (borroso) mientras tanto */
+    function dibujar() {
       pedido = 0;
-      const dpr = Math.min(2, devicePixelRatio || 1), w = cont.clientWidth, h = cont.clientHeight, mio = ++turno;
+      const dpr = Math.min(2, W.devicePixelRatio || 1), w = cont.clientWidth, h = cont.clientHeight;
       if (!w || !h) return;
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-      const z = Math.round(e.z), esc2 = Math.pow(2, e.z - z), [cx, cy] = aXY(e.lat, e.lon, z), x0 = cx - w / 2 / esc2, y0 = cy - h / 2 / esc2;
-      const lugar = o.pin === "centro" ? [w / 2, h / 2] : (([px, py]) => [(px - x0) * esc2, (py - y0) * esc2])(aXY(o.lat, o.lon, z));
+      const z = Math.max(0, Math.min(ZMAX, Math.round(e.z))), k2 = Math.pow(2, e.z - z), [cx, cy] = aXY(e.lat, e.lon, z), x0 = cx - w / 2 / k2, y0 = cy - h / 2 / k2;
+      const lugar = o.pin === "centro" ? [w / 2, h / 2] : (([px, py]) => [(px - x0) * k2, (py - y0) * k2])(aXY(o.lat, o.lon, z));
       pin.style.transform = `translate(${lugar[0]}px,${lugar[1]}px)`;
-      const l = [];
-      for (let x = Math.floor(x0 / LADO); x <= Math.floor((x0 + w / esc2) / LADO); x++) for (let y = Math.floor(y0 / LADO); y <= Math.floor((y0 + h / esc2) / LADO); y++) l.push([x, y]);
-      const poner = (img, x, y) => { const a = (x * LADO - x0) * esc2 * dpr, b = (y * LADO - y0) * esc2 * dpr, t = LADO * esc2 * dpr; if (img) g.drawImage(img, a, b, t + 1, t + 1); else { g.fillStyle = "#dfe3e6"; g.fillRect(a, b, t + 1, t + 1); g.strokeStyle = "rgba(0,0,0,.07)"; g.strokeRect(a, b, t, t); } };
-      let faltan = 0;
-      const ims = await Promise.all(l.map(([x, y]) => { const p = cuadrito(z, x, y); return Promise.race([p, new Promise(ok => setTimeout(() => ok(undefined), 60))]).then(i => { if (i === undefined) { faltan++; p.then(() => { if (mio === turno) pintar(); }); } return i; }); }));
-      if (mio !== turno) return;
-      l.forEach(([x, y], i) => poner(ims[i], x, y));
-      cont.classList.toggle("sin-mapa", !faltan && ims.every(i => !i));
+      const l = []; for (let x = Math.floor(x0 / LADO); x <= Math.floor((x0 + w / k2) / LADO); x++) for (let y = Math.floor(y0 / LADO); y <= Math.floor((y0 + h / k2) / LADO); y++) l.push([x, y]);
+      let hay = 0, faltan = 0; g.imageSmoothingQuality = "medium";
+      l.sort((a, b) => Math.hypot(b[0] + .5 - cx / LADO, b[1] + .5 - cy / LADO) - Math.hypot(a[0] + .5 - cx / LADO, a[1] + .5 - cy / LADO)); /* el del medio, al final: es el primero de la cola */
+      if (!o.quieto) cola.clear();
+      l.forEach(([x, y]) => {
+        const a = (x * LADO - x0) * k2 * dpr, b = (y * LADO - y0) * k2 * dpr, t = LADO * k2 * dpr + .6, k = nombre(z, x, y), im = k && listos.get(k);
+        if (im) { hay++; return g.drawImage(im, a, b, t, t); }
+        let puso = false;
+        for (let d = 1; d <= 5 && !puso && z - d >= 0; d++) { const f = 1 << d, p = listos.get(nombre(z - d, x >> d, y >> d)); if (p) { const s = LADO / f; g.drawImage(p, (x & (f - 1)) * s, (y & (f - 1)) * s, s, s, a, b, t, t); puso = true; } }
+        if (!puso) { g.fillStyle = "#dfe3e6"; g.fillRect(a, b, t, t); }
+        if (k && !guardados.has(k)) { faltan++; cola.set(k, pintar); } else if (k) { faltan++; guardados.get(k).then(i => { if (i) pintar(); else if (--quedan <= 0) mirarFalta(); }); }
+      });
+      quedan = faltan; correr(); if (hay) cont.classList.remove("sin-mapa"); else if (faltan) { clearTimeout(cont._mp); cont._mp = setTimeout(mirarFalta, 9000); }
     }
+    function mirarFalta() { const z = Math.round(e.z), [x, y] = aXY(e.lat, e.lon, z); traer(nombre(z, Math.floor(x / LADO), Math.floor(y / LADO)) || "0/0/0").then(i => cont.classList.toggle("sin-mapa", !i)); }
     const mover = (dx, dy) => { const [x, y] = aXY(e.lat, e.lon, e.z); [e.lat, e.lon] = aLugar(x - dx, y - dy, e.z); if (o.alMover) o.alMover(e); pintar(); };
-    const zoom = (d, px, py) => {
-      const z = Math.max(3, Math.min(ZMAX, e.z + d)), w = cont.clientWidth / 2, h = cont.clientHeight / 2, ax = (px == null ? w : px) - w, ay = (py == null ? h : py) - h;
-      const [x, y] = aXY(e.lat, e.lon, e.z), k = Math.pow(2, z - e.z);
-      if (o.pin === "centro" && px == null) { e.z = z; return pintar(); }
-      [e.lat, e.lon] = aLugar((x + ax) * k - ax, (y + ay) * k - ay, z); e.z = z; if (o.alMover) o.alMover(e); pintar();
+    /* cambia el zoom dejando quieto el punto (px, py) */
+    const zoomA = (z, px, py) => {
+      z = Math.max(3, Math.min(ZMAX, z)); const w = cont.clientWidth / 2, h = cont.clientHeight / 2, ax = (px == null ? w : px) - w, ay = (py == null ? h : py) - h, [x, y] = aXY(e.lat, e.lon, e.z), k = Math.pow(2, z - e.z);
+      if (o.pin !== "centro" || px != null) [e.lat, e.lon] = aLugar((x + ax) * k - ax, (y + ay) * k - ay, z);
+      e.z = z; if (o.alMover) o.alMover(e); pintar();
     };
+    let va = 0, meta = null;
+    const suave = (d, px, py) => { meta = { z: Math.max(3, Math.min(ZMAX, (meta ? meta.z : e.z) + d)), px, py }; if (va) return; const paso = () => { if (!meta || !cv.isConnected) { va = 0; return; } const f = meta.z - e.z; if (Math.abs(f) < .012) { zoomA(meta.z, meta.px, meta.py); meta = null; va = 0; return; } zoomA(e.z + f * .28, meta.px, meta.py); va = requestAnimationFrame(paso); }; va = requestAnimationFrame(paso); };
     if (!o.quieto) {
-      const dedos = new Map(); let sep = 0;
-      cv.addEventListener("pointerdown", ev => { cv.setPointerCapture(ev.pointerId); dedos.set(ev.pointerId, [ev.offsetX, ev.offsetY]); });
+      const dedos = new Map(); let sep = 0, vel = [0, 0, 0], sigue = 0;
+      cv.addEventListener("pointerdown", ev => { cancelAnimationFrame(sigue); cv.setPointerCapture(ev.pointerId); dedos.set(ev.pointerId, [ev.offsetX, ev.offsetY]); vel = [0, 0, ev.timeStamp]; meta = null; });
       cv.addEventListener("pointermove", ev => {
         const a = dedos.get(ev.pointerId); if (!a) return;
         dedos.set(ev.pointerId, [ev.offsetX, ev.offsetY]);
-        if (dedos.size === 1) return mover(ev.offsetX - a[0], ev.offsetY - a[1]);
+        if (dedos.size === 1) { const dx = ev.offsetX - a[0], dy = ev.offsetY - a[1], dt = Math.max(1, ev.timeStamp - vel[2]); vel = [vel[0] * .6 + dx / dt * .4, vel[1] * .6 + dy / dt * .4, ev.timeStamp]; return mover(dx, dy); }
         const [p, q] = [...dedos.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
-        if (sep) zoom(Math.log2(d / sep), (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+        if (sep) zoomA(e.z + Math.log2(d / sep), (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
         sep = d;
       });
-      ["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, ev => { dedos.delete(ev.pointerId); sep = 0; }));
-      cv.addEventListener("wheel", ev => { ev.preventDefault(); zoom(ev.deltaY < 0 ? .5 : -.5, ev.offsetX, ev.offsetY); }, { passive: false });
-      cv.addEventListener("dblclick", ev => zoom(1, ev.offsetX, ev.offsetY));
+      ["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, ev => {
+        const solo = dedos.size === 1; dedos.delete(ev.pointerId); sep = 0;
+        if (!solo || ev.timeStamp - vel[2] > 60 || Math.hypot(vel[0], vel[1]) < .15) return;
+        let [vx, vy] = vel, u = performance.now(); const anda = () => { const n = performance.now(), dt = Math.min(40, n - u); u = n; mover(vx * dt, vy * dt); vx *= Math.pow(.994, dt); vy *= Math.pow(.994, dt); if (Math.hypot(vx, vy) > .02 && cv.isConnected) sigue = requestAnimationFrame(anda); };
+        sigue = requestAnimationFrame(anda);
+      }));
+      cv.addEventListener("wheel", ev => { ev.preventDefault(); suave(-Math.sign(ev.deltaY) * Math.min(.7, Math.abs(ev.deltaY) * (ev.deltaMode ? .2 : .0055)), ev.offsetX, ev.offsetY); }, { passive: false });
+      cv.addEventListener("dblclick", ev => suave(1, ev.offsetX, ev.offsetY));
       const b = nodo('<div class="mp-zoom"><button type="button" aria-label="Acercar">+</button><button type="button" aria-label="Alejar">−</button></div>');
-      b.children[0].onclick = () => zoom(1); b.children[1].onclick = () => zoom(-1);
+      b.children[0].onclick = () => suave(1); b.children[1].onclick = () => suave(-1);
       cont.appendChild(b);
     }
-    new ResizeObserver(pintar).observe(cont);
+    new (W.ResizeObserver)(pintar).observe(cont);
     pintar();
-    return { estado: e, ir: (lat, lon, z) => { e.lat = lat; e.lon = lon; if (z) e.z = z; if (o.alMover) o.alMover(e); pintar(); }, lienzo: cv };
+    return { estado: e, ir: (lat, lon, z) => { meta = null; e.lat = lat; e.lon = lon; if (z) e.z = z; if (o.alMover) o.alMover(e); pintar(); }, lienzo: cv };
   }
 
   /* ---------- la tarjeta del chat ---------- */
@@ -126,7 +144,7 @@ const Mapa = (() => {
   function elegir(nombre, mandar, grande = false) {
     const ant = Almacen.leer("ultimoLugar", null) || { lat: -33.4372, lon: -70.6506, z: 12 }; /* la primera vez: Plaza de Armas de Santiago */
     Ventanas.abrir({ id: "mapa-elegir", titulo: "Mandar una ubicación a " + nombre, icono: glifo("g-lugar", ""), ancho: 640, alto: 600, clase: "v-mapa", contenido: cuerpo => {
-      cuerpo.innerHTML = `<div class="mp-grande"></div><form class="mp-pie mp-mandar"><button type="button" class="btn" data-m="yo">${glifo("g-lugar", "")} Donde estoy</button><input type="text" maxlength="100" placeholder="Nombre del lugar (si quieres)" aria-label="Nombre del lugar"><button type="submit" class="btn-aero">Mandar</button><small class="nota" role="status">Mueve el mapa hasta que la aguja quede en el lugar.</small></form>`;
+      cuerpo.innerHTML = `<div class="mp-busca"><input type="search" autocomplete="off" placeholder="Escribe una dirección o un lugar (Región Metropolitana)" aria-label="Buscar una dirección"><div class="mp-hay" hidden></div></div><div class="mp-grande"></div><form class="mp-pie mp-mandar"><button type="button" class="btn" data-m="yo">${glifo("g-lugar", "")} Donde estoy</button><input type="text" maxlength="100" placeholder="Nombre del lugar (si quieres)" aria-label="Nombre del lugar" name="nom"><button type="submit" class="btn-aero">Mandar</button><small class="nota" role="status">Mueve el mapa hasta que la aguja quede en el lugar.</small></form>`;
       const m = crear($(".mp-grande", cuerpo), { lat: ant.lat, lon: ant.lon, z: ant.z || 15, pin: "centro" }), nota = $(".nota", cuerpo), b = $("[data-m=yo]", cuerpo);
       const yo = () => {
         if (!navigator.geolocation) { nota.textContent = "Este equipo no sabe dónde está: mueve el mapa."; return; }
@@ -135,10 +153,17 @@ const Mapa = (() => {
           e => { b.disabled = false; nota.textContent = e.code === 1 ? "No diste el permiso de ubicación: mueve el mapa a mano." : "No se pudo saber dónde estás: mueve el mapa a mano."; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
       };
       b.onclick = yo;
+      const bus = $(".mp-busca input", cuerpo), hay = $(".mp-hay", cuerpo); let n = 0, l = [], reloj = 0;
+      const pinta = x => { l = x.slice(0, 6); hay.innerHTML = l.map((y, i) => `<button type="button" data-i="${i}"><b>${esc(y.nom)}</b><small>${esc((y.sub || "") + (y.ok === "aprox" ? " · aproximada" : y.ok === "exacta" ? " · exacta" : ""))}</small></button>`).join(""); hay.hidden = !l.length; };
+      const da = y => { hay.hidden = true; bus.value = y.nom; m.ir(y.lat, y.lon, 17); $("[name=nom]", cuerpo).value = y.nom.slice(0, 100); nota.textContent = y.ok === "aprox" ? "Es aproximada (" + y.nota + "): mueve el mapa si no es justo ahí." : "Ajústalo moviendo el mapa, si hace falta."; };
+      bus.onfocus = () => { if (!bus.value) pinta(Rutas.misLugares()); };
+      bus.oninput = () => { clearTimeout(reloj); const q = bus.value.trim(), k = ++n; if (q.length < 2) return pinta(Rutas.misLugares()); reloj = setTimeout(async () => { nota.textContent = "Buscando…"; const r = await Rutas.buscar(q, { lat: m.estado.lat, lon: m.estado.lon }).catch(() => null); if (k !== n) return; nota.textContent = !r ? "No se pudo buscar: revisa internet." : r.length ? "Elige una de la lista, o mueve el mapa." : "No encontré «" + q + "»."; pinta(r || []); }, 160); };
+      bus.onkeydown = e => { if (e.key === "Enter" && l[0]) { e.preventDefault(); da(l[0]); } };
+      hay.onclick = e => { const y = e.target.closest("[data-i]"); if (y) da(l[+y.dataset.i]); };
       if (esMovil()) yo();
       $("form", cuerpo).onsubmit = async e => {
         e.preventDefault();
-        const l = { lat: +m.estado.lat.toFixed(6), lon: +m.estado.lon.toFixed(6), nombre: $("input", cuerpo).value.trim(), dir: "" };
+        const l = { lat: +m.estado.lat.toFixed(6), lon: +m.estado.lon.toFixed(6), nombre: $("[name=nom]", cuerpo).value.trim(), dir: "" };
         Almacen.escribir("ultimoLugar", { lat: l.lat, lon: l.lon, z: Math.round(m.estado.z) });
         const mini = await (grande ? foto(l, 720, 480, 16) : foto(l)).catch(() => null);
         Ventanas.cerrar("mapa-elegir");

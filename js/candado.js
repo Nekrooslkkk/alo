@@ -142,7 +142,7 @@ const Candado = (() => {
   const S = () => App._S;
   const minutos = () => { const x = local(); return x && x.minutos != null ? x.minutos : 5; };
   function iniciar() {
-    ["pointerdown", "keydown", "wheel", "touchstart"].forEach(t => document.addEventListener(t, () => { if (!puesto) ultimo = Date.now(); }, { passive: true, capture: true }));
+    ["pointerdown", "keydown", "wheel", "touchstart"].forEach(t => Afuera.enTodos(d => d.addEventListener(t, () => { if (!puesto) ultimo = Date.now(); }, { passive: true, capture: true })));
     /* en una llamada no se bloquea (la cortaría a la vista) */
     const toca = () => { const m = minutos(); return m >= 0 && Date.now() - ultimo > m * 60000 && !$('.ventana[data-id="llamada"]'); };
     setInterval(() => { if (!puesto && local() && minutos() > 0 && toca()) poner(); }, 5000);

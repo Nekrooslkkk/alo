@@ -202,6 +202,14 @@
       if (!A.size || !B.size) return [];
       for (let s = 0; s < this.m; s++) if (A.has(this.sn[s])) { a.add(this.sa[s]); a.add(this.sb[s]); }
       for (let s = 0; s < this.m; s++) if (B.has(this.sn[s])) for (const n of [this.sa[s], this.sb[s]]) if (a.has(n)) { const p = [this.nx[n] / 1e6, this.ny[n] / 1e6]; if (!c.some(q => Math.hypot((q.p[0] - p[0]) * KX, (q.p[1] - p[1]) * KY) < 250)) { const de = [...this.sal.slice(this.cab[n], this.cab[n + 1])].map(x => this.sn[x >> 1]); c.push({ p, a: this.nombres[de.find(i => A.has(i))] || "", b: this.nombres[de.find(i => B.has(i))] || "" }); } }
+      /* no se tocan, pero casi: en la misma esquina la calle cambia de nombre o tiene dos pistas (Providencia con Los Leones) */
+      if (!c.length) {
+        const g = new Map(), k = (x, y) => Math.floor(x / 700) + "," + Math.floor(y / 600), pone = (n, s) => { const q = k(this.nx[n], this.ny[n]); if (!g.has(q)) g.set(q, []); g.get(q).push([n, s]); };
+        for (let s = 0; s < this.m; s++) if (A.has(this.sn[s])) { pone(this.sa[s], s); pone(this.sb[s], s); }
+        const l = [];
+        for (let s = 0; s < this.m; s++) if (B.has(this.sn[s])) for (const n of [this.sa[s], this.sb[s]]) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [m, r] of g.get(k(this.nx[n] + i * 700, this.ny[n] + j * 600)) || []) { const d = Math.hypot((this.nx[n] - this.nx[m]) / 1e6 * KX, (this.ny[n] - this.ny[m]) / 1e6 * KY); if (d < 65) l.push([d, [(this.nx[n] + this.nx[m]) / 2e6, (this.ny[n] + this.ny[m]) / 2e6], r, s]); }
+        l.sort((x, y) => x[0] - y[0]).forEach(([, p, r, s]) => { if (!c.some(q => Math.hypot((q.p[0] - p[0]) * KX, (q.p[1] - p[1]) * KY) < 250)) c.push({ p, a: this.nombres[this.sn[r]], b: this.nombres[this.sn[s]] }); });
+      }
       return c;
     }
   }

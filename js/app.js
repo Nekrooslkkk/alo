@@ -2543,7 +2543,7 @@ const App = (() => {
     const v = visor;
     if (!v) return;
     if (on && !v.pausa) { v.hecho += performance.now() - v.inicio; v.pausa = true; }
-    else if (!on && v.pausa && document.activeElement !== $(".h-resp input", v.el)) { v.inicio = performance.now(); v.pausa = false; }
+    else if (!on && v.pausa && docDe(v.el).activeElement !== $(".h-resp input", v.el)) { v.inicio = performance.now(); v.pausa = false; }
   }
   function avanzarVisor(t) {
     const v = visor;
@@ -2822,7 +2822,7 @@ const App = (() => {
     ["pointermove", "pointerdown", "keydown", "focusin"].forEach(e => ll.addEventListener(e, despertar));
     despertar();
     const caja = $(".ll-video", cuerpo);
-    if (caja) caja.addEventListener("dblclick", e => { if (e.target === mio) return; try { (document.fullscreenElement ? document.exitFullscreen() : ll.requestFullscreen()).catch(() => {}); } catch (er) { /* no se puede */ } });
+    if (caja) caja.addEventListener("dblclick", e => { if (e.target === mio) return; try { const d = docDe(ll); (d.fullscreenElement ? d.exitFullscreen() : ll.requestFullscreen()).catch(() => {}); } catch (er) { /* no se puede */ } });
     if (!mio) return;
     let ini = null;
     mio.addEventListener("pointerdown", e => { ini = { x: e.clientX, y: e.clientY }; mio.setPointerCapture(e.pointerId); mio.classList.add("moviendo"); });
@@ -4021,7 +4021,7 @@ const App = (() => {
   }
   function teclado(e) {
     if (e.key === "Escape") { atras(); return; }
-    if (visor && document.activeElement && document.activeElement.tagName !== "INPUT") {
+    if (visor && docDe(visor).activeElement && docDe(visor).activeElement.tagName !== "INPUT") {
       if (e.key === "ArrowRight") siguienteHistoria();
       if (e.key === "ArrowLeft") anteriorHistoria();
       return;

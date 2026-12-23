@@ -106,7 +106,7 @@ const Visor = (() => {
     const desl = $(".vf-deslizador input", el);
     desl.addEventListener("input", () => { const r = area.getBoundingClientRect(); zoomEn(MIN * Math.pow(MAX / MIN, desl.value / 1000), r.left + r.width / 2, r.top + r.height / 2); });
     el.addEventListener("keydown", teclaFoto);
-    window.addEventListener("resize", alCambiarTam);
+    vistaDe(el).addEventListener("resize", alCambiarTam);
     mostrarFoto();
     el.focus();
   }
@@ -246,7 +246,7 @@ const Visor = (() => {
       m.remove();
       Promise.resolve(items[+b.dataset.i][1]()).catch(err => alert((err && err.message) || "No se pudo"));
     });
-    setTimeout(() => document.addEventListener("pointerdown", function fuera(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("pointerdown", fuera, true); } }, true), 0);
+    setTimeout(() => docDe(m).addEventListener("pointerdown", function fuera(e) { if (!m.contains(e.target)) { m.remove(); docDe(m).removeEventListener("pointerdown", fuera, true); } }, true), 0);
   }
 
   /* ================= REPRODUCTOR DE VIDEO (estilo Windows Media Player 11) ================= */
@@ -342,7 +342,7 @@ const Visor = (() => {
         ["150 %", () => { Object.assign(st, { z: 1.5, x: 0, y: 0, modo: "zoom" }); zoomVideo(); }], ["200 %", () => { Object.assign(st, { z: 2, x: 0, y: 0, modo: "zoom" }); zoomVideo(); }], ["300 %", () => { Object.assign(st, { z: 3, x: 0, y: 0, modo: "zoom" }); zoomVideo(); }]]);
       else if (a === "foto") cuadro(v, "image/png").then(bl => { Medios.guardar(bl, sinExt(o.nombre) + "-" + Math.floor(v.currentTime) + "s.png"); aviso("Foto guardada"); }).catch(() => aviso("No se pudo sacar la foto"));
       else if (a === "pip") { (document.pictureInPictureElement ? document.exitPictureInPicture() : v.requestPictureInPicture()).catch(() => {}); }
-      else if (a === "completa") { const w = cuerpo.closest(".ventana") || cuerpo; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else (w.requestFullscreen ? w.requestFullscreen() : Promise.reject()).catch(() => Ventanas.maximizar(id)); }
+      else if (a === "completa") { const w = cuerpo.closest(".ventana") || cuerpo; const d = docDe(w); if (d.fullscreenElement) d.exitFullscreen().catch(() => {}); else (w.requestFullscreen ? w.requestFullscreen() : Promise.reject()).catch(() => Ventanas.maximizar(id)); }
       else if (a === "guardar") menuGuardarVideo(b, v, o, aviso);
     };
     cuerpo.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) { e.stopPropagation(); accion(b.dataset.v, b); } });
