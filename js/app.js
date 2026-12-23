@@ -725,7 +725,8 @@ const App = (() => {
       <button class="a-item" data-ir="estados" data-f="todo" aria-current="${S.pestana === "estados"}">${glifo("g-estados", "")}<span>Estados de hoy</span>${est ? `<b>${est}</b>` : ""}</button>
       <div class="a-tit">Para ti</div>
       <button class="a-item" data-abre="mapa">${glifo("g-lugar", "")}<span>Mapa y cómo llegar</span></button>
-      <button class="a-item" data-abre="musica">${glifo("g-musica", "")}<span>Tu música</span></button>`;
+      <button class="a-item" data-abre="musica">${glifo("g-musica", "")}<span>Tu música</span></button>
+      <button class="a-item" data-abre="videos">${glifo("g-video", "")}<span>Videos</span></button>`;
   }
   const CARPETAS_CORREO = [["entrada", "Entrada", "g-correo-nuevo"], ["destacados", "Destacados", "g-estrella"], ["enviados", "Enviados", "g-reenviar"], ["borradores", "Borradores", "g-lapiz"], ["spam", "Correo no deseado", "g-spam"], ["papelera", "Papelera", "g-borrar"]];
   function arbolCorreo() {
@@ -753,7 +754,7 @@ const App = (() => {
     const n = totalNoLeidos(), e = estadosNuevos();
     p.innerHTML = `<button class="pestana" data-ir="chats" aria-selected="${S.pestana === "chats"}">${glifo("g-chats", "")}Chats${n ? `<span class="perla">${conteo(n)}</span>` : ""}</button>
       <button class="pestana" data-ir="estados" aria-selected="${S.pestana === "estados"}">${glifo("g-estados", "")}Estados${e ? `<span class="perla">${e}</span>` : ""}</button>
-      <button class="pestana" data-abre="mapa">${glifo("g-lugar", "")}Mapa</button><button class="pestana" data-abre="musica">${glifo("g-musica", "")}Música</button>`;
+      <button class="pestana" data-abre="mapa">${glifo("g-lugar", "")}Mapa</button><button class="pestana" data-abre="musica">${glifo("g-musica", "")}Música</button><button class="pestana" data-abre="videos">${glifo("g-video", "")}Videos</button>`;
   }
 
   /* ---------- lista ---------- */
@@ -3812,6 +3813,7 @@ const App = (() => {
     else await enviarLugar({ chatId: ch.id }, l, null);
     toast({ mini: true, titulo: "Mandado a " + ((S.contactos[ch.contacto] || {}).nombre || "tu chat"), texto: l.nombre, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) });
   });
+  window.aloMandarTexto = (texto, que) => elegirChat("Mandar «" + que + "»", async ch => { await enviarMensaje(ch.id, { texto }); toast({ mini: true, titulo: "Mandado a " + ((S.contactos[ch.contacto] || {}).nombre || "tu chat"), texto: que, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) }); });
   /* mandar un archivo que sale de otra parte de Aló! (tu voz del Estudio, el afiche de tu año) */
   window.aloMandarArchivo = f => elegirChat("Mandar «" + f.name + "»", async ch => { await enviarArchivo({ chatId: ch.id }, f); toast({ mini: true, titulo: "Mandado", texto: f.name, red: ch.red, alClick: () => window.aloAbrirChat(ch.id) }); });
   /* con quién hablaste y cuánto, para «Tu año en Aló!»: solo con lo que hay en este equipo */
@@ -3825,7 +3827,7 @@ const App = (() => {
     });
     return { total, mios, personas: per.sort((a, b) => b.n - a.n).slice(0, 6), emojis: [...emo].sort((a, b) => b[1] - a[1]).slice(0, 6) };
   };
-  const abreAlgo = e => { const b = e.target.closest("[data-abre]"); if (!b) return; if (b.dataset.abre === "mapa") Rutas.abrir(); else if (b.dataset.abre === "musica") Reproductor.abrir(); };
+  const abreAlgo = e => { const b = e.target.closest("[data-abre]"); if (!b) return; if (b.dataset.abre === "mapa") Rutas.abrir(); else if (b.dataset.abre === "musica") Reproductor.abrir(); else if (b.dataset.abre === "videos") Videos.abrir(); };
   document.addEventListener("click", abreAlgo); Afuera.alNacer(d => d.addEventListener("click", abreAlgo));
   window.aloAparte = abrirChatVentana; window.aloOpciones = () => abrirOpciones();
   window.aloAbrirChat = chatId => { if (S.chats[chatId]) { if (S.pestana !== "chats") irA("chats"); S.carpeta = S.chats[chatId].archivado ? "archivados" : S.chats[chatId].solicitud ? "solicitudes" : null; abrirChat(chatId); } };
@@ -3852,7 +3854,7 @@ const App = (() => {
       const x = e.target.closest("[data-m]");
       if (!x) return;
       cerrarInicio();
-      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), mapa: () => Rutas.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, paseo: () => Paseo.abrir(), graficos: alternarGraficos, reporte: reportarError, vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
+      ({ yo: abrirMiPerfil, reproductor: () => Reproductor.abrir(), videos: () => Videos.abrir(), mapa: () => Rutas.abrir(), cuentas: abrirCuentas, opciones: abrirOpciones, ayuda: abrirAyuda, paseo: () => Paseo.abrir(), graficos: alternarGraficos, reporte: reportarError, vincular: abrirVincular, salir: cerrarSesion }[x.dataset.m] || (() => {}))();
     });
   }
   function cerrarInicio() { $$(".inicio").forEach(m => m.remove()); const o = $("#orbe"); if (o) o.setAttribute("aria-expanded", "false"); }

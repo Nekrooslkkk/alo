@@ -31,6 +31,7 @@ const VerAqui = (() => {
   async function abrir(t) {
     const v = typeof t === "string" ? leer(t) : t;
     if (!v) return false;
+    if (v.de === "yt" && typeof Videos !== "undefined") { const s = /start=(\d+)/.exec(v.cuadro); Videos.abrir({ de: "yt", id: v.id, desde: s ? +s[1] : 0 }); return true; } /* con sus marcas, velocidad y donde quedaste */
     if (v.de !== "ig" || !conInstagram()) { cuadro(v); return true; }
     if (pidiendo.has(v.id)) return pidiendo.get(v.id);
     const p = (async () => {

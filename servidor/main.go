@@ -52,6 +52,7 @@ type Config struct {
 	DireccionAfuera string          `json:"direccion_afuera,omitempty"` // la dirección para entrar desde internet (Tailscale Funnel)
 	ID              string          `json:"id,omitempty"`               // para que la app reconozca SU servidor cuando cambia de dirección
 	SoloAqui        bool            `json:"solo_aqui,omitempty"`        // en el celu: solo contesta a este mismo equipo
+	ClaveYoutube    string          `json:"clave_youtube,omitempty"`    // la clave gratis de YouTube Data API (videos.go)
 	LlamadasDe      string          `json:"llamadas_de,omitempty"`      // quién activó las llamadas (las usa desde el PC y desde el celu)
 }
 

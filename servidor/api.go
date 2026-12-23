@@ -173,6 +173,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	s.rutasTunel(m)
 	s.rutasPush(m)
 	s.rutasDisco(m)
+	s.rutasVideos(m)
 	m.HandleFunc("GET /_alo/avisos", s.auth(s.avisos))
 	m.HandleFunc("GET /_alo/mapa/{z}/{x}/{y}", s.auth(s.cuadritoMapa))
 	if s.gestor != nil {
