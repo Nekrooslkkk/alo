@@ -184,7 +184,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         alFrente = false;
         ServicioAvisos.aLaVista = false;
-        if (!enLlamada) web.onPause(); // en una llamada, Aló! sigue sonando aunque salgas de la app
+        if (!enLlamada && !ServicioViaje.andando) web.onPause(); // en una llamada o en camino, Aló! sigue aunque salgas de la app
         super.onPause();
     }
 
@@ -432,6 +432,36 @@ public class MainActivity extends Activity {
         });
     }
 
+    static volatile MainActivity viva;
+    android.speech.tts.TextToSpeech voz;
+
+    void decir(final String t) {
+        if (voz != null) {
+            voz.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "calle");
+            return;
+        }
+        voz = new android.speech.tts.TextToSpeech(this, new android.speech.tts.TextToSpeech.OnInitListener() {
+            @Override
+            public void onInit(int estado) {
+                if (estado != android.speech.tts.TextToSpeech.SUCCESS || voz == null) return;
+                if (voz.setLanguage(new java.util.Locale("es", "CL")) < 0) voz.setLanguage(new java.util.Locale("es"));
+                voz.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "calle");
+            }
+        });
+    }
+
+    /* del servicio del viaje a la app: dónde vas, y «Terminar» desde el aviso */
+    static void posicion(android.location.Location l) {
+        MainActivity a = viva;
+        if (a == null || a.web == null) return;
+        a.web.evaluateJavascript("window.AloGps&&AloGps(" + l.getLatitude() + "," + l.getLongitude() + "," + (l.hasAccuracy() ? l.getAccuracy() : 60) + "," + (l.hasSpeed() ? l.getSpeed() : -1) + "," + (l.hasBearing() ? l.getBearing() : -1) + ")", null);
+    }
+
+    static void terminarViaje() {
+        MainActivity a = viva;
+        if (a != null && a.web != null) a.web.evaluateJavascript("window.AloFinViaje&&AloFinViaje()", null);
+    }
+
     /* lo que la app puede pedirle al celu (window.AloAndroid) */
     class Puente {
         @JavascriptInterface
@@ -648,6 +678,45 @@ public class MainActivity extends Activity {
             });
         }
 
+        /* 0.9.12 · en camino: {si, titulo, texto, alerta}. Prende y apaga el servicio que sigue con otra app abierta (ServicioViaje.java) */
+        @JavascriptInterface
+        public void viaje(final String json) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        org.json.JSONObject j = new org.json.JSONObject(json);
+                        if (!j.optBoolean("si")) {
+                            ServicioViaje.parar(MainActivity.this);
+                            return;
+                        }
+                        viva = MainActivity.this;
+                        ServicioViaje.partir(MainActivity.this);
+                        ServicioViaje.decir(MainActivity.this, j.optString("titulo", "En camino"), j.optString("texto", ""), j.optBoolean("alerta"));
+                    } catch (Exception e) {
+                        /* datos raros: el mapa sigue igual */
+                    }
+                }
+            });
+        }
+
+        /* el nombre de una calle, con la voz del celu (el WebView no trae la suya) */
+        @JavascriptInterface
+        public void decir(final String t) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.decir(t);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void callar() {
+            android.speech.tts.TextToSpeech v = voz;
+            if (v != null) v.stop();
+        }
+
         /* durante una llamada: pantalla encendida y el WebView no se pausa */
         @JavascriptInterface
         public void enLlamada(final boolean on) {
@@ -766,13 +835,16 @@ public class MainActivity extends Activity {
         web.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (!alFrente && !enLlamada && instalador != null && instalador.hayLista() && instalador.sola()) instalador.instalar();
+                if (!alFrente && !enLlamada && !ServicioViaje.andando && instalador != null && instalador.hayLista() && instalador.sola()) instalador.instalar();
             }
         }, 4000);
     }
 
     @Override
     protected void onDestroy() {
+        if (viva == this) viva = null;
+        ServicioViaje.parar(this);
+        if (voz != null) voz.shutdown();
         if (instalador != null) instalador.soltar();
         super.onDestroy();
     }

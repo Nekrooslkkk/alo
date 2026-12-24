@@ -82,6 +82,7 @@ type Bajador struct {
 	canciones map[string]*cancionBajada
 	turnos    chan struct{} // dos a la vez: más que eso es pedir que YouTube se enoje
 	programa  string        // en las pruebas, otro
+	videos    *cajonVideos
 }
 
 type videosGuardados struct {
@@ -823,6 +824,7 @@ func (s *Servidor) rutasBajador(m *http.ServeMux) {
 		}
 		responder(w, 200, map[string]any{"videos": l})
 	}))
+	s.rutasVideo(m, con)
 	m.HandleFunc("POST /_alo/bajador/cancion", con(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		var c struct{ Url string }
 		_ = leerJSON(r, &c)

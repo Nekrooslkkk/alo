@@ -157,8 +157,17 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
+### 0.9.12: la voz, arriba de la micro, YouTube y los emojis
+- **La voz de Aló! es una sola** (`scripts/voz/LEEME.md`). El mapa habla con `Copiloto.decir([claves], nombre)`: una frase nueva se agrega a `LISTA`, a `scripts/voz/mapa.json` y a `voz/mapa/`.
+  **La grabación original de Vicente no se sube al repo.**
+- **Lo que tenga que seguir con Aló! cerrada en Android** va en `ServicioViaje` y manda la posición a `window.AloGps`. No confíes en relojes de la página: con la pantalla apagada se duermen.
+- **YouTube:** `servidor/bajador_video.go` pide con yt-dlp y pasa los pedazos. Si dice que eres un robot, **no se insiste ni se buscan rodeos**: se abre el reproductor oficial. Nada de probarlo muchas veces
+  desde la nube: la prueba usa un yt-dlp de mentira.
+- **Emojis:** `js/emojis-todos.js` lo escribe `scripts/emojis.py`, y la letra (`fuentes/`) la corta `scripts/emojis_letra.py` (cada año sale una lista nueva). Lo que dibuje un emoji usa `emoHtml`, que espera la letra si falta.
+- **Micros en vivo:** a lo más 8 paraderos por pregunta, cada 15 segundos, y nada si la persona las apagó.
+
 ### 0.9.11: llamadas grupales de WhatsApp
-- Un grupo se llama por `/_alo/llamadas/llamar` con `{grupo, con: [...]}`; en el estado viene `grupal: true` y `gente: [{con, nombre, estado}]` («connected» = ya entró). Solo voz.
+- Un grupo se llama por `/_alo/llamadas/llamar` con `{grupo, con: [...]}`; en el estado viene `grupal: true` y `gente: [{con, nombre, estado}]` («connected» = ya entró). El video de cada uno llega con su nombre adelante (`ConNombre`).
 - **Nunca llames a un grupo sin que la persona elija a quiénes:** les suena a personas de verdad.
 
 ### 0.9.10: emoticonos, stickers, videos y música
@@ -184,7 +193,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 ### 0.9.6: Videos, Disquera, unir, invitar y el Paseo
 - **yt-dlp vive en el servidor** (`servidor/bajador.go`), no en la app: la app solo pregunta por `/_alo/bajador/…`. Lo que escribe la persona va siempre después de `--`,
   y los enlaces pasan por `sitioBueno` (lista de sitios): no la saques, es lo que impide que alguien use el servidor para mirar la red de la casa.
-- **Videos de YouTube se ven en su reproductor oficial.** No se tapan ni se saltan sus anuncios.
+- **Videos de YouTube:** desde la 0.9.12, en el reproductor de Aló! (decisión de Vicente); el oficial es la reserva, y ahí sus anuncios no se tapan.
 - **Contactos unidos:** `Unir.vivos(id)` da los chats de la persona. Lo que manda algo usa el chat elegido en «Se envía por», no `S.actual` a secas.
 - **Paseo:** una parada es `cine` (escena), `mira` + `ya()` (la persona lo hace) o `mira` + `ver: 1` (solo mirar). Si agregas un botón a la app, dale su parada.
 

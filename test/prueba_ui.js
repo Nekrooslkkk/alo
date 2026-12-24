@@ -18,9 +18,10 @@ const contarBotones = (p, textos) => p.evaluate(ts => {
   const hook = p => { p.on('console', m => { if (m.type() === 'error') errores.push(m.text()); }); p.on('pageerror', e => errores.push('PAGEERROR: ' + e.message)); };
 
   /* iPhone: la autoprueba de la fuente de emoji debe caer al emoji del sistema */
-  let ctx = await b.newContext({ ...devices['iPhone 13'] }); let p = await ctx.newPage(); hook(p);
+  let ctx = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' }); let p = await ctx.newPage(); hook(p);
+  await ctx.route('**/css/emojis.css*', async r => { const x = await r.fetch(); return r.fulfill({ response: x, body: (await x.text()).replace(/ tech\(color-COLRv1\)/g, ' tech(color-nada)') }); }); /* Safari no entiende esa letra */
   await p.goto(URL); await entrar(p); await p.waitForTimeout(3500);
-  revisar(await p.evaluate(() => document.documentElement.classList.contains('emo-sistema')), 'iPhone: emoji del sistema (la fuente web no pinta ahí)');
+  revisar(await p.evaluate(() => document.documentElement.classList.contains('emo-sistema')), 'iPhone: emoji del sistema (la fuente web no pinta ahí)'); revisar(await p.evaluate(() => /url/.test(pixelado('🦩')) && !/data-pide/.test(emoHtml('🦩')) && !/data-pide/.test(emoHtml('🇨🇱'))), 'iPhone: y salen en píxeles igual que en el PC');
   await ctx.close();
 
   /* celular Android: el mismo diseño, a lo WhatsApp */

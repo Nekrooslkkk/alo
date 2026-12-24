@@ -60,6 +60,12 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 24 dic 2026 · Claude · v0.9.12: la voz, la micro en 3D y YouTube sin anuncios
+- Voz: `scripts/voz/convertir.py`, `voz/*.mp3`, `voz/mapa/*.mp3`, `js/mapa/copiloto.js`. Mapa: `js/mapa/micro3d.js`, `paraderosPara` y `siguientes` en `hilo.js`, `ServicioViaje.java`, `servidor/viaje_micro.go`.
+- Videos: `servidor/bajador_video.go`, `servidor/juntar.go`, y `leerIndice` en `js/flujo.js`. Emojis: `scripts/emojis.py` → `js/emojis-todos.js`, `js/emoji-panel.js`, `fuentes/`.
+- Pruebas nuevas: `prueba_emojis.js`, `prueba_arriba.js`, `TestBajadorVideo`, `TestViajeMicro`. Puente de WhatsApp 26.12.8 (video grupal).
+- **Falta probar de verdad:** YouTube desde la casa de Vicente, la videollamada grupal, y el viaje con la pantalla apagada en su celu.
+
 ### 23 dic 2026 · Claude · v0.9.11: llamadas grupales de WhatsApp
 - `scripts/puentes-alo/llamadas/llamadas.go ▸ llamarGrupo, gente` (puente de WhatsApp 26.12.7) y `js/app.js ▸ elegirParaLlamar, genteLlamada`. Prueba con el puente de mentira en `test/prueba_puentes.js`.
 - **Falta:** una llamada de verdad con un grupo (la librería dice que es experimental), y el video: llega el de varios mezclado, hay que repartirlo con `OnParticipantVideoFrame`.

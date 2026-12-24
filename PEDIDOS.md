@@ -51,4 +51,14 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 40 | Al cambiar de app en «Se envía por», mostrar los mensajes de esa app. Y poder mandar a varias a la vez | 👀 0.9.10: una pestaña por app, y «Mandar por todas a la vez» |
 | 41 | Stickers: uno no se mandó. Crear stickers al tiro, como el botón de Instagram | 👀 0.9.10: taller de stickers y tres intentos. La causa del que falló no se sabe |
 | 42 | Idea a muy futuro: un **sistema operativo propio**, distinto de los clásicos (como lo fue TempleOS, pero en nuestra versión). Solo anotado | idea |
-
+| 43 | **Voz:** el Paseo con la grabación de Vicente (24 dic), convertida en la voz de Aló! (femenina), y la misma voz para «gira a la derecha» en el mapa | 👀 0.9.12: es su grabación con el tono y el timbre cambiados. Las frases del mapa, generadas a partir de esa voz |
+| 44 | **Micros en vivo:** en la calle no las vio | 👀 0.9.12: ahora salen solas |
+| 45 | **Mapa fuera de Aló!:** al ir en camino, que siga avisando y hablando con otra app abierta o la pantalla apagada | 👀 0.9.12: Android, con servicio propio. iPhone: Apple no deja el GPS en segundo plano a una app web; avisa el PC |
+| 46 | **Arriba de la micro:** que lo detecte (o tocarlo) y muestre la micro en 3D, roja y blanca, con velocidad, ruta y patente | 👀 0.9.12 |
+| 47 | **YouTube sin anuncios:** «si no, Aló! pierde el mensaje de no tener anuncios» | 👀 0.9.12: con yt-dlp desde su PC, y el oficial de reserva. Falta su prueba |
+| 48 | **Mapa como Google Maps:** todo actualizado, ver los lugares y dirigirse a ellos | 🔨 Lugares de diciembre de 2026, con horario y cómo llegar. Fotos y reseñas como Google no hay de dónde sacarlas libres |
+| 49 | Que esté **igual en Android, iPhone y PC** | 👀 0.9.12: es la misma app en las tres. La diferencia es el GPS del iPhone (45) |
+| 50 | **Todos los emojis que existen**, no solo una parte | 👀 0.9.12: los 3.963 |
+| 51 | La llamada grupal, también **videollamada** | 👀 0.9.12: falta su prueba de verdad |
+| 52 | El botón de opciones del celu repite el Reproductor y otros botones que ya están abajo: que se queden solo abajo | 👀 0.9.12 |
+| 53 | **Paseo nuevo:** el guion explica poco, repite palabras y suena frenado. Rehacerlo más específico (después; por ahora va el de la grabación) | ⬜ |

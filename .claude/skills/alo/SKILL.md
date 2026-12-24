@@ -42,6 +42,10 @@ description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram,
 
 - Una prueba contaba cuántos había en la llamada y pasaba, con todos llamados «Alguien». → Mira la captura, y que la prueba lea lo que lee la persona.
 
+- Las micros en vivo «estaban listas», pero había que adivinar que se abría un paradero. → Lo nuevo se ve sin buscarlo, y si no se puede, dice por qué.
+- La letra de emojis cargaba bien y no dibujaba nada; aquí no se notaba porque la máquina trae otra igual instalada. → Lo que se empaqueta se prueba SOLO, sin lo que ayude el equipo.
+- Convertí la voz con IA porque medía bien el tono, y se entendía peor. → Mide lo que le importa a la persona (que se entienda), y compara con lo simple.
+
 **Entender mal lo que pidió**
 - Pidió descargar música y le hice una tienda de discos libres; quería cualquier canción. → Haz lo que pidió, no una versión más chica. Si hay un límite, dilo en una frase y ofrece lo más cercano.
 - Hice ventanas «externas» que eran dibujos adentro de la app. → Si la palabra puede ser dos cosas, la más literal.
@@ -65,7 +69,7 @@ description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram,
 ## No se negocia
 - Nada de llaves ni datos personales en el repo. Nunca aflojar un candado para que pase una prueba.
 - Sin logos reales de otras empresas; recursos solo con licencia libre.
-- Los anuncios de YouTube no se tapan ni se saltan. Los programas de afuera se comprueban con su huella.
+- YouTube se ve en nuestro reproductor porque Vicente lo decidió. Si YouTube pide probar que no eres un robot, no se insiste ni se busca un rodeo. Los programas de afuera se comprueban con su huella.
 - No se reescribe lo publicado, no se crean PR sin que los pida. **La 1.0 la da Vicente.**
 
 ## Cómo hablarle

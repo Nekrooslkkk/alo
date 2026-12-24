@@ -32,6 +32,16 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.12 · 24 dic 2026 · Claude (tercera vuelta, reportado por Vicente)
+- **«No vi las micros» en el mapa.** Los datos andaban (el servidor encontró 16 a la primera), pero solo se dibujaban al abrir un paradero, y nada lo decía. Ahora salen solas, y si no se puede la
+  ficha dice por qué. Además, con el servidor desactualizado no volvía a intentar nunca (`js/mapa/vivo.js ▸ dormida`).
+- **El mapa solo avisaba con Aló! abierta.** En Android, al salir de la app se pausaba la página y su GPS. Ahora hay un servicio mientras dura el viaje (`ServicioViaje.java`). Y nunca habló en el
+  celu: la página de una app de Android no tiene voz propia (`speechSynthesis` no existe ahí). Ahora son audios.
+- **Al partir, la micro que te toca quedaba sin preguntar:** la vista de la ruta ya estaba haciendo la misma pregunta, y se perdía la orden de seguir con la pantalla apagada.
+- **Parado en el paradero dejaba de decir cuánto falta:** creía que ya te habías subido.
+- **El menú del celu repetía** lo que ya está en la barra de abajo.
+- **Las banderas en Windows se veían como letras («CL»)** la primera vez: el dibujo se hacía antes de que llegara la letra de emojis, y quedaba así. Ahora se dibuja de nuevo al llegar.
+
 ### 0.9.11 · 23 dic 2026 · Claude
 - **Mapa: los resultados se borraban solos.** La primera vez que abres el mapa, se guarda entero para usarlo sin internet; al terminar repintaba el inicio encima de lo que estuvieras
   buscando. Lo pilló una prueba que fallaba a veces (`prueba_ventanas.js`), mirando su captura. Ahora se repinta solo si el inicio es lo que se ve (`js/rutas.js ▸ refrescar`).

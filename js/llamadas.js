@@ -196,6 +196,16 @@ registerProcessor("alo-salida", Salida);`;
     const ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";
     v.ws = ws;
+    /* el video de cada persona en una llamada grupal: un decodificador por cuadro. opc.cuadro(con) da el lienzo donde va */
+    v.varios = new Map();
+    const deUno = b => {
+      const con = new TextDecoder().decode(b.subarray(3, 3 + b[2])), au = b.subarray(3 + b[2]); let q = v.varios.get(con);
+      if (!q) {
+        const l = opc.cuadro && opc.cuadro(con); if (!l || v.varios.size >= 12) return; const x = l.getContext("2d"); q = { n: 0, espera: true, giro: 0 }; v.varios.set(con, q);
+        const armar = () => { q.dec = new VideoDecoder({ output: f => { const lado = q.giro % 2, an = lado ? f.displayHeight : f.displayWidth, al = lado ? f.displayWidth : f.displayHeight; if (l.width !== an || l.height !== al) { l.width = an; l.height = al; } x.setTransform(1, 0, 0, 1, an / 2, al / 2); x.rotate(q.giro * Math.PI / 2); x.drawImage(f, -f.displayWidth / 2, -f.displayHeight / 2); f.close(); if (!q.visto) { q.visto = true; if (opc.alVer) opc.alVer(con); } }, error: e => { if (opc.alError) opc.alError("decodificar (grupo): " + e.message); q.espera = true; armar(); } }); q.dec.configure({ codec, optimizeForLatency: true }); }; armar();
+      }
+      q.giro = b[1]; const k = clave(au); if (q.espera && !k) return; q.espera = false; try { q.dec.decode(new EncodedVideoChunk({ type: k ? "key" : "delta", timestamp: q.n++ * 66666, data: au })); v.recibidos++; } catch (er) { q.espera = true; }
+    };
     /* su video */
     const ctx = lienzo.getContext("2d"), suMarco = vigia();
     v.dec = new VideoDecoder({
@@ -213,7 +223,7 @@ registerProcessor("alo-salida", Salida);`;
     v.esperaClave = true;
     ws.onmessage = e => {
       if (typeof e.data === "string") { try { const m = JSON.parse(e.data); if (m.keyframe) v.clave = true; } catch (er) { /* nada */ } return; }
-      const au = new Uint8Array(e.data), esK = clave(au);
+      const au = new Uint8Array(e.data); if (au[0] === 0xAA && !vp8) return deUno(au); const esK = clave(au);
       if (v.esperaClave && !esK) return; // el decodificador parte con un cuadro completo
       v.esperaClave = false;
       try { v.dec.decode(new EncodedVideoChunk({ type: esK ? "key" : "delta", timestamp: v.recibidos * 66666, data: au })); v.recibidos++; } catch (er) { v.esperaClave = true; }
@@ -256,6 +266,7 @@ registerProcessor("alo-salida", Salida);`;
     if (v.stream) v.stream.getTracks().forEach(t => t.stop());
     try { if (v.enc && v.enc.state !== "closed") v.enc.close(); } catch (e) { /* nada */ }
     try { if (v.dec && v.dec.state !== "closed") v.dec.close(); } catch (e) { /* nada */ }
+    if (v.varios) v.varios.forEach(q => { try { if (q.dec.state !== "closed") q.dec.close(); } catch (e) { /* nada */ } });
   }
   function camara(on) { if (video) { video.camara = !!on; if (on) video.clave = true; if (video.stream) video.stream.getVideoTracks().forEach(t => { t.enabled = !!on; }); } }
   function girar(n) { if (video) video.giro = n || 0; }

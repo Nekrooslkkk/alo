@@ -148,7 +148,7 @@ func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool, grupo string) {
 	if l.quien != nil {
 		info = l.quien(c.Peer())
 	}
-	/* llamada grupal: por ahora con voz. El video de varios a la vez viene mezclado y todavía no se reparte */
+	/* llamada grupal. El video de cada persona va aparte, con su nombre adelante (0.9.12): así cada una tiene su cuadro */
 	var grupal atomic.Bool
 	if g, ok := c.GroupState(); ok {
 		grupal.Store(true)
@@ -167,7 +167,7 @@ func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool, grupo string) {
 		}
 		return
 	}
-	info["id"], info["entrante"], info["desde"], info["video"] = c.ID(), entrante, time.Now().UnixMilli(), c.IsVideo() && !grupal.Load()
+	info["id"], info["entrante"], info["desde"], info["video"] = c.ID(), entrante, time.Now().UnixMilli(), c.IsVideo()
 	info["estado"] = map[bool]string{true: "sonando", false: "llamando"}[entrante]
 	l.llamada, l.info, l.mic = c, info, &micro{vacio: make([]float32, meowcaller.FrameSamples)}
 	mic := l.mic
@@ -213,7 +213,7 @@ func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool, grupo string) {
 			return
 		}
 		grupal.Store(true)
-		mia(func() { l.info["grupal"], l.info["gente"], l.info["video"] = true, lista, false })
+		mia(func() { l.info["grupal"], l.info["gente"] = true, lista })
 	})
 	c.OnVideoState(func(v meowcaller.VideoState) {
 		if grupal.Load() {
@@ -233,6 +233,22 @@ func (l *Llamadas) enganchar(c *meowcaller.Call, entrante bool, grupo string) {
 			l.repartir(l.ojos, websocket.MessageBinary, au)
 		}
 	}))
+	quienes := map[types.JID]string{}
+	c.OnParticipantVideoFrame(func(f meowcaller.ParticipantVideoFrame) {
+		if !grupal.Load() || l.soyYo(f.Sender) {
+			return
+		}
+		j := f.Sender.ToNonAD()
+		con, ya := quienes[j]
+		if !ya {
+			con = f.Sender.User
+			if l.quien != nil {
+				con, _ = l.quien(f.Sender)["con"].(string)
+			}
+			quienes[j] = con
+		}
+		l.repartir(l.ojos, websocket.MessageBinary, ConNombre(con, f.Orientation, f.AccessUnit))
+	})
 	c.OnVideoKeyframeRequest(func() { l.repartir(l.ojos, websocket.MessageText, []byte(`{"keyframe":true}`)) })
 }
 
@@ -344,11 +360,32 @@ func (l *Llamadas) video(w http.ResponseWriter, r *http.Request) {
 		c, eco := l.llamada, l.pruebaActiva() && l.info["estado"] == "en-llamada"
 		l.mu.Unlock()
 		if eco {
-			go l.repartir(l.ojos, websocket.MessageBinary, b)
+			l.mu.Lock()
+			gente, _ := l.info["gente"].([]map[string]any)
+			l.mu.Unlock()
+			for _, x := range gente { // la llamada grupal de mentira: tu video vuelve una vez por cada persona
+				con, _ := x["con"].(string)
+				go l.repartir(l.ojos, websocket.MessageBinary, ConNombre(con, 0, b))
+			}
+			if len(gente) == 0 {
+				go l.repartir(l.ojos, websocket.MessageBinary, b)
+			}
 		} else if c != nil {
 			_ = c.SendVideo(b)
 		}
 	})
+}
+
+/*
+un cuadro de video con el nombre de quién es: 0xAA, cómo está girado, el largo del nombre, el nombre y el cuadro.
+
+	(Los de una llamada de a dos van solos, y siempre parten con 0x00)
+*/
+func ConNombre(con string, giro int, au []byte) []byte {
+	con = con[:min(len(con), 200)]
+	b := make([]byte, 0, len(au)+len(con)+3)
+	b = append(b, 0xAA, byte(giro&3), byte(len(con)))
+	return append(append(b, con...), au...)
 }
 
 /* a quién: como lo nombra el puente («lid-123…», lo de ahora; «569…», lo de antes) → como lo entiende WhatsApp */
@@ -415,7 +452,7 @@ func (l *Llamadas) Atender(w http.ResponseWriter, r *http.Request, que string) b
 	switch que {
 	case "llamar":
 		if p.Grupo != "" {
-			err = l.llamarGrupo(r.Context(), p.Grupo, p.Con)
+			err = l.llamarGrupo(r.Context(), p.Grupo, p.Con, p.Video)
 		} else {
 			err = l.llamar(r.Context(), p.A, p.Video)
 		}
@@ -529,7 +566,7 @@ var (
 	reSinEquipo = regexp.MustCompile(`participant (\d+@lid) has no reachable devices`)
 )
 
-func (l *Llamadas) llamarGrupo(ctx context.Context, grupo string, con []string) error {
+func (l *Llamadas) llamarGrupo(ctx context.Context, grupo string, con []string, video bool) error {
 	if !reGrupo.MatchString(grupo) {
 		return errorTexto("no se sabe a qué grupo llamar")
 	}
@@ -557,7 +594,7 @@ func (l *Llamadas) llamarGrupo(ctx context.Context, grupo string, con []string) 
 			gente = append(gente, map[string]any{"con": "lid-" + strings.TrimSuffix(d, "@lid"), "estado": "ringing"})
 		}
 		l.mu.Lock()
-		l.info = map[string]any{"id": "prueba-grupo", "estado": "llamando", "grupal": true, "grupo": grupo, "gente": gente, "entrante": false, "video": false, "desde": time.Now().UnixMilli()}
+		l.info = map[string]any{"id": "prueba-grupo", "estado": "llamando", "grupal": true, "grupo": grupo, "gente": gente, "entrante": false, "video": video, "desde": time.Now().UnixMilli()}
 		l.avisar()
 		l.mu.Unlock()
 		time.AfterFunc(time.Second, func() {
@@ -576,7 +613,7 @@ func (l *Llamadas) llamarGrupo(ctx context.Context, grupo string, con []string) 
 	ctx, listo := context.WithTimeout(ctx, 45*time.Second)
 	defer listo()
 	for range 6 {
-		c, err := l.meow.GroupCallWithOptions(ctx, destinos, meowcaller.GroupCallOptions{GroupJID: grupo})
+		c, err := l.meow.GroupCallWithOptions(ctx, destinos, meowcaller.GroupCallOptions{GroupJID: grupo, Video: video})
 		if err == nil {
 			l.enganchar(c, false, grupo)
 			return nil

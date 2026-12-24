@@ -104,6 +104,32 @@ Object.keys(RETRO_EMO).forEach(k => {
 /* 0.9.10 · los emoticonos en píxeles, como los del Messenger: los nuestros vienen dibujados (js/emo-pixel.js, algunos con movimiento), y los demás se achican aquí
    mismo a 19×19 con la letra de emojis de tu equipo, para que todos se vean de la misma familia */
 const PIXELES = new Map();
+/* 0.9.12 · la letra de emojis viene en pedazos: si el que hace falta no ha llegado, se pide, y al llegar se dibujan de nuevo los que esperaban */
+const EmojiFuente = (() => {
+  const espera = new Set(), vistos = new Map(); let reloj = 0;
+  const hay = e => { try { return !document.fonts || !document.fonts.check || document.documentElement.classList.contains("emo-sistema") || document.fonts.check('16px "Noto Color Emoji"', e); } catch (er) { return true; } };
+  function pedir(e) {
+    if (espera.has(e)) return; espera.add(e);
+    /* si este equipo no la entiende (el iPhone), se usan los suyos y no se pide más */
+    document.fonts.load('16px "Noto Color Emoji"', e).then(l => { if (!l.length) throw new Error("no sirve"); }).catch(() => { document.documentElement.classList.add("emo-sistema"); }).then(() => { clearTimeout(reloj); reloj = setTimeout(refrescar, 60); });
+  }
+  function refrescar() {
+    const l = [...espera].filter(hay); if (!l.length) return; l.forEach(e => { espera.delete(e); PIXELES.delete(e.replace(/\uFE0F/g, "")); });
+    const ya = new Set(l); (typeof DOCS !== "undefined" ? [document, ...DOCS] : [document]).forEach(d => d.querySelectorAll(".emo[data-pide]").forEach(x => { if (ya.has(x.dataset.pide)) { const t = d.createElement("template"); t.innerHTML = emoHtml(x.dataset.pide); x.replaceWith(d.importNode(t.content, true)); } }));
+  }
+  /* ¿este equipo lo puede dibujar? false: saldría un cuadrito, o los pedazos sueltos. undefined: todavía no se sabe */
+  let g = null, ancho = 0;
+  function ve(e) {
+    if (vistos.has(e)) return vistos.get(e); if (!hay(e)) { pedir(e); return undefined; }
+    try {
+      if (!g) { const c = document.createElement("canvas"); c.width = 60; c.height = 24; g = c.getContext("2d", { willReadFrequently: true }); g.textBaseline = "alphabetic"; g.fillStyle = "#f0f"; }
+      g.font = '16px ' + (getComputedStyle(document.documentElement).getPropertyValue("--emo") || "sans-serif"); ancho = g.measureText("😀").width; let si = g.measureText(e).width < ancho * 1.35;
+      if (si) { g.clearRect(0, 0, 60, 24); g.fillText(e, 2, 18); const d = g.getImageData(0, 0, 60, 24).data; let n = 0, m = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { n++; if (d[i] > 235 && d[i + 1] < 25 && d[i + 2] > 235) m++; } si = n > 12 && m < n * .9; }
+      vistos.set(e, si); return si;
+    } catch (er) { return true; }
+  }
+  return { hay, pedir, ve };
+})();
 function pixelado(e) {
   const k = e.replace(/\uFE0F/g, ""); let s = PIXELES.get(k); if (s !== undefined) return s; s = "";
   const d = typeof EMO_PIXEL !== "undefined" && (EMO_PIXEL[e] || EMO_PIXEL[k] || EMO_PIXEL[k + "\uFE0F"]);
@@ -117,7 +143,9 @@ function pixelado(e) {
   PIXELES.set(k, s); return s;
 }
 function emoHtml(e) {
-  const crudo = String(e || ""), px = pixelado(crudo);
+  const crudo = String(e || ""), propio = typeof EMO_PIXEL !== "undefined" && (EMO_PIXEL[crudo] || EMO_PIXEL[crudo.replace(/\uFE0F/g, "")] || EMO_PIXEL[crudo.replace(/\uFE0F/g, "") + "\uFE0F"]);
+  if (!propio && crudo && !EmojiFuente.hay(crudo)) { EmojiFuente.pedir(crudo); return `<span class="emo" data-pide="${esc(crudo)}">${esc(crudo)}</span>`; }
+  const px = pixelado(crudo);
   if (px) return `<span class="emo emo-retro emo-px" data-e="${esc(crudo)}"><i style="${px}"></i><span class="sr">${esc(crudo)}</span></span>`;
   const art = RETRO_EMO[crudo] || RETRO_EMO[crudo.replace(/\uFE0F/g, "")];
   if (art) {
@@ -190,7 +218,7 @@ async function probarFuenteEmoji() {
   try {
     if (!document.fonts || !document.fonts.load) return;
     const cargadas = await Promise.race([document.fonts.load('32px "Noto Color Emoji"', "😀"), new Promise(r => setTimeout(() => r(null), 6000))]);
-    if (!cargadas || !cargadas.length) return;
+    if (!cargadas) return; if (!cargadas.length) throw new Error("este equipo no la entiende");
     const c = document.createElement("canvas");
     c.width = c.height = 48;
     const x = c.getContext("2d", { willReadFrequently: true });
@@ -201,5 +229,5 @@ async function probarFuenteEmoji() {
     let pintados = 0;
     for (let i = 3; i < d.length; i += 4) if (d[i] > 40) pintados++;
     raiz.classList.toggle("emo-sistema", pintados < 60);
-  } catch (e) { /* si el canvas falla, dejamos la fuente como está */ }
+  } catch (e) { raiz.classList.add("emo-sistema"); /* no se pudo cargar: los del equipo */ }
 }

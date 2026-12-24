@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -108,6 +109,8 @@ type Registro struct {
 }
 
 type Servidor struct {
+	micros      *Micros                       // red.cl (micros.go)
+	cuidando    map[string]context.CancelFunc // los viajes en micro que se están cuidando (viaje_micro.go)
 	mu          sync.Mutex
 	cfg         Config
 	carpeta     string

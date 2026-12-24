@@ -7,7 +7,7 @@
 const Flujo = (() => {
   const ADELANTE = 40, ATRAS = 30;
   const MS = () => window.ManagedMediaSource || window.MediaSource, puede = () => !!MS();
-  const pedir = async (u, c, rango) => { const r = await fetch(u, { signal: c, referrerPolicy: "no-referrer", headers: rango ? { Range: "bytes=" + rango[0] + "-" + rango[1] } : {} }); if (!r.ok) throw new Error("contestó " + r.status); return r; };
+  const pedir = async (u, c, rango, cab) => { const r = await fetch(u, { signal: c, referrerPolicy: "no-referrer", headers: Object.assign({}, cab, rango ? { Range: "bytes=" + rango[0] + "-" + rango[1] } : {}) }); if (!r.ok) throw new Error("contestó " + r.status); return r; };
   const atributos = l => { const o = {}; l.replace(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g, (_, k, v) => { o[k] = v.replace(/^"|"$/g, ""); }); return o; };
   /* la lista de calidades */
   function leerMaestro(t, base) {
@@ -32,16 +32,30 @@ const Flujo = (() => {
     if (!o.init || !o.l.length) throw new Error("una lista que Aló! no entiende");
     return o;
   }
+  /* 0.9.12 · un mp4 que trae su propio índice adentro (la caja «sidx», al principio): dice dónde empieza cada pedazo y cuánto dura */
+  async function leerIndice(u, corte, cab) {
+    let b = new DataView(await (await pedir(u, corte, [0, 65535], cab)).arrayBuffer()), i = 0;
+    while (i + 8 <= b.byteLength) {
+      const n = b.getUint32(i), t = String.fromCharCode(b.getUint8(i + 4), b.getUint8(i + 5), b.getUint8(i + 6), b.getUint8(i + 7)); if (n < 8) break;
+      if (t === "moof" || t === "mdat") break; if (t !== "sidx") { i += n; continue; }
+      if (i + n > b.byteLength) b = new DataView(await (await pedir(u, corte, [0, i + n - 1], cab)).arrayBuffer());
+      const v = b.getUint8(i + 8), escala = b.getUint32(i + 16), g64 = p => b.getUint32(p) * 4294967296 + b.getUint32(p + 4); let p = i + 20, t0, de; if (v) { t0 = g64(p); de = g64(p + 8); p += 16; } else { t0 = b.getUint32(p); de = b.getUint32(p + 4); p += 8; }
+      const o = { init: { url: u, rango: [0, i - 1] }, l: [], dur: 0 }, cuantos = b.getUint16(p + 2); p += 4; let pos = i + n + de, s = t0 / escala;
+      for (let k = 0; k < cuantos; k++, p += 12) { const w = b.getUint32(p), z = w & 0x7fffffff, d = b.getUint32(p + 4) / escala; if (w >>> 31) throw new Error("un índice que Aló! no entiende"); o.l.push({ url: u, rango: [pos, pos + z - 1], t: s, d }); pos += z; s += d; }
+      o.dur = s; if (!o.l.length) break; return o;
+    }
+    throw new Error("vino sin índice");
+  }
   const separar = c => { const l = c.split(",").map(x => x.trim()).filter(Boolean), a = l.filter(x => /^(mp4a|opus|ac-3|ec-3|flac)/i.test(x)); return { v: l.filter(x => !a.includes(x)).join(","), a: a.join(",") }; };
   /* las calidades que este equipo sabe leer */
   async function calidades(maestro, corte) { const l = leerMaestro(await (await pedir(maestro, corte)).text(), maestro), M = MS(); return l.filter(x => x.alto && (!x.codecs || M && M.isTypeSupported('video/mp4; codecs="' + x.codecs + '"'))); }
 
-  /* v: el <video> · l: calidades · i: con cuál partir · ops: {fija, tope, desde, alCambiar(i), alFallar(texto)} */
+  /* v: el <video> · l: calidades · i: con cuál partir · ops: {fija, tope, desde, alCambiar(i), alFallar(texto), indice: cada calidad es un mp4 con su índice adentro, cab: cabeceras} */
   function abrir(v, l, i, ops = {}) {
     const fin = new AbortController(), M = MS(), ms = new M(), listas = new Map(), url = URL.createObjectURL(ms); let pistas = [], cual = i, ido = false, fija = !!ops.fija, vel = 0, dur = 0;
     v.disableRemotePlayback = true; v.src = url;
     const morir = e => { if (ido || e && e.name === "AbortError") return; soltar(); if (ops.alFallar) ops.alFallar((e && e.message) || "se cortó"); };
-    const lista = u => { if (!listas.has(u)) { const p = pedir(u, fin.signal).then(async r => leerLista(await r.text(), u)); listas.set(u, p); p.catch(() => listas.delete(u)); } return listas.get(u); };
+    const lista = u => { if (!listas.has(u)) { const p = ops.indice ? leerIndice(u, fin.signal, ops.cab) : pedir(u, fin.signal, null, ops.cab).then(async r => leerLista(await r.text(), u)); listas.set(u, p); p.catch(() => listas.delete(u)); } return listas.get(u); };
     const hecho = sb => new Promise((ok, mal) => { if (!sb.updating) return ok(); const t = () => { sb.removeEventListener("updateend", t); sb.removeEventListener("error", x); ok(); }, x = () => { sb.removeEventListener("updateend", t); sb.removeEventListener("error", x); mal(new Error("un pedazo vino malo")); }; sb.addEventListener("updateend", t); sb.addEventListener("error", x); });
     /* hasta dónde está cargado, seguido, desde t */
     const cargado = (sb, t) => { const b = sb.buffered; for (let k = 0; k < b.length; k++) if (t >= b.start(k) - .3 && t < b.end(k)) return b.end(k); return t; };
@@ -60,7 +74,7 @@ const Flujo = (() => {
         if (k < 0 || hasta - t > ADELANTE && p.init === p.lista) { p.lleno = k < 0; if (pistas.every(x => x.lleno) && ms.readyState === "open" && pistas.every(x => !x.sb.updating)) ms.endOfStream(); await new Promise(ok => { p.despierta = ok; setTimeout(ok, 900); }); continue; }
         p.lleno = false; const s = p.lista.l[k], de = p.lista; p.corte = new AbortController(); const corta = () => p.corte.abort(); fin.signal.addEventListener("abort", corta, { once: true });
         try {
-          const z = performance.now(), partes = [de.init !== p.puesto ? pedir(de.init.url, p.corte.signal, de.init.rango).then(r => r.arrayBuffer()) : null, pedir(s.url, p.corte.signal, s.rango).then(r => r.arrayBuffer())], [cab, dato] = await Promise.all(partes);
+          const z = performance.now(), partes = [de.init !== p.puesto ? pedir(de.init.url, p.corte.signal, de.init.rango, ops.cab).then(r => r.arrayBuffer()) : null, pedir(s.url, p.corte.signal, s.rango, ops.cab).then(r => r.arrayBuffer())], [cab, dato] = await Promise.all(partes);
           if (ido) return; if (de !== p.lista) continue; /* cambió la calidad mientras llegaba */
           if (cab) { if (p.tipo !== p.tipoSb && p.sb.changeType) { await hecho(p.sb); p.sb.changeType(p.tipo); p.tipoSb = p.tipo; } await poner(p, cab); p.puesto = de.init; p.init = de; }
           await poner(p, dato); p.fallas = 0; if (ido) return;
@@ -92,5 +106,5 @@ const Flujo = (() => {
     function soltar() { if (ido) return; ido = true; fin.abort(); pistas.forEach(p => p.despierta && p.despierta()); v.removeEventListener("seeking", buscar); }
     return { soltar, cambiar: n => { fija = true; return cambiar(n); }, automatica: () => { fija = false; medir(); }, get cual() { return cual; }, get vel() { return vel; } };
   }
-  return { puede, calidades, abrir, _: { leerMaestro, leerLista } };
+  return { puede, calidades, abrir, _: { leerMaestro, leerLista, leerIndice } };
 })();

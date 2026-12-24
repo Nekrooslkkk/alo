@@ -9,7 +9,7 @@ const fallas = [], errores = [], revisar = (ok, q) => { console.log((ok ? 'OK   
   const nueva = async o => {
     const c = await b.newContext(Object.assign({ geolocation: { latitude: -33.4540, longitude: -70.5936, accuracy: 12 }, permissions: ['geolocation'] }, o)), p = await c.newPage();
     p.on('console', m => { if (m.type() === 'error') errores.push(m.text()); }); p.on('pageerror', e => errores.push('PAGEERROR: ' + e.message));
-    await p.addInitScript(u => { window.ALO_MAPA = u + 'mapa/'; window.dicho = []; if (window.speechSynthesis) speechSynthesis.speak = x => window.dicho.push(x.text); }, U);
+    await p.addInitScript(u => { window.ALO_MAPA = u + 'mapa/'; window.dicho = []; const Real = window.Audio; class Voz { constructor(s) { this.src = s; } load() {} pause() {} play() { window.dicho.push(this.src.split('/').pop().replace('.mp3', '')); setTimeout(() => this.onended && this.onended(), 30); return Promise.resolve(); } } window.Audio = function (s) { return /voz\/mapa/.test(s || '') ? new Voz(s) : new Real(s); }; }, U);
     await p.goto(URL); await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); await p.waitForSelector('#app .fila', { timeout: 90000 });
     return p;
   };
@@ -30,7 +30,7 @@ const fallas = [], errores = [], revisar = (ok, q) => { console.log((ok ? 'OK   
     await p.click('[data-l=partir]'); await p.waitForSelector('.rt-guia:not([hidden])');
     const l = await p.evaluate(() => { const v = Rutas._.viaje; return v.lin.filter((x, i) => i % Math.ceil(v.lin.length / 10) === 0).concat([v.lin[v.lin.length - 1]]); });
     for (const q of l) { await p.context().setGeolocation({ latitude: q[1], longitude: q[0], accuracy: 8 }); await p.waitForTimeout(350); }
-    const d = await p.evaluate(() => window.dicho); revisar(d.length > 3 && d.some(x => /Llegaste/.test(x)), 'el copiloto habla y avisa que llegaste: «' + d.slice(0, 3).join(' / ') + '»'); await p.screenshot({ path: OUT + 'mapa_viaje.png' });
+    const d = await p.evaluate(() => window.dicho); revisar(d.length > 3 && d.includes('llegar'), 'el copiloto habla y avisa que llegaste: «' + d.slice(0, 3).join(' / ') + '»'); await p.screenshot({ path: OUT + 'mapa_viaje.png' });
     await p.evaluate(() => { const b = document.querySelector('[data-g=fin]'); if (b) b.click(); }); await p.click('.rt-atras');
     /* 0.9.3 · tus lugares: agregar la casa, mover la aguja, y que quede a un toque; y arreglar una dirección */
     await p.click('[data-nuevo=casa]'); await p.fill('.rt-buscar input', 'pajaritos 3000 maipu'); await p.waitForSelector('[data-res] .rt-ok'); revisar(/exacta/.test(await p.textContent('[data-res="0"]')), 'la lista dice si es exacta'); await p.click('[data-res="0"]'); await p.waitForSelector('.rt-editar'); await p.waitForTimeout(1500);

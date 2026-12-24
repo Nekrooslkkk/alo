@@ -4,7 +4,7 @@
 (function (raiz) {
   const CADA = 15000, KX = 93000, KY = 111000;
   function crear({ pedir, mapa, nodo, alTocar }) {
-    const vivas = new Map(); let pregunta = null, reloj = 0, cuadro = 0, vuelta = 0, antes = 0;
+    const vivas = new Map(); let pregunta = null, reloj = 0, cuadro = 0, vuelta = 0, antes = 0, hecho = 0, dormida = false, ultima = null;
     const largo = (a, b) => Math.hypot((b[0] - a[0]) * KX, (b[1] - a[1]) * KY);
     function traer(cods) { return Matrix.sesion() ? Matrix.alo("GET", "/_alo/micros?p=" + cods.join(",")).then(r => r.paraderos) : Promise.reject(Object.assign(new Error("sin servidor"), { sin: true })); }
     function poner(l) {
@@ -32,20 +32,22 @@
       cuadro = requestAnimationFrame(andar);
     }
     async function tocar() {
-      const q = pregunta, n = ++vuelta; clearTimeout(reloj); if (!q) return;
-      if (document.visibilityState === "visible") {
-        let r = null, falla = null;
+      const q = pregunta, n = ++vuelta; clearTimeout(reloj); dormida = false; if (!q) return;
+      if (document.visibilityState === "visible" || q.siempre) { /* «siempre»: vas en camino, con otra app abierta */
+        hecho = Date.now(); let r = null, falla = null;
         try { r = await traer(q.cods); } catch (e) { falla = e.sin ? "sin" : e.status === 404 ? "viejo" : "no"; }
         if (n !== vuelta || pregunta !== q) return;
-        if (r) { const l = await pedir("enVivo", { paraderos: r, solo: q.solo, hacia: q.hacia }).catch(() => []); if (n !== vuelta || pregunta !== q) return; const f = Object.values(r).every(p => p.falla) ? "no" : null; poner(l); if (q.listo) q.listo(r, l, f); } else if (q.listo) q.listo(null, [], falla);
-        if (falla === "sin" || falla === "viejo") return;
+        if (r) { const l = await pedir("enVivo", { paraderos: r, solo: q.solo, hacia: q.hacia }).catch(() => []); if (n !== vuelta || pregunta !== q) return; const f = Object.values(r).every(p => p.falla) ? "no" : null; poner(l); ultima = [r, l, f]; if (q.listo) q.listo(r, l, f); } else if (q.listo) q.listo(null, [], falla);
+        if (falla === "sin" || falla === "viejo") { dormida = true; return; }
       }
       reloj = setTimeout(tocar, CADA);
     }
     return {
-      mirar(q) { if (pregunta && JSON.stringify([pregunta.cods, pregunta.solo, pregunta.hacia]) === JSON.stringify([q.cods, q.solo, q.hacia])) { pregunta.listo = q.listo; return; } pregunta = q; tocar(); },
+      mirar(q) { if (pregunta && JSON.stringify([pregunta.cods, pregunta.solo, pregunta.hacia]) === JSON.stringify([q.cods, q.solo, q.hacia])) { pregunta.listo = q.listo; pregunta.siempre = q.siempre; if (dormida || !ultima) tocar(); else if (q.listo) setTimeout(() => { if (pregunta && pregunta.listo === q.listo) q.listo(...ultima); }, 0); return; } pregunta = q; ultima = null; tocar(); },
+      /* con la pantalla apagada el reloj de la página se duerme: el GPS la despierta */
+      pulso() { if (pregunta && Date.now() - hecho > CADA * 1.2) tocar(); },
       parar() { pregunta = null; vuelta++; clearTimeout(reloj); if (cuadro) cancelAnimationFrame(cuadro); cuadro = 0; vivas.forEach(v => v.marca.remove()); vivas.clear(); },
-      cuantas: () => vivas.size, donde: () => [...vivas.values()].map(v => ({ n: v.b.n, p: v.p, pat: v.b.pat })),
+      cuantas: () => vivas.size, donde: () => [...vivas.values()].map(v => ({ n: v.b.n, p: v.p, pat: v.b.pat, b: v.b })),
     };
   }
   const llega = b => (b.max === undefined || b.max === 0 ? (b.min ? "más de " + b.min + " min" : "ahora") : b.min === 0 ? (b.max <= 1 ? "llegando" : "menos de " + b.max + " min") : b.min === b.max ? b.min + " min" : b.min + " a " + b.max + " min");

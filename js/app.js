@@ -1506,7 +1506,7 @@ const App = (() => {
         <button class="c-av" title="${conH ? "Ver sus estados" : "Ver perfil"}">${avatarHtml(c, 50, { historia: conH, vista: todoVisto(c), titulo: false })}</button>
         <div class="c-quien"><button class="c-nom" data-a="perfil" title="Ver perfil">${esc(c.nombre)}</button><button class="c-estado" data-a="estado">${previaHtml(c.mensaje || ESTADOS[c.estado] || "", S.prefs.atajos)}</button></div>
         <div class="c-der"><div class="c-online"><i class="punto" style="background:${col};color:${col}"></i><span>${c.grupo ? "Grupo" : esc(ESTADOS[c.estado] || "")}</span>${icoRed(ch.red)}</div>
-          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) || numeroTg(ch, c) || esAloDm(ch) || hiloIg(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por ${esc(red(ch.red).nombre)}" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por ${esc(red(ch.red).nombre)}" aria-label="Videollamada">${glifo("g-video", "")}</button>` : grupoWa(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar al grupo por WhatsApp" aria-label="Llamar al grupo">${glifo("g-tel", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
+          ${enVentana ? "" : `<button class="cromo solo-pc" data-a="ventana" title="Abrir en una ventana aparte (o doble clic en el chat)">${glifo("g-ventana", "")}</button>`}${numeroWa(ch, c) || numeroTg(ch, c) || esAloDm(ch) || hiloIg(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar por ${esc(red(ch.red).nombre)}" aria-label="Llamar">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada por ${esc(red(ch.red).nombre)}" aria-label="Videollamada">${glifo("g-video", "")}</button>` : grupoWa(ch) ? `<button class="cromo c-llamar" data-a="llamar" title="Llamar al grupo por WhatsApp" aria-label="Llamar al grupo">${glifo("g-tel", "")}</button><button class="cromo c-llamar" data-a="video" title="Videollamada con el grupo" aria-label="Videollamada con el grupo">${glifo("g-video", "")}</button>` : ""}<button class="cromo c-mas" data-a="menu" title="Opciones del chat" aria-label="Opciones del chat">⋯</button></div>
       </div>
       <div class="c-solicitud"${ch.solicitud ? "" : " hidden"}><span>${glifo("g-info", "")}<b>${esc(c.nombre)}</b> no está en tus contactos. No suena hasta que lo aceptes o le respondas.</span><button type="button" class="btn" data-a="aceptar">Aceptar</button><button type="button" class="btn" data-a="bloquear">Bloquear</button><button type="button" class="btn" data-a="eliminar">Eliminar</button></div>
       <div class="c-msjs${S.prefs.globos ? " globos-chat" : ""}" aria-live="polite"></div>
@@ -2517,14 +2517,7 @@ const App = (() => {
   }
 
   /* ---------- emoticonos ---------- */
-  /* pestañas arriba, y los que más usas primero. Se dibuja una pestaña a la vez: son más de 500 */
-  function selectorEmo(codigos = new Map()) {
-    const usados = () => Object.entries(Almacen.leer("emoUsados", {})).sort((a, b) => b[1] - a[1]).slice(0, 24).map(x => x[0]);
-    const p = nodo(`<div class="emo-panel" role="dialog" aria-label="Emoticonos"><div class="emo-tabs" role="tablist">${[["🕒", "Los que más usas"]].concat(PANEL_EMO).map(([d, n], i) => `<button type="button" role="tab" data-et="${i}" title="${esc(n)}" aria-label="${esc(n)}">${emoHtml(d)}</button>`).join("")}</div><div class="emo-hoja"></div></div>`), hoja = $(".emo-hoja", p);
-    const ver = i => { const l = i ? PANEL_EMO[i - 1][2].split(" ") : usados(); $$("[data-et]", p).forEach(b => b.setAttribute("aria-selected", +b.dataset.et === i)); hoja.scrollTop = 0; hoja.innerHTML = `<h4>${esc(i ? PANEL_EMO[i - 1][1] : "Los que más usas")}</h4><div class="emo-grid">${l.map(e => `<button type="button" data-e="${esc(e)}" title="${esc(codigos.get(e) ? "Atajo: " + codigos.get(e) : e)}">${emoHtml(e)}</button>`).join("") || ""}</div>${!i && !l.length ? '<p class="nota">Aquí van a quedar los que más uses.</p>' : ""}`; };
-    p.addEventListener("click", e => { const b = e.target.closest("[data-et]"); if (b) { e.stopPropagation(); return ver(+b.dataset.et); } const x = e.target.closest("[data-e]"); if (x) { const u = Almacen.leer("emoUsados", {}); u[x.dataset.e] = (u[x.dataset.e] || 0) + 1; const k = Object.keys(u); if (k.length > 90) delete u[k.sort((a, b) => u[a] - u[b])[0]]; Almacen.escribir("emoUsados", u); } }, true);
-    ver(usados().length >= 8 ? 0 : 1); return p;
-  }
+  /* el selector vive en js/emoji-panel.js */
   function panelEmo(v) {
     const barra = $(".c-barra", v.cont), boton = $("[data-a=emo]", v.cont);
     if ($(".emo-panel", barra)) return cerrarPanelEmo();
@@ -2874,7 +2867,7 @@ const App = (() => {
     if (esAloDm(S.chats[chatId])) return llamarAlo(chatId, video);
     if (hiloIg(S.chats[chatId])) return llamarIg(chatId, video);
     { const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], id = numeroTg(ch, c); if (id) return llamarTg(id, video); }
-    if (grupoWa(S.chats[chatId])) return elegirParaLlamar(chatId);
+    if (grupoWa(S.chats[chatId])) return elegirParaLlamar(chatId, !!video && Llamadas.hayVideo());
     const ch = S.chats[chatId], c = ch && S.contactos[ch.contacto], num = numeroWa(ch, c);
     if (!num) return;
     if (!Llamadas.disponible()) return planB(c, num, video, "Este navegador no deja usar el micrófono: las llamadas dentro de Aló! andan en Aló! para Windows, en la APK y por https.");
@@ -2886,28 +2879,28 @@ const App = (() => {
   }
   /* llamar a un grupo: eliges a quiénes les suena. Hasta 31 vienen todos marcados; si son más, WhatsApp no deja, y eliges */
   const TOPE_GRUPAL = 31;
-  function elegirParaLlamar(chatId) {
+  function elegirParaLlamar(chatId, video) {
     const ch = S.chats[chatId], c = S.contactos[ch.contacto], info = Matrix.infoChat(ch), num = u => (/^@whatsapp_((?:lid-)?\d{5,20}):/.exec(u) || [])[1];
     if (!Llamadas.disponible()) return toast({ titulo: "Llamada grupal", texto: "Este navegador no deja usar el micrófono: funciona en Aló! para Windows, en la app del celu y por https." });
     if (enLlamada()) return toast({ titulo: "Aló!", texto: "Ya estás en una llamada." });
     const gente = ((info && info.miembros) || []).filter(m => !m.yo && num(m.id)).map(m => ({ num: num(m.id), id: m.id, nombre: m.nombre })), todos = gente.length <= TOPE_GRUPAL, van = new Set(todos ? gente.map(g => g.num) : []);
     if (!gente.length) return toast({ titulo: "Llamada grupal", texto: "Todavía están llegando los integrantes de este grupo. Prueba en un momento." });
-    Ventanas.abrir({ id: "llamar-grupo", titulo: "Llamar a " + c.nombre, icono: glifo("g-tel", ""), ancho: 400, alto: 540, clase: "v-lg", sinMax: true, contenido: cuerpo => {
-      cuerpo.innerHTML = `<div class="lg"><p class="nota">${todos ? "Les va a sonar a los que dejes marcados. Está en prueba y es solo con voz: parte con dos o tres amigos." : `Son ${gente.length}, y WhatsApp deja hasta ${TOPE_GRUPAL + 1} en una llamada: elige a quiénes les suena.`}</p><input type="search" class="lg-buscar" placeholder="Buscar en el grupo" aria-label="Buscar en el grupo">
+    Ventanas.abrir({ id: "llamar-grupo", titulo: (video ? "Videollamar a " : "Llamar a ") + c.nombre, icono: glifo(video ? "g-video" : "g-tel", ""), ancho: 400, alto: 540, clase: "v-lg", sinMax: true, contenido: cuerpo => {
+      cuerpo.innerHTML = `<div class="lg"><p class="nota">${todos ? "Les va a sonar a los que dejes marcados. Está en prueba: parte con dos o tres amigos." : `Son ${gente.length}, y WhatsApp deja hasta ${TOPE_GRUPAL + 1} en una llamada: elige a quiénes les suena.`}</p><input type="search" class="lg-buscar" placeholder="Buscar en el grupo" aria-label="Buscar en el grupo">
         <div class="lg-lista v-scroll">${gente.map(g => `<label class="lg-p" data-n="${esc(g.nombre.toLowerCase())}"><input type="checkbox" value="${g.num}"${van.has(g.num) ? " checked" : ""}><span class="lg-foto" data-av="${esc(g.id)}">${esc((g.nombre.trim()[0] || "?").toUpperCase())}</span><b>${esc(g.nombre)}</b></label>`).join("")}</div>
-        <div class="pt-acciones"><button type="button" class="btn" data-lg="ninguno">${todos ? "Desmarcar todos" : "Limpiar"}</button><button type="button" class="btn-aero" data-lg="llamar">${glifo("g-tel", "")} <span></span></button></div></div>`;
+        <div class="pt-acciones"><button type="button" class="btn" data-lg="ninguno">${todos ? "Desmarcar todos" : "Limpiar"}</button><button type="button" class="btn-aero" data-lg="llamar">${glifo(video ? "g-video" : "g-tel", "")} <span></span></button></div></div>`;
       const bt = $('[data-lg="llamar"]', cuerpo), pinta = () => { $("span", bt).textContent = van.size ? "Llamar a " + van.size : "Elige a quién"; bt.disabled = !van.size || van.size > TOPE_GRUPAL; if (van.size > TOPE_GRUPAL) $("span", bt).textContent = "Máximo " + TOPE_GRUPAL; }; pinta();
       $$(".lg-foto", cuerpo).forEach(x => { const pon = u => { if (u) x.innerHTML = `<img src="${esc(u)}" alt="">`; }; pon(Matrix.fotoDe(ch.id, x.dataset.av, pon)); });
       cuerpo.addEventListener("change", e => { if (e.target.type !== "checkbox") return; if (e.target.checked) van.add(e.target.value); else van.delete(e.target.value); pinta(); });
       $(".lg-buscar", cuerpo).addEventListener("input", e => { const t = e.target.value.trim().toLowerCase(); $$(".lg-p", cuerpo).forEach(x => { x.hidden = !!t && !x.dataset.n.includes(t); }); });
-      cuerpo.addEventListener("click", e => { const b = e.target.closest("[data-lg]"); if (!b) return; if (b.dataset.lg === "ninguno") { van.clear(); $$("input[type=checkbox]", cuerpo).forEach(x => { x.checked = false; }); return pinta(); } Ventanas.cerrar("llamar-grupo"); llamarGrupo(chatId, gente.filter(g => van.has(g.num))); });
+      cuerpo.addEventListener("click", e => { const b = e.target.closest("[data-lg]"); if (!b) return; if (b.dataset.lg === "ninguno") { van.clear(); $$("input[type=checkbox]", cuerpo).forEach(x => { x.checked = false; }); return pinta(); } Ventanas.cerrar("llamar-grupo"); llamarGrupo(chatId, gente.filter(g => van.has(g.num)), video); });
     } });
   }
-  async function llamarGrupo(chatId, gente) {
+  async function llamarGrupo(chatId, gente, video) {
     const ch = S.chats[chatId]; LL.gente = {}; gente.forEach(g => { const x = LL.gente[g.num] = { nombre: g.nombre }; x.foto = Matrix.fotoDe(ch.id, g.id, u => { x.foto = u; }) || ""; });
-    abrirVentanaLlamada({ num: gente[0].num, saliente: true, red: "wa", grupo: gente.length > 1 ? S.contactos[ch.contacto] : null, gente: gente.map(g => ({ con: g.num, nombre: g.nombre, estado: "" })) });
+    abrirVentanaLlamada({ num: gente[0].num, saliente: true, red: "wa", video: !!video, grupo: gente.length > 1 ? S.contactos[ch.contacto] : null, gente: gente.map(g => ({ con: g.num, nombre: g.nombre, estado: "" })) });
     /* si quedó una sola persona, es una llamada de a dos */
-    try { await Matrix.alo("POST", rutaLl("llamar", "wa"), gente.length > 1 ? { grupo: grupoWa(ch), con: gente.map(g => g.num) } : { a: gente[0].num }); }
+    try { await Matrix.alo("POST", rutaLl("llamar", "wa"), gente.length > 1 ? { grupo: grupoWa(ch), con: gente.map(g => g.num), video: !!video } : { a: gente[0].num, video: !!video }); }
     catch (er) { anotarError("llamar al grupo: " + er.message); actualizarVentanaLlamada({ estado: "terminada", motivo: er.message }); }
   }
   /* quiénes están: prendido el que ya entró, apagado al que todavía le suena */
@@ -3001,7 +2994,7 @@ const App = (() => {
     vistaLlamada.mudo = false;
     Ventanas.cerrar("llamada");
     Reproductor.callar(true);
-    Ventanas.abrir({ id: "llamada", titulo: (e.video ? "Videollamada · " : LL.estado.grupal ? "Llamada grupal · " : "Llamada · ") + c.nombre, icono: glifo(e.video ? "g-video" : "g-tel", ""), ancho: e.video ? 560 : 400, alto: e.video ? 680 : 520, clase: "v-llamada", sinMax: !e.video, redimensionable: !!e.video,
+    Ventanas.abrir({ id: "llamada", titulo: (e.video ? (LL.estado.grupal ? "Videollamada grupal · " : "Videollamada · ") : LL.estado.grupal ? "Llamada grupal · " : "Llamada · ") + c.nombre, icono: glifo(e.video ? "g-video" : "g-tel", ""), ancho: e.video ? 560 : 400, alto: e.video ? 680 : 520, clase: "v-llamada", sinMax: !e.video, redimensionable: !!e.video,
       /* cerrar con la X (o «atrás» en el celu) cuelga y suelta el micrófono: antes la llamada seguía sin ventana */
       alCerrar: () => {
         clearInterval(LL.sondeo); Llamadas.sonar(false); Llamadas.pararAudio(); Llamadas.pararVideo(); Reproductor.callar(false);
@@ -3010,7 +3003,7 @@ const App = (() => {
       },
       contenido: cuerpo => {
         cuerpo.innerHTML = vistaLlamada({ c, red: LL.red, video: e.video, niveles: true, gente: LL.estado.grupal ? e.gente || [] : null,
-          texto: e.saliente ? "Llamando…" : LL.estado.grupal ? "Te invita a una llamada grupal de " + red(LL.red).nombre : (e.video ? "Videollamada de " : "Te está llamando por ") + red(LL.red).nombre,
+          texto: e.saliente ? "Llamando…" : LL.estado.grupal ? "Te invita a una " + (e.video ? "video" : "") + "llamada grupal de " + red(LL.red).nombre : (e.video ? "Videollamada de " : "Te está llamando por ") + red(LL.red).nombre,
           medios: `<div class="ll-video" id="llVideo"${e.video ? "" : " hidden"}><canvas id="llAtras" class="ll-atras" width="24" height="24" aria-hidden="true"></canvas><canvas id="llRemoto"></canvas><span class="ll-yo"><video id="llLocal" autoplay muted playsinline></video></span></div>` });
         moverVideoLlamada(cuerpo, $(".ll-yo", cuerpo));
         LL.vista = cuerpo;
@@ -3040,7 +3033,7 @@ const App = (() => {
     if (!b) return;
     const sonando = LL.estado.entrante && LL.estado.estado === "sonando";
     LL.vista.querySelector(".llamada").classList.toggle("sonando", sonando);
-    b.innerHTML = sonando ? btnLl.colgar("Rechazar") + btnLl.contestar(LL.estado.video) : btnLl.mudo() + (Llamadas.hayVideo() && !LL.estado.grupal ? btnLl.camara(LL.videoVivo) + btnLl.llenar() : "") + btnLl.colgar();
+    b.innerHTML = sonando ? btnLl.colgar("Rechazar") + btnLl.contestar(LL.estado.video) : btnLl.mudo() + (Llamadas.hayVideo() && (!LL.estado.grupal || LL.estado.video) ? btnLl.camara(LL.videoVivo) + (LL.estado.grupal ? "" : btnLl.llenar()) : "") + btnLl.colgar();
     acomodarVideo(LL.vista);
   }
   function actualizarVentanaLlamada(info) {
@@ -3052,7 +3045,7 @@ const App = (() => {
     LL.vista.querySelector(".llamada").classList.toggle("activa", est === "en-llamada");
     if (est === "en-llamada") { if (info.activa) LL.estado.desde = info.activa; t.textContent = "En llamada · " + duracionLl(LL.estado.desde || Date.now()); }
     /* video: el otro prendió su cámara, pidió pasar a video, o la llamada ya era con video */
-    if (est === "en-llamada" && Llamadas.hayVideo() && !LL.estado.grupal) {
+    if (est === "en-llamada" && Llamadas.hayVideo() && (!LL.estado.grupal || LL.estado.video)) {
       if (info.quiere_video && LL.red !== "tg") Matrix.alo("POST", rutaLl("video/aceptar"), {}).catch(() => {});
       if ((LL.estado.video || info.video_suyo || info.quiere_video) && !LL.videoVivo) empezarVideoLlamada();
       if (info.orientacion != null) Llamadas.girar(info.orientacion);
@@ -3085,10 +3078,17 @@ const App = (() => {
     LL.vista.querySelector(".llamada").classList.add("con-video");
     const url = s.hs.replace(/^http/, "ws").replace(/\/$/, "") + rutaLl("video") + "?access_token=" + encodeURIComponent(s.token);
     try {
-      await Llamadas.empezarVideo(url, $("#llLocal", caja), $("#llRemoto", caja), { vp8: LL.red === "tg", alError: t => anotarError("video de la llamada: " + t), alMedir: () => LL.vista && acomodarVideo(LL.vista), alVer: () => { caja.classList.add("viendo"); if (caja.parentNode) caja.parentNode.classList.add("viendo"); } });
+      if (LL.estado.grupal) { caja.classList.add("grupal"); if (!$(".ll-grilla", caja)) caja.insertAdjacentHTML("beforeend", '<div class="ll-grilla"></div>'); }
+      await Llamadas.empezarVideo(url, $("#llLocal", caja), $("#llRemoto", caja), { cuadro: cuadroDe, vp8: LL.red === "tg", alError: t => anotarError("video de la llamada: " + t), alMedir: () => LL.vista && acomodarVideo(LL.vista), alVer: () => { caja.classList.add("viendo"); if (caja.parentNode) caja.parentNode.classList.add("viendo"); } });
       if (!LL.vista) return Llamadas.pararVideo();
       const b = $('[data-ll="camara"]', LL.vista); if (b) b.setAttribute("aria-pressed", "true");
     } catch (e) { LL.videoVivo = false; anotarError("cámara: " + e.message); toast({ titulo: "Sin cámara", texto: "Aló! no pudo usar tu cámara: " + e.message }); }
+  }
+  /* en una videollamada grupal, un cuadro por persona: aparece cuando llega su primera imagen */
+  function cuadroDe(con) {
+    const g = LL.vista && $(".ll-grilla", LL.vista); if (!g) return null; let c = $(`[data-con="${CSS.escape(con)}"]`, g); if (c) return $("canvas", c);
+    const x = (LL.estado.gente || []).find(y => y.con === con) || { con }, p = contactoPorNumero(con, "wa", x.nombre), n = p.id ? p.nombre : (LL.gente && LL.gente[con] || p).nombre;
+    c = nodo(`<div class="ll-casilla" data-con="${esc(con)}"><canvas></canvas><b>${esc(n)}</b></div>`); g.appendChild(c); g.dataset.n = g.children.length; return $("canvas", c);
   }
   async function contestarLlamada() {
     Llamadas.sonar(false);
@@ -3941,7 +3941,7 @@ const App = (() => {
   };
   const abreAlgo = e => { const b = e.target.closest("[data-abre]"); if (!b) return; if (b.dataset.abre === "mapa") Rutas.abrir(); else if (b.dataset.abre === "musica") Reproductor.abrir(); else if (b.dataset.abre === "videos") Videos.abrir(); };
   document.addEventListener("click", abreAlgo); Afuera.alNacer(d => d.addEventListener("click", abreAlgo));
-  window.aloAparte = abrirChatVentana; window.aloOpciones = () => abrirOpciones();
+  window.aloAnotar = anotarError; window.aloAparte = abrirChatVentana; window.aloOpciones = () => abrirOpciones();
   window.aloAbrirChat = chatId => { if (S.chats[chatId]) { if (S.pestana !== "chats") irA("chats"); S.carpeta = S.chats[chatId].archivado ? "archivados" : S.chats[chatId].solicitud ? "solicitudes" : null; abrirChat(chatId); } };
 
   /* ================= EL MENÚ DE ALÓ! (sale del orbe) ================= */
@@ -3949,7 +3949,9 @@ const App = (() => {
     if ($(".inicio")) return cerrarInicio();
     cerrarMenus();
     const y = yo();
-    const prog = (m, g, t, s, color) => `<button class="prog" data-m="${m}" role="menuitem"><span class="baldosa" style="--bc:${color}">${glifo(g, "")}</span><b>${t}</b> <small>${s}</small></button>`;
+    /* 0.9.12 · en el celu, Mapa, Música y Videos ya están en la barra de abajo: aquí no se repiten */
+    const abajo = esMovil() ? new Set(["reproductor", "videos", "mapa"]) : new Set();
+    const prog = (m, g, t, s, color) => abajo.has(m) ? "" : `<button class="prog" data-m="${m}" role="menuitem"><span class="baldosa" style="--bc:${color}">${glifo(g, "")}</span><b>${t}</b> <small>${s}</small></button>`;
     const estados = Object.keys(ESTADOS).map(k => `<button type="button" role="menuitemradio" data-est="${k}" aria-checked="${y.estado === k}"><i class="punto" style="background:${COLOR_ESTADO[k]};color:${COLOR_ESTADO[k]}"></i>${esc(nombreEstado(k))}</button>`).join("");
     const m = nodo(`<div class="inicio" role="menu" aria-label="Menú de Aló!">
       <div class="inicio-izq">${prog("yo", "g-perfil", "Mi perfil", "Tu nombre, tu imagen y tu mensaje", "#2f9e1a")}${prog("reproductor", "g-musica", "Reproductor de Aló!", "Tu música, playlists y edición de pistas", "#9c162b")}${prog("videos", "g-video", "Videos", "Cinco al día, o busca en YouTube", "#7a3fb0")}${prog("mapa", "g-lugar", "Mapa de Aló!", "Micro, Metro, auto, bici: cómo llegar", "#12829c")}${prog("cuentas", "g-cuentas", "Cuentas conectadas", "WhatsApp, Instagram, Telegram, Matrix", "#1d6fb8")}${prog("unir", "g-perfil", "Ordenar mis contactos", "La misma persona en varias apps, en un solo chat", "#2b8a8a")}

@@ -132,8 +132,8 @@ const Paseo = (() => {
   };
   function cerrarTodo() { const m = $(".inicio"); if (m) m.remove(); }
   function callar() { clearTimeout(reloj); cancelAnimationFrame(vuelta); if (audio) { audio.onended = null; audio.pause(); audio = null; } }
-  /* 0.9.5: sin voz por ahora (la que había sonaba mal). Cuando haya una buena, VOZ = true y listo */
-  const VOZ = false;
+  /* 0.9.12: la voz de Aló!, que nació de una grabación de Vicente (scripts/voz/LEEME.md) */
+  const VOZ = true;
   function decir(id, alFin) {
     const mio = turno; audio = VOZ ? new Audio("voz/" + id + ".mp3") : null; if (audio) audio.muted = !conVoz; let listo = false;
     const fin = () => { if (!listo && mio === turno && el) { listo = true; alFin(); } };

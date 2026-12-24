@@ -229,6 +229,8 @@ func (m *Micros) paradero(ctx context.Context, cod string) ParaderoVivo {
 
 func (s *Servidor) rutasMicros(mux *http.ServeMux) {
 	m := nuevasMicros()
+	s.micros = m
+	s.rutasViajeMicro(mux)
 	mux.HandleFunc("GET /_alo/micros", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		if ses.Puente != "" || s.esFantasma(ses.Usuario) {
 			fallo(w, 403, "M_FORBIDDEN", "Solo personas")

@@ -7,11 +7,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -240,5 +242,93 @@ func TestBajadorInstalaReal(t *testing.T) {
 		z = time.Now()
 		sale, err := exec.Command(b.ruta(), "--ignore-config", "--version").Output()
 		t.Logf("parte en %v: %s %v", time.Since(z).Round(time.Millisecond), bytes.TrimSpace(sale), err)
+	}
+}
+
+/* 0.9.12 · los videos de YouTube en nuestro reproductor: qué calidades, los pedazos, el video entero, y qué pasa si YouTube no quiere */
+func TestBajadorVideo(t *testing.T) {
+	fijas := filepath.Join("..", "test", "fijas", "sidx")
+	leer := func(n string) []byte {
+		b, err := os.ReadFile(filepath.Join(fijas, n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Prueba") != "si" {
+			t.Error("sin las cabeceras que dijo yt-dlp")
+		}
+		http.ServeContent(w, r, "x.mp4", time.Time{}, bytes.NewReader(leer(strings.TrimPrefix(r.URL.Path, "/"))))
+	}))
+	defer web.Close()
+	antes := deDondeElVideo
+	deDondeElVideo = regexp.MustCompile(`^` + regexp.QuoteMeta(web.URL) + `/`)
+	defer func() { deDondeElVideo = antes }()
+	f := func(id, ext, v, a, arch string, alto, tbr int, mas string) string {
+		return fmt.Sprintf(`{"format_id":"%s","protocol":"https","ext":"%s","vcodec":"%s","acodec":"%s","height":%d,"tbr":%d,"url":"%s/%s","http_headers":{"X-Prueba":"si"}%s}`, id, ext, v, a, alto, tbr, web.URL, arch, mas)
+	}
+	info := `{"id":"WRcCBI5rFfM","title":"Tren Al Sur","channel":"Los Prisioneros","duration":24,"formats":[` + strings.Join([]string{
+		f("134", "mp4", "avc1.4D401E", "none", "360.mp4", 360, 110, ""), f("133", "mp4", "avc1.4D400C", "none", "180.mp4", 180, 40, ""), f("140", "m4a", "none", "mp4a.40.2", "audio.mp4", 0, 24, `,"language_preference":10`),
+		f("140-1", "m4a", "none", "mp4a.40.2", "audio.mp4", 0, 99, `,"language_preference":-1`), f("248", "webm", "vp9", "none", "360.mp4", 1080, 900, ""), f("137", "mp4", "avc1.640028", "none", "360.mp4", 1080, 900, `,"has_drm":true`),
+		`{"format_id":"136","protocol":"https","ext":"mp4","vcodec":"avc1.4D401F","acodec":"none","height":720,"url":"https://192.168.0.1/x"}`}, ",") + `]}`
+	d := t.TempDir()
+	_ = os.WriteFile(filepath.Join(d, "info"), []byte(info), 0o600)
+	guion := "#!/bin/sh\necho x >> " + d + "/veces\ncase \"$*\" in *robotrobot1*) echo \"ERROR: [youtube] Sign in to confirm you're not a bot\" >&2; exit 1;; esac\ncat " + d + "/info\n"
+	s, err := nuevoServidor(Config{Nombre: "alo", Puerto: 8008}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.bajador = nuevoBajador(d)
+	_ = os.MkdirAll(s.bajador.dir, 0o755)
+	s.bajador.programa = filepath.Join(d, "yt")
+	_ = os.WriteFile(s.bajador.programa, []byte(guion), 0o755)
+	v, err := s.bajador.video(context.Background(), "WRcCBI5rFfM")
+	if err != nil || len(v.Videos) != 2 || v.Videos[0].F != "134" || v.Audio.F != "140" || v.Titulo != "Tren Al Sur" {
+		t.Fatalf("calidades (sin candado, sin webm, sin direcciones raras, y el sonido original): %+v %v", v, err)
+	}
+	m := http.NewServeMux()
+	s.rutasVideo(m, func(f func(http.ResponseWriter, *http.Request, *Sesion)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { f(w, r, &Sesion{Usuario: "@v:alo"}) }
+	})
+	pide := func(ruta, rango string) *httptest.ResponseRecorder {
+		r, w := httptest.NewRequest("GET", ruta, nil), httptest.NewRecorder()
+		if rango != "" {
+			r.Header.Set("Range", rango)
+		}
+		m.ServeHTTP(w, r)
+		return w
+	}
+	if w := pide("/_alo/bajador/video/WRcCBI5rFfM/134", "bytes=100-299"); w.Code != 206 || !bytes.Equal(w.Body.Bytes(), leer("360.mp4")[100:300]) {
+		t.Fatalf("un pedazo: %d", w.Code)
+	}
+	if w := pide("/_alo/bajador/video/WRcCBI5rFfM/134", ""); w.Code != 416 {
+		t.Fatalf("entero de un viaje, no: %d", w.Code)
+	}
+	if w := pide("/_alo/bajador/video/WRcCBI5rFfM", ""); w.Code != 200 || strings.Contains(w.Body.String(), web.URL) || strings.Contains(w.Body.String(), "X-Prueba") {
+		t.Fatalf("a la app no le llegan las direcciones de adentro: %d %s", w.Code, w.Body)
+	}
+	w := pide("/_alo/bajador/guardar/WRcCBI5rFfM/134", "")
+	if w.Code != 200 || w.Body.Len() < len(leer("360.mp4")) {
+		t.Fatalf("guardar: %d %d %s", w.Code, w.Body.Len(), limitar(w.Body.String(), 200))
+	}
+	if ff, e := exec.LookPath("ffprobe"); e == nil {
+		a := filepath.Join(d, "todo.mp4")
+		_ = os.WriteFile(a, w.Body.Bytes(), 0o600)
+		o, e := exec.Command(ff, "-v", "error", "-count_packets", "-show_entries", "stream=codec_name,nb_read_packets", "-of", "csv=p=0", a).CombinedOutput()
+		if x := strings.Fields(string(o)); e != nil || len(x) != 2 || x[0] != "h264,288" || !strings.HasPrefix(x[1], "aac,") {
+			t.Fatalf("el video junto no se entiende: %s %v", o, e)
+		}
+	}
+	/* si cree que es un robot, se dice y no se insiste */
+	_ = os.Remove(filepath.Join(d, "veces"))
+	if w := pide("/_alo/bajador/video/robotrobot1", ""); w.Code != 502 || !strings.Contains(w.Body.String(), "ALO_ROBOT") {
+		t.Fatalf("robot: %d %s", w.Code, w.Body)
+	}
+	if x, _ := os.ReadFile(filepath.Join(d, "veces")); len(x) != 2 {
+		t.Fatalf("se insistió: %q", x)
+	}
+	if w := pide("/_alo/bajador/video/../../x", ""); w.Code == 200 {
+		t.Fatal("ruta rara")
 	}
 }

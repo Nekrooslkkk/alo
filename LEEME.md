@@ -48,6 +48,18 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.12: la voz de Aló!, y arriba de la micro
+- **Aló! tiene voz:** nació de una grabación de Vicente. Cuenta el Paseo entero y te guía en el mapa («en doscientos metros, dobla a la derecha»).
+- **El mapa sigue aunque salgas de Aló!** (Android): queda un aviso con la próxima indicación, y te habla con otra app abierta o la pantalla apagada. El iPhone no deja que una app web
+  siga usando el GPS: ahí tu PC mira tu micro y te avisa cuando viene y cuando te tienes que bajar.
+- **Micros en vivo a la vista:** salen solas al mirar el mapa, sin abrir un paradero. Una ficha arriba dice cuántas hay, o por qué no se ven.
+- **Arriba de la micro:** Aló! se da cuenta (o tócala y di «Voy en esta»), y sale en 3D, roja y blanca, con su velocidad, patente, recorrido y cuántos paraderos te faltan.
+- **YouTube sin anuncios,** en el reproductor de Aló!, y se descarga. Lo busca tu PC con yt-dlp. Si YouTube no deja, se abre el suyo, y ahí sí puede haber anuncios. Ver o bajar videos fuera
+  de su reproductor va contra las [reglas de YouTube](https://www.youtube.com/t/terms): es decisión de quien lo usa.
+- **Todos los emojis que existen** (3.963, con tonos de piel), con buscador en español. Las banderas ahora se ven también en Windows.
+- **Videollamada grupal de WhatsApp,** un cuadro por persona (en prueba, igual que la de voz).
+- En el celu, el menú ya no repite Mapa, Música y Videos, que están abajo.
+
 ## Lo nuevo de la 0.9.11: llamadas grupales de WhatsApp (en prueba)
 - **📞 en los grupos de WhatsApp:** eliges a quiénes les suena (hasta 31), y ves quién ya entró y a quién todavía le suena. También se contestan las que te hacen a ti.
 - **Por ahora, solo con voz,** y está en prueba: nunca se ha usado con un grupo de verdad. Pruébala primero con dos o tres amigos.
