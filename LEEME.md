@@ -48,6 +48,17 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.12.1: para usarla en serio en la calle
+
+- **Una voz de verdad.** Mujer, amable, de app de mapas. Y también está él: **Opciones ▸ La voz de Aló!** (tocas y la escuchas). Son voces inventadas, no son de nadie.
+- **Tú eliges cómo ir.** Antes salía casi puro Metro. Ahora salen varias formas (solo micro, solo Metro, caminas menos, la más barata), prendes o apagas Micro, Metro y Tren, sacas una
+  micro que no te gusta («Sin la 412») y pides **Más formas de ir**. También dice qué otras micros te sirven en el mismo paradero.
+- **¿Dos cuadras en micro? Dale.** Los viajes cortos también muestran micros. Si a pie llegas antes, hay un aviso amarillo, piola. Tú mandas.
+- **Las micros de tu viaje, a lo largo de todo el mapa,** apenas pides la ruta, sin acercarte. Y en el mapa de siempre se ven desde lejos.
+- **En Android, las micros en vivo ya no necesitan tu PC:** el celu le pregunta directo a red.cl. Antes, en la calle y con el PC apagado, no salía ninguna.
+- **Tus chats abren sin el PC.** Quedan guardados en el celu (cifrados): los 160 más nuevos con sus últimos 25 mensajes. Lo que escribas queda esperando y sale solo cuando vuelva.
+- **Un aviso para no acordarse tarde:** con el PC a la mano, el celu ofrece traer Aló! completo, para no depender de él.
+
 ## Lo nuevo de la 0.9.12: la voz de Aló!, y arriba de la micro
 - **Aló! tiene voz:** nació de una grabación de Vicente. Cuenta el Paseo entero y te guía en el mapa («en doscientos metros, dobla a la derecha»).
 - **El mapa sigue aunque salgas de Aló!** (Android): queda un aviso con la próxima indicación, y te habla con otra app abierta o la pantalla apagada. El iPhone no deja que una app web
@@ -160,7 +171,7 @@ información ▸ Ejecutar de todas formas*. Android pide permitir «instalar app
 - **Se actualiza casi solo en el celu:** das una vez el permiso «instalar apps» y las próximas entran sin preguntar (Android 12 o más nuevo).
 - **Mapa de Aló!** (Región Metropolitana completa): micro, Metro, trenes, auto, bici y a pie. Respeta sentidos, giros prohibidos, calles privadas y
   las que cambian según la hora; dice cuánto cuesta y te va guiando con voz. Y lo que otros no traen: **juntarse a la mitad**, **hasta dónde
-  llego**, **paseo al azar** (MicroTroll, de Vicente), **tus colectivos** y **calles cerradas por ti**. Se calcula en tu equipo: nadie sabe adónde vas.
+  llego**, **paseo al azar**, **tus colectivos** y **calles cerradas por ti**. Se calcula en tu equipo: nadie sabe adónde vas.
   *No sabe* el taco de este minuto ni dónde viene la micro: usa los horarios oficiales.
 - **Estudio del reproductor:** quita la voz de una canción, cambia el tono sin cambiar la velocidad (y al revés), repite un pedazo, ecualizador,
   mide el pulso y la tonalidad, letra que avanza sola, y te grabas cantando encima.
@@ -473,13 +484,12 @@ node test/prueba_matrix.js                       # entra, recibe, envía, zumbid
   íconos ni fondos de Microsoft.
 - **Fuente Alo Sans:** DejaVu Sans Condensed (Bitstream Vera / DejaVu, licencia libre; `fonts/DEJAVU-LICENCIA.txt`),
   recortada a los caracteres del español. En Windows se usa la Tahoma del sistema (no se distribuye).
-- **Voz del Paseo:** «ald» (español de México) de **Piper** (`rhasspy/piper-voices`), con datos de dominio público (Unlicense). Se puede cambiar por la tuya: `scripts/voz/LEEME.md`.
+- **La voz de Aló!** (ella y él): **Qwen3-TTS** de Alibaba (Apache-2.0). Son voces inventadas, diseñadas describiéndolas: `scripts/voz/LEEME.md`.
 - **Direcciones:** © **Instituto Nacional de Estadísticas (INE)**, Marco Geoestadístico (dic. 2023), CC BY 4.0, distribuidas por AddressForAll y OpenAddresses; y © colaboradores de OpenStreetMap (ODbL).
 - **Mapa:** datos © colaboradores de **OpenStreetMap** (ODbL); dibujo con **MapLibre GL** (BSD-3), **PMTiles** y estilos de **Protomaps** (BSD-3);
   recorridos y horarios de la **Red Metropolitana de Movilidad** (GTFS del DTPM); tarifas de red.cl (`mapa/precios.json` dice la fecha).
-  El motor de micros es de **MicroTroll Santiago**, de Vicente.
 - **Letras del logo:** Caudex (SIL OFL). El teléfono es un dibujo propio en 3D hecho con Blender (`scripts/logo3d/`).
-- **Noto Color Emoji** © Google, licencia SIL OFL 1.1, cargada desde Google Fonts.
+- **Noto Color Emoji** © Google, licencia SIL OFL 1.1, incluida en `fuentes/`.
 - **Íconos de redes y logo:** dibujos propios en SVG que **imitan la idea** (cámara, globo, avión de papel)
   sin usar los logos oficiales de ninguna marca.
 - Los contactos de muestra son **inventados**.

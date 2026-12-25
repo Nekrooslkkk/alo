@@ -6,7 +6,13 @@
   function crear({ pedir, mapa, nodo, alTocar }) {
     const vivas = new Map(); let pregunta = null, reloj = 0, cuadro = 0, vuelta = 0, antes = 0, hecho = 0, dormida = false, ultima = null;
     const largo = (a, b) => Math.hypot((b[0] - a[0]) * KX, (b[1] - a[1]) * KY);
-    function traer(cods) { return Matrix.sesion() ? Matrix.alo("GET", "/_alo/micros?p=" + cods.join(",")).then(r => r.paraderos) : Promise.reject(Object.assign(new Error("sin servidor"), { sin: true })); }
+    /* 0.9.12.1 · en Android el celu le pregunta directo a red.cl (MicrosRed.java): sin PC y sin cuenta. En el PC y el iPhone pregunta tu servidor */
+    let nPedido = 0; const pedidos = new Map();
+    function directo(cods) {
+      window.AloMicros = (id, r) => { const f = pedidos.get(id); if (f) { pedidos.delete(id); f(r); } };
+      return new Promise((ok, no) => { const id = "m" + (++nPedido); pedidos.set(id, r => (r && r.paraderos ? ok(r.paraderos) : no(new Error("red.cl")))); setTimeout(() => { if (pedidos.delete(id)) no(new Error("se demoró mucho")); }, 20000); window.AloAndroid.micros(id, cods.join(",")); });
+    }
+    function traer(cods) { return window.AloAndroid && window.AloAndroid.micros ? directo(cods) : Matrix.sesion() ? Matrix.alo("GET", "/_alo/micros?p=" + cods.join(",")).then(r => r.paraderos) : Promise.reject(Object.assign(new Error("sin servidor"), { sin: true })); }
     function poner(l) {
       const m = mapa(); if (!m) return; const hay = new Set(l.map(b => b.pat));
       vivas.forEach((v, k) => { if (!hay.has(k)) { v.marca.remove(); vivas.delete(k); } });
@@ -37,13 +43,13 @@
         hecho = Date.now(); let r = null, falla = null;
         try { r = await traer(q.cods); } catch (e) { falla = e.sin ? "sin" : e.status === 404 ? "viejo" : "no"; }
         if (n !== vuelta || pregunta !== q) return;
-        if (r) { const l = await pedir("enVivo", { paraderos: r, solo: q.solo, hacia: q.hacia }).catch(() => []); if (n !== vuelta || pregunta !== q) return; const f = Object.values(r).every(p => p.falla) ? "no" : null; poner(l); ultima = [r, l, f]; if (q.listo) q.listo(r, l, f); } else if (q.listo) q.listo(null, [], falla);
+        if (r) { const l = await pedir("enVivo", { paraderos: r, solo: q.solo, hacia: q.hacia, lineas: q.lineas }).catch(() => []); if (n !== vuelta || pregunta !== q) return; const f = Object.values(r).every(p => p.falla) ? "no" : null; poner(l); ultima = [r, l, f]; if (q.listo) q.listo(r, l, f); } else if (q.listo) q.listo(null, [], falla);
         if (falla === "sin" || falla === "viejo") { dormida = true; return; }
       }
       reloj = setTimeout(tocar, CADA);
     }
     return {
-      mirar(q) { if (pregunta && JSON.stringify([pregunta.cods, pregunta.solo, pregunta.hacia]) === JSON.stringify([q.cods, q.solo, q.hacia])) { pregunta.listo = q.listo; pregunta.siempre = q.siempre; if (dormida || !ultima) tocar(); else if (q.listo) setTimeout(() => { if (pregunta && pregunta.listo === q.listo) q.listo(...ultima); }, 0); return; } pregunta = q; ultima = null; tocar(); },
+      mirar(q) { if (pregunta && JSON.stringify([pregunta.cods, pregunta.solo, pregunta.hacia, pregunta.lineas]) === JSON.stringify([q.cods, q.solo, q.hacia, q.lineas])) { pregunta.listo = q.listo; pregunta.siempre = q.siempre; if (dormida || !ultima) tocar(); else if (q.listo) setTimeout(() => { if (pregunta && pregunta.listo === q.listo) q.listo(...ultima); }, 0); return; } pregunta = q; ultima = null; tocar(); },
       /* con la pantalla apagada el reloj de la página se duerme: el GPS la despierta */
       pulso() { if (pregunta && Date.now() - hecho > CADA * 1.2) tocar(); },
       parar() { pregunta = null; vuelta++; clearTimeout(reloj); if (cuadro) cancelAnimationFrame(cuadro); cuadro = 0; vivas.forEach(v => v.marca.remove()); vivas.clear(); },

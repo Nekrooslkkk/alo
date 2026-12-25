@@ -1,7 +1,6 @@
 "use strict";
-/* ALÓ! · js/mapa/motor.js — las micros, el Metro y los trenes. Viene de MicroTroll Santiago, el proyecto de mapas de Vicente
-   (github.com/Nekrooslkkk/microtroll-santiago), casi sin cambios: si se arregla algo aquí, conviene llevarlo allá. */
-/* Motor de rutas de MicroTroll.
+/* ALÓ! · js/mapa/motor.js — las micros, el Metro y los trenes. */
+/* El motor de rutas.
    - Red: carga el JSON compacto (patrones = recorrido + sentido + secuencia de paraderos).
    - raptor(): ruta "normal" por rondas (cada ronda = una micro/metro más), modelo por frecuencias
      (espera esperada = intervalo / 2, tiempo de viaje del GTFS ajustado por hora).
@@ -223,7 +222,7 @@ class Red {
 /* ---------------- RAPTOR por frecuencias ---------------- */
 function raptor(red, origen, t0, opt) {
   opt = opt || {};
-  const n = red.n, K = opt.rondas || 6, prohib = opt.prohibidas || null;
+  const n = red.n, K = opt.rondas || 6, prohib = opt.prohibidas || null, tipos = opt.tipos || null; // tipos: Set de 0 micro · 1 Metro · 2 tren
   const acc = origen.stop != null ? vecinos(red, origen.stop) : red.accesos(origen.lat, origen.lon, opt.rAcceso);
   const egr = opt.destino ? (opt.destino.stop != null ? [[opt.destino.stop, 0, 0]] : red.accesos(opt.destino.lat, opt.destino.lon, opt.rAcceso)) : null;
   const mejor = new Float64Array(n).fill(INF);
@@ -249,7 +248,7 @@ function raptor(red, origen, t0, opt) {
     const d = Math.hypot((origen.lon - opt.destino.lon) * KX, (origen.lat - opt.destino.lat) * KY);
     if (d < 3200) {
       const m = red.aPie(origen, opt.destino, 4200);
-      if (m < INF) { dest.pie = { t: t0 + caminata(m), d: m }; if (m < 3300) cota = Math.min(cota, dest.pie.t); }
+      if (m < INF) { dest.pie = { t: t0 + caminata(m), d: m }; if (m < 3300 && !opt.sinPie) cota = Math.min(cota, dest.pie.t); }
     }
   }
   for (let k = 1; k <= K && marc.length; k++) {
@@ -264,6 +263,7 @@ function raptor(red, origen, t0, opt) {
     for (const [pk, i0] of Q) {
       const p = red.pat[pk];
       if (prohib && prohib.has(p.r)) continue;
+      if (tipos && !tipos.has(red.ruta(p)[4])) continue;
       const L = p.p.length;
       let b = -1, tb = 0, fac = 1;
       for (let i = i0; i < L; i++) {
@@ -407,6 +407,35 @@ function opciones(red, origen, destino, t0, opt) {
   }
   out.sort((a, b) => a.costo - b.costo);
   return out;
+}
+
+/* 0.9.12.1 · TODAS las formas de ir que tienen sentido, no solo la más rápida: la búsqueda se repite sin el Metro, sin las micros, caminando menos y sin la
+   primera línea de las mejores. La persona elige. opt: tipos (Set), prohibidas (Set de rutas), rondas de más con «mas». Cada una trae su firma. */
+function formas(red, A, B, t0, opt) {
+  opt = opt || {};
+  const todos = opt.tipos || new Set([0, 1, 2]), base = new Set(opt.prohibidas || []), vistas = new Map();
+  const firma = x => x.tramos.filter(t => t.ruta).map(t => t.ruta).join(">");
+  const directo = red.aPie(A, B, 4200);
+  const buscar = o => {
+    const l = opciones(red, A, B, t0, Object.assign({ sinPie: true, tipos: todos, prohibidas: base }, o)).filter(x => x.veh > 0 && !(directo < INF && x.kmPie * 1000 > directo)); // caminar más que yendo a pie no es una forma de ir
+    l.forEach(x => { const f = firma(x), y = vistas.get(f); if (!y || x.costo < y.costo) vistas.set(f, Object.assign(x, { firma: f })); });
+    return l;
+  };
+  const solo = l => new Set(l.filter(t => todos.has(t)));
+  const primera = buscar({});
+  if (todos.has(0) && todos.size > 1) buscar({ tipos: solo([0]) });
+  if (todos.has(0) && (todos.has(1) || todos.has(2))) buscar({ tipos: solo([1, 2]) });
+  buscar({ rAcceso: 420 });
+  const sin = (x, cuantas) => { const r = new Set(base); x.tramos.filter(t => t.pat != null).slice(0, cuantas).forEach(t => r.add(red.pat[t.pat].r)); return r; };
+  if (primera[0]) buscar({ prohibidas: sin(primera[0], 1) });
+  if (primera[1]) buscar({ prohibidas: sin(primera[1], 1) });
+  /* «Más formas»: cada vuelta prohíbe lo que ya salió primero en las que hay */
+  for (let k = 0; k < (opt.mas || 0); k++) {
+    const l = [...vistas.values()].sort((a, b) => a.costo - b.costo), r = new Set(base); l.slice(0, 2 + k * 2).forEach(x => x.tramos.forEach(t => { if (t.pat != null && red.ruta(red.pat[t.pat])[4] === 0) r.add(red.pat[t.pat].r); }));
+    buscar({ prohibidas: r }); if (todos.has(0)) buscar({ prohibidas: r, tipos: solo([0]) });
+  }
+  const l = [...vistas.values()].sort((a, b) => a.costo - b.costo), tope = l.length ? l[0].dur * 2.2 + 900 : 0;
+  return l.filter(x => x.dur <= tope);
 }
 
 /* Estadísticas de un itinerario. */
@@ -696,7 +725,7 @@ function masLejos(red, A, t0, cuantos) {
   return out.map(s => ({ s, t: mejor[s] - t0, k: kk[s] }));
 }
 
-const Motor = { Red, raptor, opciones, trollear: trollCompleto, masLejos, tiempoHacia, resumen, pasajes, decodificar, hora, ESTILOS, INF, KX, KY, caminata, R_ACCESO };
+const Motor = { Red, raptor, opciones, formas, trollear: trollCompleto, masLejos, tiempoHacia, resumen, pasajes, decodificar, hora, ESTILOS, INF, KX, KY, caminata, R_ACCESO };
 raiz.Motor = Motor;
 if (typeof module !== "undefined") module.exports = Motor;
 })(typeof self !== "undefined" ? self : globalThis);

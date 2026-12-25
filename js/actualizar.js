@@ -8,7 +8,7 @@ const Actualizar = (() => {
   const CFG = window.ALO_CONFIG || {}, DESCARGAS = "https://nekrooslkkk.github.io/alo/descargas/";
   const REVISA = 5 * 60000, PACIENCIA = 20000;
   let pend = null, tecla = 0, dedo = 0, reloj = 0; /* pend = { que: app|ventana|apk, v, desde, sola } */
-  const mayor = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+  const mayor = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
   /* ¿por qué no ahora? "" = se puede */
   function ocupado() {

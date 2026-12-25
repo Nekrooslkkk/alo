@@ -1,6 +1,6 @@
 /* ALÓ! · rutas.js — el Mapa de Aló! (0.9, pedido de Vicente): cómo llegar en micro, Metro, tren, auto, bici o a pie por toda la Región
-   Metropolitana, y lo que otros mapas no traen: juntarse a la mitad, hasta dónde llego, paseos al azar (MicroTroll, el proyecto de
-   Vicente), tus colectivos y las calles que TÚ sabes que están cerradas.
+   Metropolitana, y lo que otros mapas no traen: juntarse a la mitad, hasta dónde llego, paseos al azar,
+   tus colectivos y las calles que TÚ sabes que están cerradas.
    Todo se calcula en tu equipo (js/mapa/hilo.js, en un hilo aparte): a ningún servidor le llega para dónde vas. Los datos se bajan una
    vez y quedan guardados. Mapa: © OpenStreetMap (ODbL) · dibujo: MapLibre y Protomaps · micros: GTFS de la Red (DTPM). */
 "use strict";
@@ -91,7 +91,7 @@ const Rutas = (() => {
     E.mapa.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     E.mapa.on("styleimagemissing", ev => { if (!E.mapa.hasImage(ev.id)) E.mapa.addImage(ev.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
     E.mapa.on("moveend", () => { const p = E.mapa.getCenter(); mio.set("vista", { c: [p.lng, p.lat], z: E.mapa.getZoom() }); verNumeros(); verLugares(); microsCerca(); });
-    $r(".rt-chipvivo").onclick = () => { if (cercaEst === "lejos") return E.mapa.easeTo({ zoom: 14.6, duration: 500 }); if (cercaEst === "si" || cercaEst === "no") { mio.set("sinVivo", cercaEst === "si"); cercaEst = cercaEst === "si" ? "no" : "va"; } microsCerca(); };
+    $r(".rt-chipvivo").onclick = () => { if (cercaEst === "lejos") return E.mapa.easeTo({ zoom: 12, duration: 500 }); if (E.vista === "rutas") { const o = opciones()[E.op], l = E.vivo.donde().map(x => x.p); return l.length && o ? encuadrar(l.concat(lineasDe(o).reduce((a, f) => a.concat(f.geometry.coordinates), []))) : undefined; } if (cercaEst === "si" || cercaEst === "no") { mio.set("sinVivo", cercaEst === "si"); cercaEst = cercaEst === "si" ? "no" : "va"; } microsCerca(); };
     /* apenas tú mueves el mapa, deja de seguirte: nunca te quita la cámara de las manos */
     ["dragstart", "rotatestart", "pitchstart", "zoomstart", "wheel"].forEach(q => E.mapa.on(q, ev => { if (ev.originalEvent && E.sigo) { E.sigo = false; if (E.viaje) $r(".rt-centrar").hidden = false; } }));
     const brujula = () => { const b = $r(".rt-norte"); if (!b || !E.mapa) return; const g = E.mapa.getBearing(), q = E.mapa.getPitch(); b.hidden = !E.viaje && Math.abs(g) < 1 && q < 1; b.firstChild.style.transform = `rotate(${-g}deg)`; };
@@ -200,22 +200,32 @@ const Rutas = (() => {
   const certeza = x => (x.ok === "exacta" ? '<em class="rt-ok">✓ exacta</em>' : x.ok === "tuya" ? '<em class="rt-ok">✓ la arreglaste tú</em>' : x.ok === "aprox" ? '<em class="rt-ok mas">≈ aproximada</em>' : x.ok === "calle" ? '<em class="rt-ok mas">solo la calle</em>' : "");
 
   /* ---------- lo que se ve en el panel ---------- */
-  const cuerpo = (h, vivo) => { const c = $r(".rt-cuerpo"); if (!c) return null; c.innerHTML = h; c.scrollTop = 0; $r(".rt-atras").hidden = E.vista === "inicio" && !$r("input").value; const v = $r(".rt-volver"); v.hidden = !E.pila.length; $r(".rt-lupa").hidden = !v.hidden; if (E.vivo && !E.viaje) vivo && vivo.cods.length ? E.vivo.mirar(vivo) : E.vista === "inicio" ? microsCerca() : E.vivo.parar(); chipVivo(); return c; };
+  const cuerpo = (h, vivo) => { const c = $r(".rt-cuerpo"); if (!c) return null; c.innerHTML = h; c.scrollTop = 0; $r(".rt-atras").hidden = E.vista === "inicio" && !$r("input").value; const v = $r(".rt-volver"); v.hidden = !E.pila.length; $r(".rt-lupa").hidden = !v.hidden; if (E.vivo && !E.viaje && vivo !== true) vivo && vivo.cods.length ? E.vivo.mirar(vivo) : E.vista === "inicio" ? microsCerca() : E.vivo.parar(); chipVivo(); return c; };
   /* 0.9.12 · las micros en vivo se ven solas al mirar el mapa, sin abrir un paradero (Vicente lo usó en la calle y no las vio). Una ficha arriba dice cuántas
      hay, o por qué no se ven; tocándola se apagan y se prenden */
   let cercaT = 0, cercaN = 0, cercaEst = "";
   function microsCerca() {
     clearTimeout(cercaT); if (!E.mapa || !E.listo || E.viaje || E.vista !== "inicio") return; if (mio.get("sinVivo", false)) { E.vivo.parar(); cercaEst = "no"; return chipVivo(); }
-    if (E.mapa.getZoom() < 13.2) { E.vivo.parar(); cercaEst = "lejos"; return chipVivo(); }
+    const deLejos = E.mapa.getZoom() < 12.8; caja.classList.toggle("de-lejos", deLejos); if (E.mapa.getZoom() < 9.6) { E.vivo.parar(); cercaEst = "lejos"; return chipVivo(); }
     cercaT = setTimeout(async () => {
-      const n = ++cercaN, c = centro(), z = E.mapa.getZoom(), cods = await pedir("paraderosPara", { lat: c.lat, lon: c.lon, radio: z > 15.5 ? 600 : z > 14.4 ? 1000 : 1700 }).catch(() => []); if (n !== cercaN || E.vista !== "inicio" || E.viaje || !caja) return;
+      if (!E.mapa || !caja) return; /* cerraste el mapa justo antes */
+      const n = ++cercaN, c = centro(), z = E.mapa.getZoom(), cods = await pedir("paraderosPara", { lat: c.lat, lon: c.lon, radio: z > 15.5 ? 600 : z > 14.4 ? 1000 : z > 13.2 ? 1700 : Math.min(14000, 1700 * Math.pow(2, 13.2 - z)), n: 8 }).catch(() => []); if (n !== cercaN || E.vista !== "inicio" || E.viaje || !caja) return;
       if (!cods.length) { E.vivo.parar(); cercaEst = "nada"; return chipVivo(); } if (!E.vivo.cuantas()) { cercaEst = "va"; chipVivo(); }
       E.vivo.mirar({ cods, listo: (r, l, falla) => { if (E.vista !== "inicio" || E.viaje) return; cercaEst = falla || (l.length ? "si" : "nada"); chipVivo(); } });
     }, 350);
   }
+  /* 0.9.12.1 · pediste un viaje en micro: se ven las de tus líneas a lo largo de TODO el recorrido, sin acercarse. Hasta tres líneas: la que elegiste, y las otras opciones */
+  let viajeVivo = "", codsDe = {}, lineasVivas = [];
+  function microsDelViaje() {
+    if (E.viaje || E.vista !== "rutas" || !E.vivo || !caja) return; caja.classList.toggle("de-lejos", E.mapa.getZoom() < 12.8); const ops = opciones(), act = ops[E.op], l = [], ya = new Set();
+    if (act && act.tramos && E.hora == null && !mio.get("sinVivo", false)) [act].concat(ops).forEach(o => (o.tramos || []).forEach(t => { const k = t.ruta + "|" + t.hacia; if (t.tipo === "bus" && t.cod && l.length < 3 && !ya.has(k)) { ya.add(k); l.push({ n: t.ruta, hacia: t.hacia, cod: t.cod }); } }));
+    lineasVivas = l.map(x => x.n); if (!l.length) { E.vivo.parar(); viajeVivo = ""; cercaEst = ""; return chipVivo(); }
+    const clave = JSON.stringify(l), q = microDe(act), mirar = cods => { if (viajeVivo !== clave || E.vista !== "rutas" || E.viaje) return; E.vivo.mirar({ cods, lineas: l, listo: (r, b, falla) => { if (viajeVivo !== clave || E.vista !== "rutas") return; cercaEst = falla || (b.length ? "si" : "nada"); chipVivo(); if (q) ponerVivo(q)(r, b, falla); } }); };
+    if (viajeVivo !== clave) { cercaEst = "va"; chipVivo(); } viajeVivo = clave; if (codsDe[clave]) return mirar(codsDe[clave]); pedir("paraderosDe", { lineas: l }).then(c => { codsDe = { [clave]: c }; mirar(c); }).catch(() => {});
+  }
   function chipVivo() {
-    const c = caja && $r(".rt-chipvivo"); if (!c) return; c.hidden = E.vista !== "inicio" || !!E.viaje || !cercaEst; if (c.hidden) return; const n = E.vivo ? E.vivo.cuantas() : 0;
-    const t = { si: "● " + n + (n === 1 ? " micro" : " micros") + " en vivo por aquí", va: "Buscando micros en vivo…", lejos: "Acércate para ver las micros en vivo", nada: "Ninguna micro en vivo por aquí ahora", no: "Micros en vivo: apagadas", sin: "Entra a tu cuenta para ver las micros en vivo", viejo: "Actualiza Aló! para ver las micros en vivo" }[cercaEst] || "red.cl no contesta: sin micros en vivo por ahora";
+    const c = caja && $r(".rt-chipvivo"), enRutas = E.vista === "rutas"; if (!c) return; c.hidden = !(E.vista === "inicio" || enRutas) || !!E.viaje || !cercaEst; if (c.hidden) return; const n = E.vivo ? E.vivo.cuantas() : 0, cuales = lineasVivas.slice(0, -1).join(", ") + (lineasVivas.length > 1 ? " y " : "") + lineasVivas.slice(-1);
+    const t = (enRutas && { si: "● " + n + (n === 1 ? " micro" : " micros") + " en vivo: " + cuales, nada: "Ninguna " + cuales.replace(/ y ([^ ]*)$/, " ni $1") + " en la calle ahora" }[cercaEst]) || { si: "● " + n + (n === 1 ? " micro" : " micros") + " en vivo" + (E.mapa.getZoom() < 12.8 ? " en el mapa" : " por aquí"), va: "Buscando micros en vivo…", lejos: "Acércate para ver las micros en vivo", nada: "Ninguna micro en vivo por aquí ahora", no: "Micros en vivo: apagadas", sin: "Entra a tu cuenta para ver las micros en vivo", viejo: "Actualiza Aló! para ver las micros en vivo" }[cercaEst] || "red.cl no contesta: sin micros en vivo por ahora";
     if (c.textContent !== t) c.textContent = t; c.classList.toggle("si", cercaEst === "si");
   }
   /* 0.9.9 · volver UN paso. Cada pantalla se anota con lo que hace falta para mostrarla igual; antes «volver» borraba el viaje entero */
@@ -234,7 +244,7 @@ const Rutas = (() => {
   function alInicio() { E.pila = []; E.vista = "inicio"; E.A = E.B = null; E.paradas = []; E.hallados = null; E.res = {}; marca("pin"); quitarGlobo(); mostrar(); }
   const icoDe = l => (l.tipo === "mio" ? ladrillo(l.ico, "chica") : l.tipo === "yo" ? '<i class="rt-aqui"></i>' : l.tipo === "metro" ? '<b class="rt-m">M</b>' : l.tipo === "cruce" ? "✛" : glifo("g-lugar", ""));
   const fila = (l, i, que = "lugar", ico) => `<button type="button" class="rt-fila" data-${que}="${i}"><span class="rt-fi">${ico || icoDe(l)}</span><span><b>${esc(l.nom)}</b><small>${esc(l.sub || "")}</small>${l.ok ? `<small>${certeza(l)}${l.nota ? " " + esc(l.nota) : ""}</small>` : ""}</span></button>`;
-  const HERR = [["juntar", "Juntémonos a la mitad", "Dónde se junta un grupo sin que nadie se mate viajando", "#1d6fb8", "M9 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm14 0a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2 26c0-6 3-9 7-9 3 0 5 1.500 6 4 1-2.500 3-4 6-4h2c4 0 7 3 7 9z"], ["alcance", "Hasta dónde llego", "Todo lo que queda a 30 minutos de aquí en micro y Metro", "#2f9e1a", "M16 3a13 13 0 1 1 0 26 13 13 0 0 1 0-26zm-1.500 5v9l7 4 1.500-2.500-5.500-3.200V8z"], ["paseo", "Paseo al azar", "MicroTroll: súbete a lo que venga y conoce la ciudad", "#8a2fb0", "M7 5h18a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zm3 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"], ["cole", "Mis colectivos", "Agrega los de tu barrio y entran a las rutas con su precio", "#c79a00", "M12 3h8v4h2.500l3 7c1.600.6 2.500 1.800 2.500 3.500V26h-3v3h-4v-3H11v3H7v-3H4v-8.500C4 15.800 4.900 14.600 6.500 14l3-7H12zm-1 7-1.700 4h13.400L21 10z"]];
+  const HERR = [["juntar", "Juntémonos a la mitad", "Dónde se junta un grupo sin que nadie se mate viajando", "#1d6fb8", "M9 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm14 0a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2 26c0-6 3-9 7-9 3 0 5 1.500 6 4 1-2.500 3-4 6-4h2c4 0 7 3 7 9z"], ["alcance", "Hasta dónde llego", "Todo lo que queda a 30 minutos de aquí en micro y Metro", "#2f9e1a", "M16 3a13 13 0 1 1 0 26 13 13 0 0 1 0-26zm-1.500 5v9l7 4 1.500-2.500-5.500-3.200V8z"], ["paseo", "Paseo al azar", "Súbete a lo que venga y conoce la ciudad", "#8a2fb0", "M7 5h18a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zm3 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"], ["cole", "Mis colectivos", "Agrega los de tu barrio y entran a las rutas con su precio", "#c79a00", "M12 3h8v4h2.500l3 7c1.600.6 2.500 1.800 2.500 3.500V26h-3v3h-4v-3H11v3H7v-3H4v-8.500C4 15.800 4.900 14.600 6.500 14l3-7H12zm-1 7-1.700 4h13.400L21 10z"]];
   function mostrar() {
     if (!caja || !E.listo) return;
     if (E.vista === "rutas") return pintarRutas();
@@ -438,7 +448,7 @@ const Rutas = (() => {
     quitarGlobo();
     E.cerca = Math.round(Math.hypot((E.A.lat - E.B.lat) * 111000, (E.A.lon - E.B.lon) * 93000));
     recordar(E.B);
-    const n = ++E.turno, k = cuando(), quien = mio.get("quien", "adulto"); E.res = {}; E.op = 0; E.abierta = -1; pintarRutas();
+    const n = ++E.turno, k = cuando(), quien = mio.get("quien", "adulto"), viaje = [E.A.lat, E.A.lon, E.B.lat, E.B.lon].join(); if (E.deViaje !== viaje) { E.deViaje = viaje; E.sinEstas = []; } E.mas = 0; E.res = {}; E.op = 0; E.abierta = -1; pintarRutas();
     /* primero lo que elegiste, y altiro los demás para comparar tiempos */
     const orden = E.cerca < 2500 ? ["pie", "micro", "auto", "bici"] : ["micro", "auto", "bici", "pie"];
     for (const m of (E.modo === "mejor" ? orden : [E.modo].concat(orden.filter(x => x !== E.modo)))) {
@@ -448,11 +458,17 @@ const Rutas = (() => {
       pintarRutas(!quieto && (m === E.modo || (E.modo === "mejor" && (todo === 1 || todo === 4))));
     }
   }
+  /* 0.9.12.1 · la persona manda: qué medios usar, qué micro no quiere, y más formas de ir. Solo se recalcula la micro; lo demás queda como estaba */
+  const MEDIOS = [["bus", "Micro"], ["metro", "Metro"], ["tren", "Tren"]], misMedios = () => { const l = mio.get("medios", null); return Array.isArray(l) && l.length ? l : MEDIOS.map(x => x[0]); };
+  async function otrasFormas(cambio) {
+    if (cambio) cambio(); const n = ++E.turno, faltan = ["pie", "auto", "bici"].filter(m => !E.res[m]); E.op = 0; E.abierta = -1; delete E.res.micro; E.modo = E.modo === "mejor" ? "mejor" : "micro"; pintarRutas();
+    for (const m of ["micro"].concat(faltan)) { const r = await rutaCon(m, cuando(), mio.get("quien", "adulto")).catch(e => ({ error: e.message })); if (n !== E.turno || E.vista !== "rutas" || !caja) return; E.res[m] = r; pintarRutas(m === "micro"); }
+  }
   /* de la partida al destino pasando por las paradas: un pedazo después del otro, contando la hora a la que llegas a cada una */
   async function rutaCon(m, k, quien) {
     const l = [E.A].concat(E.paradas, [E.B]), partes = []; let min = k.min, dia = k.dia;
     for (let i = 0; i < l.length - 1; i++) {
-      const p = x => ({ lat: x.lat, lon: x.lon, nom: x.nom }), r = await pedir("ruta", { A: p(l[i]), B: p(l[i + 1]), modo: m, min, dia, quien, sinTag: mio.get("sinTag", false) });
+      const p = x => ({ lat: x.lat, lon: x.lon, nom: x.nom }), r = await pedir("ruta", { A: p(l[i]), B: p(l[i + 1]), modo: m, min, dia, quien, sinTag: mio.get("sinTag", false), medios: misMedios(), sinEstas: E.sinEstas || [], mas: E.mas || 0 });
       if (l.length === 2 || r.error) return r;
       const o = r.ops[0]; partes.push(o); min += Math.ceil((o.t1 ? o.t1 - min * 60 : o.seg) / 60); if (min >= 1440) { min -= 1440; dia = (dia + 1) % 7; }
     }
@@ -467,10 +483,11 @@ const Rutas = (() => {
   }
   /* «Mejor»: la mejor forma de cada modo, ordenadas como lo pensaría una persona (estacionar cuesta, caminar 10 minutos no es nada) */
   function mejores() {
-    const l = Object.keys(MODOS).map(m => { const r = E.res[m], o = r && r.ops && r.ops[0]; return o && Object.assign({}, o, { m0: m }); }).filter(o => o && !(o.m0 === "micro" && o.tramos && !o.tramos.some(t => t.ruta)) && !(o.m0 === "pie" && o.seg > 5400) && !(o.m0 === "bici" && o.seg > 7200));
+    const deUno = m => { const l = (E.res[m] || {}).ops || []; if (m !== "micro" || l.length < 2) return l.slice(0, 1); const que = o => (o.tramos || []).some(t => t.tipo === "metro" || t.tipo === "tren"), a = l[0]; return [a].concat(l.filter(o => o !== a && que(o) !== que(a) && o.seg < a.seg * 1.8 + 600).slice(0, 1), l.filter(o => o !== a && que(o) === que(a) && o.seg < a.seg * 1.4 + 300).slice(0, 1)); };
+    const l = Object.keys(MODOS).reduce((a, m) => a.concat(deUno(m).map(o => Object.assign({}, o, { m0: m }))), []).filter(o => o && !(o.m0 === "micro" && o.tramos && !o.tramos.some(t => t.ruta)) && !(o.m0 === "pie" && o.seg > 5400) && !(o.m0 === "bici" && o.seg > 7200));
     if (!l.length) return l;
     const vale = o => o.seg + { auto: 360, micro: 0, bici: 240, pie: o.seg < 1080 ? -600 : 120 }[o.m0], rapido = Math.min(...l.map(o => o.seg));
-    l.sort((a, b) => vale(a) - vale(b)); l.forEach((o, i) => { o.sellos = []; if (!i) o.sellos.push("Te conviene"); if (o.seg === rapido && l.length > 1) o.sellos.push("Más rápido"); if (o.m0 === "pie") o.sellos.push("Gratis"); });
+    l.sort((a, b) => vale(a) - vale(b)); l.forEach((o, i) => { o.sellos = (o.sellos || []).filter(s => /^S/.test(s)).slice(0, 1); if (!i) o.sellos.push("Te conviene"); if (o.seg === rapido && l.length > 1) o.sellos.push("Más rápido"); o.sellos.reverse(); if (o.m0 === "pie") o.sellos.push("Gratis"); });
     return l;
   }
   const opciones = () => (E.modo === "mejor" ? mejores() : ((E.res[E.modo] || {}).ops || []));
@@ -512,14 +529,20 @@ const Rutas = (() => {
         <p class="rt-tip">${E.paradas.length < 3 ? '<button type="button" class="rt-link" data-l="parada">＋ Agregar parada</button> · ' : ""}También puedes arrastrar las marcas del mapa.</p></div>
       <div class="rt-modos" role="tablist">${["mejor"].concat(Object.keys(MODOS)).map(m => `<button type="button" role="tab" aria-selected="${m === E.modo}" data-modo="${m}" title="${m === "mejor" ? "La mejor forma de ir" : MODOS[m][0]}">${icoModo(m)}<b>${minimo(m)}</b></button>`).join("")}</div>
       <div class="rt-cuando"><label>Salir <input type="time" value="${reloj(inicio)}" aria-label="Hora de salida"></label>${E.hora == null ? "<span>ahora</span>" : '<button type="button" class="rt-link" data-l="ahora">Volver a ahora</button>'}${E.modo === "micro" || mj ? `<select aria-label="Cómo pagas">${Object.entries(QUIEN).map(([v, t]) => `<option value="${v}"${v === mio.get("quien", "adulto") ? " selected" : ""}>${t}</option>`).join("")}</select>` : ""}</div>
-      ${!E.A ? '<p class="rt-ayuda">No sé dónde estás. Toca «¿Desde dónde?» y escribe una dirección, o toca el punto en el mapa.</p>' : !r ? '<div class="rt-calcula"><span class="vista-progreso lenta"><i></i></span><small>Buscando el mejor camino…</small></div>' : r.error ? `<p class="rt-ayuda">${E.cerca < 160 ? "Ya estás ahí: queda a unos " + Math.max(10, Math.round(E.cerca / 10) * 10) + " metros." : r.error === "no-hay" ? "No hay forma de llegar así a esa hora." : r.error === "origen" || r.error === "destino" ? "No hay una calle cerca del " + r.error + "." : "No se pudo calcular: " + esc(r.error)}</p>` : r.ops.map((o, i) => tarjeta(o, i, inicio, r)).join("")}
-      ${r && r.ops ? `<p class="rt-pie">${E.modo === "micro" ? "Horarios y frecuencias oficiales de un día laboral (Red, " + esc((E.info.feed || "").split(".")[0]) + ")" + (k.dia >= 5 ? ": el fin de semana pasan menos" : "") + ". " + (E.info.precios ? "Precios revisados el " + E.info.precios.revisado.split("-").reverse().join("-") + "." : "") : E.modo === "auto" ? "El tiempo cuenta el taco normal de esa hora, no el de este minuto. Respeta sentidos, giros prohibidos, calles privadas y las que cierran por horario." : ""}</p>` : ""}`, (() => { const q = E.hora == null && r && r.ops && microDe(r.ops[E.op]); return q ? { cods: [q.t.cod], solo: q.t.ruta, hacia: q.t.hacia, listo: ponerVivo(q) } : null; })());
-    if (!c) return;
+      ${E.A && (E.modo === "micro" || mj) ? `<div class="rt-medios" role="group" aria-label="En qué quieres ir">${MEDIOS.map(([m, t]) => `<button type="button" data-medio="${m}" aria-pressed="${misMedios().includes(m)}">${t}</button>`).join("")}${(E.sinEstas || []).map(x => `<button type="button" class="sin" data-con="${esc(x)}" title="Volver a considerarla">Sin la ${esc(x)} ✕</button>`).join("")}</div>` : ""}
+      ${!E.A ? '<p class="rt-ayuda">No sé dónde estás. Toca «¿Desde dónde?» y escribe una dirección, o toca el punto en el mapa.</p>' : !r ? '<div class="rt-calcula"><span class="vista-progreso lenta"><i></i></span><small>Buscando el mejor camino…</small></div>' : r.error ? `<p class="rt-ayuda">${E.cerca < 160 ? "Ya estás ahí: queda a unos " + Math.max(10, Math.round(E.cerca / 10) * 10) + " metros." : r.error === "al-lado" ? "Está tan cerca que para tomar la micro caminarías más que yendo a pie." : r.error === "no-hay" ? (misMedios().length < 3 || (E.sinEstas || []).length ? "Con lo que elegiste arriba no hay forma de llegar a esa hora. Prende otro medio." : "No hay forma de llegar así a esa hora.") : r.error === "origen" || r.error === "destino" ? "No hay una calle cerca del " + r.error + "." : "No se pudo calcular: " + esc(r.error)}</p>` : r.ops.map((o, i) => tarjeta(o, i, inicio, r)).join("")}
+      ${r && r.ops && E.modo === "micro" ? '<div class="rt-bts rt-masf"><button type="button" class="btn" data-l="mas">Más formas de ir</button></div>' : mj && E.res.micro && (E.res.micro.ops || []).length > 1 ? `<div class="rt-bts rt-masf"><button type="button" class="btn" data-modo="micro">Ver las ${E.res.micro.ops.length} formas en micro y Metro</button></div>` : ""}
+      ${r && r.ops ? `<p class="rt-pie">${E.modo === "micro" ? "Horarios y frecuencias oficiales de un día laboral (Red, " + esc((E.info.feed || "").split(".")[0]) + ")" + (k.dia >= 5 ? ": el fin de semana pasan menos" : "") + ". " + (E.info.precios ? "Precios revisados el " + E.info.precios.revisado.split("-").reverse().join("-") + "." : "") : E.modo === "auto" ? "El tiempo cuenta el taco normal de esa hora, no el de este minuto. Respeta sentidos, giros prohibidos, calles privadas y las que cierran por horario." : ""}</p>` : ""}`, true);
+    if (!c) return; microsDelViaje();
     c.onclick = e => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
       if (d.modo) { E.modo = d.modo; mio.set("como", E.modo); E.op = 0; E.abierta = -1; pintarRutas(true); }
       else if (d.de) elegirLugar(d.de === "A" ? "¿Desde dónde sales?" : d.de === "B" ? "¿A dónde vas?" : "¿Por dónde pasas?", x => { if (d.de[0] === "P") E.paradas[+d.de[1]] = x; else E[d.de] = x; viajar(); });
       else if (d.quitar) { E.paradas.splice(+d.quitar, 1); buscarRutas(); }
+      else if (d.medio) { const l = misMedios(), z = l.includes(d.medio) ? l.filter(x => x !== d.medio) : l.concat(d.medio); if (!z.length) return aviso("Deja por lo menos uno prendido."); otrasFormas(() => { mio.set("medios", z); E.mas = 0; }); }
+      else if (d.sin) otrasFormas(() => { E.sinEstas = (E.sinEstas || []).concat(d.sin); });
+      else if (d.con) otrasFormas(() => { E.sinEstas = E.sinEstas.filter(x => x !== d.con); });
+      else if (d.l === "mas") { const antes = (E.res.micro.ops || []).length; otrasFormas(() => { E.mas = (E.mas || 0) + 1; }).then(() => { const m = E.res.micro; if (m && m.ops && m.ops.length <= antes) aviso("Esas son todas las que tienen sentido a esta hora."); }); }
       else if (d.l === "parada") elegirLugar("¿Por dónde quieres pasar?", agregarParada);
       else if (d.op) { const i = +d.op; E.abierta = E.abierta === i ? -1 : i; E.op = i; pintarRutas(true); }
       else if (d.l === "vuelta") { [E.A, E.B] = [E.B, E.A || E.B]; E.paradas.reverse(); buscarRutas(); }
@@ -536,7 +559,8 @@ const Rutas = (() => {
   function tarjeta(o, i, inicio, r) {
     const ab = E.abierta === i, act = E.op === i, fin = o.t1 || inicio + o.seg;
     const cab = o.tramos ? o.tramos.filter(t => t.tipo !== "espera" && t.tipo !== "parada" && !(t.tipo === "pie" && (t.m < 60 || t.dentro))).map(sello).join('<i class="rt-gt">›</i>') : `<span>${largo(o.m)}${o.sinTag ? " · sin TAG" : o.tag > 300 ? " · " + largo(o.tag) + " con TAG" : ""}${o.litros ? " · " + String(o.litros).replace(".", ",") + " L de bencina" : ""}</span>`;
-    return `<article class="rt-op${act ? " act" : ""}"><button type="button" class="rt-cab" data-op="${i}" aria-expanded="${ab}">${o.m0 ? `<span class="rt-mj">${icoModo(o.m0)}</span>` : ""}<b class="rt-dur">${dura(o.seg)}</b><span class="rt-det">${o.sellos && o.sellos.length ? `<span class="rt-sellos">${o.sellos.map((s, q) => `<i class="${s === "Te conviene" ? "si" : ""}">${s}</i>`).join("")}</span>` : ""}<span class="rt-res">${cab}</span><small>Llegas a las ${reloj(fin)}${o.precio ? " · <b>" + (o.precio.aparte && !o.precio.total ? "tren a Rancagua: se paga por tramo" : plata(o.precio.total) + (o.precio.aparte ? " + el tren a Rancagua" : "")) + "</b>" : ""}${o.pie > 60 ? " · caminas " + largo(o.pie) : ""}${o.modo === "pie" ? " · unos " + pasosDe(o.m) + " pasos" : ""}${o.privada ? " · pasa por una calle privada" : ""}</small></span></button>
+    return `<article class="rt-op${act ? " act" : ""}"><button type="button" class="rt-cab" data-op="${i}" aria-expanded="${ab}">${o.m0 ? `<span class="rt-mj">${icoModo(o.m0)}</span>` : ""}<b class="rt-dur">${dura(o.seg)}</b><span class="rt-det">${o.sellos && o.sellos.length ? `<span class="rt-sellos">${o.sellos.map((s, q) => `<i class="${s === "Te conviene" ? "si" : ""}">${s}</i>`).join("")}</span>` : ""}<span class="rt-res">${cab}</span><small>Llegas a las ${reloj(fin)}${o.precio ? " · <b>" + (o.precio.aparte && !o.precio.total ? "tren a Rancagua: se paga por tramo" : plata(o.precio.total) + (o.precio.aparte ? " + el tren a Rancagua" : "")) + "</b>" : ""}${o.pie > 60 ? " · caminas " + largo(o.pie) : ""}${o.modo === "pie" ? " · unos " + pasosDe(o.m) + " pasos" : ""}${o.privada ? " · pasa por una calle privada" : ""}</small></span>${o.aPie ? '<i class="rt-camina" title="A pie llegas antes">Mejor caminando</i>' : ""}</button>
+      ${act && o.aPie ? `<p class="rt-ojo">${icoModo("pie")}<span>A pie son <b>${dura(o.aPie)}</b> y así te demoras ${dura(o.seg)}. Pero tú mandas.</span></p>` : ""}
       ${ab ? `<div class="rt-pasos">${o.tramos ? o.tramos.map((t, k) => pasoMicro(t, k)).join("") : o.pasos.map(p => `<button type="button" data-paso="${p.i}">${flecha(p.que)}<span>${esc(p.parada ? "Llegaste a tu parada: " + p.parada : decir(p))}</span><small>${p.m ? largo(p.m) : ""}</small></button>`).join("") || '<p class="rt-ayuda">Sigue la línea del mapa.</p>'}</div>` : ""}
       ${act ? `<p class="rt-vivo" hidden></p><div class="rt-bts"><button type="button" class="btn-aero" data-l="partir">▶ Partir</button><button type="button" class="btn" data-l="mandar">${glifo("g-enviar", "")} Avisar que voy</button></div>` : ""}</article>`;
   }
@@ -544,7 +568,7 @@ const Rutas = (() => {
     if (t.tipo === "parada") return `<div class="rt-paradita">📍 <b>${esc(t.nom)}</b> · tu parada</div>`;
     if (t.tipo === "pie") return `<button type="button" data-tr="${k}">${icoModo("pie")}<span>${t.dentro ? "Cambia de andén" : "Camina hasta " + esc(t.hasta || "tu destino")}</span><small>${largo(t.m)} · ${dura(t.seg)}</small></button>`;
     if (t.tipo === "espera") return `<button type="button" data-tr="${k}"><span class="rt-esp">◷</span><span>Espera</span><small>${dura(t.seg)}</small></button>`;
-    return `<button type="button" data-tr="${k}"><em class="rt-linea" style="background:${t.color};color:${t.texto}">${esc(t.ruta)}</em><span><b>${esc(t.desde)}</b> ${t.hacia ? "hacia " + esc(t.hacia) : ""}<br>Bájate en <b>${esc(t.hasta)}</b></span><small>${reloj(t.sube)} → ${reloj(t.baja)}<br>${t.paradas} ${t.tipo === "bus" || t.tipo === "colectivo" ? "paraderos" : "estaciones"}${t.cada ? "<br>cada " + dura(t.cada) : ""}</small></button>`;
+    return `<button type="button" data-tr="${k}"><em class="rt-linea" style="background:${t.color};color:${t.texto}">${esc(t.ruta)}</em><span><b>${esc(t.desde)}</b> ${t.hacia ? "hacia " + esc(t.hacia) : ""}<br>Bájate en <b>${esc(t.hasta)}</b></span><small>${reloj(t.sube)} → ${reloj(t.baja)}<br>${t.paradas} ${t.tipo === "bus" || t.tipo === "colectivo" ? "paraderos" : "estaciones"}${t.cada ? "<br>cada " + dura(t.cada) : ""}</small></button>${t.tambien || t.tipo === "bus" ? `<div class="rt-tb">${t.tambien ? "También te sirve" + (t.tambien.length > 1 ? "n" : "") + ": " + t.tambien.map(x => `<b>${esc(x)}</b>`).join(", ") + " · " : ""}<button type="button" class="rt-link" data-sin="${esc(t.ruta)}">Sin la ${esc(t.ruta)}</button></div>` : ""}`;
   }
 
   /* ---------- partir: te va diciendo qué hacer, con voz ---------- */
@@ -728,7 +752,7 @@ const Rutas = (() => {
   function verPaseo() {
     E.vista = "paseo"; let h = 2, est = "caos"; const EST = { caos: "Lo que venga", comunas: "Conocer comunas", micros: "Muchas micros", km: "Lo más lejos" };
     const pintar = r => {
-      const o = r && r.ops && r.ops[0], c = cuerpo(`<div class="rt-ficha"><h3>Paseo al azar</h3><p>Partes y vuelves a ${E.yo && cubre(E.yo) ? "donde estás" : "este punto del mapa"}, sin saber por dónde. Idea de Vicente: MicroTroll.</p><div class="rt-bts">${[1, 2, 4].map(x => `<button type="button" class="btn" data-hs="${x}" aria-pressed="${x === h}">${x} h</button>`).join("")}</div><div class="rt-bts">${Object.entries(EST).map(([k, t]) => `<button type="button" class="btn" data-e="${k}" aria-pressed="${k === est}">${t}</button>`).join("")}</div><div class="rt-bts"><button type="button" class="btn-aero" data-l="dale">🎲 ${o ? "Otro" : "¡Dale!"}</button></div></div>${o ? tarjeta(Object.assign(o), 0, cuando().min * 60, r) + `<p class="rt-pie">Pasas por ${o.comunas.length} comunas: ${esc(o.comunas.slice(0, 9).join(", "))}.</p>` : r ? '<p class="rt-ayuda">A esta hora no hay cómo armar un paseo desde aquí.</p>' : ""}`);
+      const o = r && r.ops && r.ops[0], c = cuerpo(`<div class="rt-ficha"><h3>Paseo al azar</h3><p>Partes y vuelves a ${E.yo && cubre(E.yo) ? "donde estás" : "este punto del mapa"}, sin saber por dónde.</p><div class="rt-bts">${[1, 2, 4].map(x => `<button type="button" class="btn" data-hs="${x}" aria-pressed="${x === h}">${x} h</button>`).join("")}</div><div class="rt-bts">${Object.entries(EST).map(([k, t]) => `<button type="button" class="btn" data-e="${k}" aria-pressed="${k === est}">${t}</button>`).join("")}</div><div class="rt-bts"><button type="button" class="btn-aero" data-l="dale">🎲 ${o ? "Otro" : "¡Dale!"}</button></div></div>${o ? tarjeta(Object.assign(o), 0, cuando().min * 60, r) + `<p class="rt-pie">Pasas por ${o.comunas.length} comunas: ${esc(o.comunas.slice(0, 9).join(", "))}.</p>` : r ? '<p class="rt-ayuda">A esta hora no hay cómo armar un paseo desde aquí.</p>' : ""}`);
       c.onclick = async e => {
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
         if (d.hs) { h = +d.hs; return pintar(r); } if (d.e) { est = d.e; return pintar(r); } if (d.op) { E.abierta = E.abierta === 0 ? -1 : 0; return pintar(r); } if (d.tr) { const t = o.tramos[+d.tr]; if (t.linea.length) encuadrar(t.linea); return; }

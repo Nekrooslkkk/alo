@@ -62,6 +62,12 @@ const Motor = (() => {
     throw new Error("Se copió, pero Aló! no volvió a partir. Cierra y abre la app.");
   }
 
+  /* 0.9.12.1 · para no acordarse recién cuando el PC está lejos: con el PC a la mano se ofrece traer Aló! completo a este celu (dos veces como mucho) */
+  function ofrecer() {
+    if (!puede() || enUso() || !Matrix.sesion() || !Matrix.conectado() || document.visibilityState !== "visible") return; const o = Almacen.leer("ofrecidoMotor", { n: 0, t: 0 }); if (o.n >= 2 || Date.now() - o.t < 5 * 86400000) return;
+    Almacen.escribir("ofrecidoMotor", { n: o.n + 1, t: Date.now() }); App.toast({ id: "motor", titulo: "Que Aló! no dependa de tu PC", texto: "Ahora que tu PC está prendido, copio todo a este celu y queda funcionando solo. Son unos minutos: toca aquí.", dura: 20000, alClick: abrir });
+  }
+
   /* ---------- la ventana ---------- */
   const ICO = () => glifo("g-celu", "");
   function abrir() {
@@ -149,5 +155,5 @@ const Motor = (() => {
   /* si la app parte y su servidor es el de este celu, que esté andando (Android lo pudo haber cerrado) */
   function despertar() { if (hay() && enUso() && !estado().vivo) A().motorPartir(); }
 
-  return { hay, puede, enUso, estado, abrir, faltan, pintarNuevo, despertar, direccion };
+  return { hay, puede, enUso, estado, ofrecer, abrir, faltan, pintarNuevo, despertar, direccion };
 })();

@@ -60,6 +60,12 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 25 dic 2026 · Claude · v0.9.12.1: para la calle
+- Voz: `scripts/voz/` (decir.py → cortar.py). Ella en `voz/`, él en `voz/el/`. El Paseo dice el mismo guion; el nuevo (53) queda para después.
+- Mapa: `Motor.formas`, `paraderosDe`, «También te sirven», medios y «Sin la…». El nombre del proyecto viejo de mapas ya no va en ninguna parte (lo pidió Vicente): es Aló!.
+- Celu: `js/memoria.js`, la fila `porEnviar`, `MicrosRed.java`, `Motor.ofrecer`.
+- Pruebas nuevas: `memoria`, `prueba_micros_celu.sh`, y más en `rutas` y `arriba`.
+
 ### 24 dic 2026 · Claude · v0.9.12: la voz, la micro en 3D y YouTube sin anuncios
 - Voz: `scripts/voz/convertir.py`, `voz/*.mp3`, `voz/mapa/*.mp3`, `js/mapa/copiloto.js`. Mapa: `js/mapa/micro3d.js`, `paraderosPara` y `siguientes` en `hilo.js`, `ServicioViaje.java`, `servidor/viaje_micro.go`.
 - Videos: `servidor/bajador_video.go`, `servidor/juntar.go`, y `leerIndice` en `js/flujo.js`. Emojis: `scripts/emojis.py` → `js/emojis-todos.js`, `js/emoji-panel.js`, `fuentes/`.

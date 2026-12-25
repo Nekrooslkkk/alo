@@ -1,6 +1,5 @@
 "use strict";
-/* ALÓ! · js/mapa/estilo.js — los colores del mapa, de día y de noche. Viene de MicroTroll Santiago, el proyecto de mapas de Vicente
-   (github.com/Nekrooslkkk/microtroll-santiago), casi sin cambios: si se arregla algo aquí, conviene llevarlo allá. */
+/* ALÓ! · js/mapa/estilo.js — los colores del mapa, de día y de noche. */
 /* Estilos del mapa base (Protomaps v4) con dos sabores:
    - "dia": paleta de mapa clásico de navegación (tierra gris clara, calles blancas,
      autopistas amarillas, agua celeste, parques verdes).

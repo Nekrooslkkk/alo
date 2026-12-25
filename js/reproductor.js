@@ -246,7 +246,7 @@ const Reproductor = (() => {
       if (pl && !pl.ids.includes(id)) pl.ids.push(id);
       if (!E.actualId) E.actualId = id;
       agregadas++;
-      if (agregadas % 20 === 0) guardarEstado(); /* si se corta a la mitad, no se pierde lo que ya entró */
+      if (lista.length <= 60 || agregadas % 20 === 0) guardarEstado(); /* si se corta a la mitad, no se pierde lo que ya entró */
     }
     agregando = false;
     progresoAgregar(0, 0);

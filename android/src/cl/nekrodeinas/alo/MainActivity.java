@@ -606,6 +606,18 @@ public class MainActivity extends Activity {
             }, "motor-pedir").start();
         }
 
+        /* las micros en vivo, sin pasar por el PC (js/mapa/vivo.js) */
+        @JavascriptInterface
+        public void micros(final String pedido, final String codigos) {
+            if (codigos == null || !codigos.matches("[A-Z0-9,]{2,60}")) return;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    avisar("window.AloMicros&&window.AloMicros(" + JSONString(pedido) + "," + MicrosRed.pedir(codigos) + ")");
+                }
+            }, "micros").start();
+        }
+
         /* ¿hay algo nuevo? la app lo pregunta cada 5 minutos mientras está abierta */
         @JavascriptInterface
         public void revisar() {

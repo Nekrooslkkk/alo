@@ -140,7 +140,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   *Celu sin PC:* `Motor.java` corre `AloServidor-android-arm64` con `/system/bin/linker64` (Android ≥ 10) y lo cuida: salir con 7 es «párteme de nuevo».
   `servidor/copia.go` (lista blanca de tablas: lo que no está, no viaja) y `servidor/enlace.go` (mismos `event_id` en los dos lados). Pruebas:
   `test/prueba_dos_casas.py`, `test/prueba_motor.js`, y en un Android de verdad `test/droide/`. NDK: `ALO_ANDROID_NDK=…` (`scripts/ndk.sh`).
-  *Mapa:* `js/rutas.js` (ventana), `js/mapa/hilo.js` (cerebro, en un Worker), `autos.js` (calles), `motor.js` y `calles.js` (de MicroTroll). Los datos de
+  *Mapa:* `js/rutas.js` (ventana), `js/mapa/hilo.js` (cerebro, en un Worker), `autos.js` (calles), `motor.js` y `calles.js`. Los datos de
   `mapa/` se arman con `scripts/mapa/`, viven en Pages y **no** van en la app; si cambian, sube `CAJA` en `js/mapa/guardado.js`. Precios:
   `mapa/precios.json` (**vencen el 31 dic 2026: revisarlos en enero**). Pruebas: `test/prueba_rutas.js` (sin navegador) y `test/prueba_mapa.js`.
   *Estudio y Tu año:* `js/estudio.js`, `js/anual.js`; `test/prueba_estudio.js` mide el sonido de verdad. *Logo:* `scripts/logo3d/` (Blender).
@@ -156,6 +156,13 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - Tiene que poder vivir sin internet: si se cae la red, se degrada, no se rompe.
 - **Honestidad:** WhatsApp e Instagram van por puentes no oficiales (riesgo de bloqueo); la API oficial de Instagram
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
+
+### 0.9.12.1: la voz de verdad, elegir cómo ir, y el celu sin el PC
+- **Voz:** `scripts/voz/LEEME.md`. Se elige en Opciones (`Almacen "voz"`: ella | el). Las frases del mapa: `js/mapa/copiloto.js ▸ LISTA`, textos en `scripts/voz/mapa.json`.
+- **Rutas:** `Motor.formas` (todas las que tienen sentido) y `hilo.js ▸ etiquetas`. `aPie`: a pie llegas antes; se avisa, no se esconde nada.
+- **Micros en vivo:** `rutas.js ▸ microsDelViaje`. En Android pregunta `MicrosRed.java`; en el PC y el iPhone, `servidor/micros.go`. Si cambia una, cambia la otra.
+- **Memoria del celu:** `js/memoria.js` guarda, `matrix.js ▸ recordar / anotarMemoria`, `app.js ▸ volvio / ponerEnCola`. Cerrar sesión la borra. No se usa si el servidor está en el mismo equipo.
+- **Versión de cuatro números:** `apk.sh` la pasa a un número que siempre sube, `escritorio.sh` a los cuatro de Windows.
 
 ### 0.9.12: la voz, arriba de la micro, YouTube y los emojis
 - **La voz de Aló! es una sola** (`scripts/voz/LEEME.md`). El mapa habla con `Copiloto.decir([claves], nombre)`: una frase nueva se agrega a `LISTA`, a `scripts/voz/mapa.json` y a `voz/mapa/`.
@@ -206,7 +213,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 
 ### 0.9.4: el Paseo y el vidrio
 - **Paseo** (`js/paseo.js`): cada parada es una escena (`cine`) o algo que hace la persona (`mira`: el elemento de verdad; `ya()`: ¿lo hizo?). Si cambias un
-  botón que el Paseo muestra, `test/prueba_paseo.js` falla: arregla la parada. Texto nuevo = `scripts/voz/textos.json` + `scripts/voz/hacer.py`.
+  botón que el Paseo muestra, `test/prueba_paseo.js` falla: arregla la parada. Texto nuevo = `scripts/voz/textos.json`, y se dice con `decir.py` y `cortar.py`.
 - La conversación de práctica usa `App.practica()`: nunca toca una cuenta. Con `navigator.webdriver` no se ofrece solo (salvo `window.ALO_PASEO`).
 - **Vidrio:** `--gota` (brillo curvo), `--gota-b` (con letras blancas encima), `--gota-s` (suave) van **encima** de cualquier color; `--canto` es el borde. Botón o
   ficha nueva: usa esas, no inventes otro degradado. Nada de animaciones permanentes.

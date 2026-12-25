@@ -1,11 +1,11 @@
 "use strict";
-/* ALÓ! · js/mapa/copiloto.js — la voz del camino (0.9.12). Habla la voz de Aló!, que nació de una grabación de Vicente: frases cortas en voz/mapa/*.mp3, que se
+/* ALÓ! · js/mapa/copiloto.js — la voz del camino (0.9.12). Habla la voz de Aló! (ella o él, se elige en Opciones): frases cortas en voz/mapa/*.mp3 y voz/el/mapa/*.mp3, que se
    juntan («En doscientos metros,» + «dobla a la derecha»). El nombre de la calle va escrito; si quieres oírlo, lo dice la voz de tu equipo (Opciones del camino).
    También avisa fuera de Aló!: en el celu queda un aviso fijo con la próxima indicación (android/…/ServicioViaje.java), y en el PC sale el de siempre. */
 (function (raiz) {
   const A = () => raiz.AloAndroid, LISTA = ["m50", "m100", "m150", "m200", "m300", "m400", "m500", "km1", "der", "izq", "der-suave", "izq-suave", "u", "salida-der", "salida-izq", "entrar", "seguir", "rot1", "rot2", "rot3", "rot4", "rot5", "llegar", "parada", "salir", "camina-paradero", "camina-estacion", "camina-destino", "sube-micro", "sube-metro", "sube-cole", "viene", "cerca", "arriba", "prepara", "baja", "fuera"];
   const cajon = new Map(); let turno = 0, actual = null, conVoz = true;
-  const pieza = k => { let a = cajon.get(k); if (!a) { a = new Audio("voz/mapa/" + k + ".mp3"); a.preload = "auto"; cajon.set(k, a); } return a; };
+  const de = () => (Almacen.leer("voz", "ella") === "el" ? "voz/el/mapa/" : "voz/mapa/"), pieza = k => { const f = de() + k + ".mp3"; let a = cajon.get(f); if (!a) { a = new Audio(f); a.preload = "auto"; cajon.set(f, a); } return a; };
   /* las que casi siempre hacen falta quedan cargadas al partir: así no se atrasan, y sirven sin internet */
   const calentar = () => LISTA.forEach(k => { try { pieza(k).load(); } catch (e) { /* sin audio */ } });
   function callar() { turno++; if (actual) { try { actual.pause(); } catch (e) { /* ya no sonaba */ } actual = null; } if (raiz.speechSynthesis) speechSynthesis.cancel(); if (A() && A().callar) A().callar(); }

@@ -34,7 +34,7 @@ if [ -n "${ALO_APK_PRUEBA:-}" ]; then
   sed -i 's#url.startsWith("https://")#url.startsWith("http")#' "$OUT/src/cl/nekrodeinas/alo/InstaladorApk.java"
   sed 's#</application>#<activity android:name=".Prueba" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:launchMode="singleInstance" android:excludeFromRecents="true" /></application>#' android/AndroidManifest.xml > "$OUT/manifiesto.xml"
 fi
-VC=$(echo "$VERSION" | awk -F. '{print $1*10000+$2*100+$3}')
+VC=$(echo "$VERSION" | awk -F. '{print ($1*10000+$2*100+$3)*100+$4}')
 
 "$BT/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" --manifest "$MANIFIESTO" -A android/assets \

@@ -438,6 +438,7 @@ const App = (() => {
     }
     if (recienLlega === true && !Almacen.leer("paseoVisto", 0) && !S.volviendo) Paseo.ofrecer(true); else setTimeout(() => { if (!Candado.puesto()) Paseo.ofrecer(false); }, 9000);
     setTimeout(ofrecerExeNuevo, 4000);
+    setTimeout(() => Motor.ofrecer(), 45000);
     Candado.alPartir();
     setTimeout(traerStickers, 6000);
     avisosCelu();
@@ -546,7 +547,7 @@ const App = (() => {
   function franjaServidor() {
     const m = S.conectores.matrix;
     if (!m || m.ok || !m.cargando || (m.fallas || 0) < 2 || !Matrix.listo()) return "";
-    return `<div class="cx-fila cx-servidor"><span class="cx-anim" aria-hidden="true">${LOGO}</span><div class="cx-txt"><b>${m.local ? "Encendiendo Aló!…" : "Conectándose con tu PC…"}</b><span class="vista-progreso lenta"><i></i></span></div>${!m.local && Motor.puede() ? '<button type="button" class="btn-aero" data-sin-pc>Sin el PC</button>' : ""}</div>`;
+    return `<div class="cx-fila cx-servidor"><span class="cx-anim" aria-hidden="true">${LOGO}</span><div class="cx-txt"><b>${m.local ? "Encendiendo Aló!…" : S.recordado ? "Sin tu PC: ves lo guardado" : "Conectándose con tu PC…"}</b>${!m.local && S.recordado ? "<small>Se conecta solo. Lo que escribas sale cuando vuelva.</small>" : ""}<span class="vista-progreso lenta"><i></i></span></div>${!m.local && Motor.puede() ? '<button type="button" class="btn-aero" data-sin-pc>Sin el PC</button>' : ""}</div>`;
   }
   function pintarConexion() {
     const c = $("#conex");
@@ -1812,7 +1813,7 @@ const App = (() => {
       const ci = m.cita;
       const cita = ci ? `<span class="cita-est">${ci.red ? icoRed(ci.red) : ""}<span>${m.de === "yo" ? "Respondiste a su estado" : "Respondió a tu estado"}: ${previaHtml(((ci.foto ? "📷 Foto " : "") + (ci.emoji || "") + " " + (ci.texto || "")).trim(), false)}</span></span>` : "";
       const pegado = m.comp && !m.borrado ? Compartido.html(m, icoRed(ch.red), id => (S.misHistorias.find(h => h.id === ch.red + ":" + id || (h.enRed || {})[ch.red] === ch.red + ":" + id) || {}).foto || "") : "";
-      const estado = m.noLlego || m.error ? "" : m.pendiente ? " · enviando…" : "", falla = (m.noLlego || m.error) && m.de === "yo" && !m.borrado ? `<span class="m-falla"><span title="${esc(m.noLlego || m.porque || "")}">⚠ No salió.${m.noLlego && /renuev/i.test(m.noLlego) ? " " + esc(m.noLlego) : ""}</span><button type="button" data-reenviar="${esc(m.id)}">Mándalo de nuevo</button></span>` : "";
+      const estado = m.noLlego || m.error ? "" : m.enCola ? (S.conectores.matrix && S.conectores.matrix.ok ? " · se cortó: sale sola en un ratito" : " · sale cuando vuelva tu PC") : m.pendiente ? " · enviando…" : "", falla = (m.noLlego || m.error) && m.de === "yo" && !m.borrado ? `<span class="m-falla"><span title="${esc(m.noLlego || m.porque || "")}">⚠ No salió.${m.noLlego && /renuev/i.test(m.noLlego) ? " " + esc(m.noLlego) : ""}</span><button type="button" data-reenviar="${esc(m.id)}">Mándalo de nuevo</button></span>` : "";
       const cuerpo = m.borrado ? '<span class="borrado">🚫 Se eliminó este mensaje</span>'
         : m.avisoRed ? AvisosRed.html(m.avisoRed, m.id) : (m.lugar ? Mapa.tarjeta(m) : "") + medioHtml(m) + (m.texto && !(m.comp && m.comp.solo) ? (m.enlace ? `<a href="${esc(m.enlace)}" target="_blank" rel="noopener">${textoAHtml(m.texto, false)}</a>` : textoAHtml(m.texto, at)) : "");
       const acc = real && !m.borrado && /^\$/.test(m.id) ? `<button type="button" class="b-acc" data-acc="${esc(m.id)}" aria-label="Opciones del mensaje" title="Reaccionar, responder, editar, borrar…">${glifo("g-engranaje", "")}</button>` : "";
@@ -2471,16 +2472,41 @@ const App = (() => {
     const m = Object.assign({ id: uid(), de: "yo", t: Date.now(), pendiente: ch.con !== "demo" }, extra);
     ch.mensajes.push(m);
     Sonido.tocar("enviar");
-    actualizar(chatId);
+    /* se sabe que tu servidor no está: a la fila altiro. Y si la respuesta no llega en 9 s, también (el mismo número de envío: nunca sale dos veces) */
+    const mx = enServidor() && String(chatId).startsWith("mx:") && !!m.texto, aLaFila = () => { m.enCola = true; ponerEnCola(chatId, m); actualizar(chatId); };
+    if (mx && S.conectores.matrix && !S.conectores.matrix.ok) return aLaFila();
+    actualizar(chatId); const tarde = mx ? setTimeout(() => { if (m.pendiente) aLaFila(); }, 9000) : 0;
     try {
       const r = await conectorDe(ch).enviar(ch, m);
+      clearTimeout(tarde); if (m.enCola) { delete m.enCola; Almacen.escribir("porEnviar", (Almacen.leer("porEnviar", []) || []).filter(x => x.id !== m.id)); }
       m.pendiente = false;
       if (r && r.event_id) m.id = r.event_id;
     } catch (e) {
-      m.pendiente = false; m.error = true; m.porque = (e && e.message) || ""; anotarError("mandar mensaje (" + ch.red + "): " + m.porque);
+      /* sin conexión con tu servidor: queda en la fila y sale solo cuando vuelva, aunque cierres Aló! (0.9.12.1) */
+      clearTimeout(tarde); if (m.enCola) return; if (e instanceof TypeError && mx) return aLaFila();
+      else { m.pendiente = false; m.error = true; m.porque = (e && e.message) || ""; anotarError("mandar mensaje (" + ch.red + "): " + m.porque); }
     }
     actualizar(chatId);
   }
+  const cola = () => (Almacen.leer("porEnviar", []) || []).filter(x => x.u === (Matrix.sesion() || {}).usuario); /* solo lo tuyo, si en este equipo entró otra persona */
+  function ponerEnCola(chat, m) { const l = cola().filter(x => x.id !== m.id); l.push({ u: (Matrix.sesion() || {}).usuario, chat, id: m.id, t: m.t, texto: m.texto, responde: m.responde, cita: m.cita }); Almacen.escribir("porEnviar", l.slice(-200)); setTimeout(volvio, 12000); }
+  /* los que quedaron esperando de otra vez se vuelven a ver en su chat */
+  function verCola() { cola().forEach(x => { const ch = S.chats[x.chat]; if (ch && !ch.mensajes.some(m => m.id === x.id)) { ch.mensajes.push({ id: x.id, de: "yo", t: x.t, texto: x.texto, responde: x.responde, cita: x.cita, pendiente: true, enCola: true }); actualizar(x.chat); } }); }
+  async function volvio() {
+    if (volvio.va || !cola().length || !Matrix.conectado()) return; volvio.va = true; verCola();
+    try {
+      for (const x of cola()) {
+        const ch = S.chats[x.chat], m = ch && ch.mensajes.find(y => y.id === x.id); if (!ch) continue; /* ese chat todavía no llega */
+        try { const r = await conectorDe(ch).enviar(ch, m || x); if (m) { m.pendiente = false; delete m.enCola; if (r && r.event_id) m.id = r.event_id; } }
+        catch (e) { if (e instanceof TypeError) break; if (m) { m.pendiente = false; delete m.enCola; m.error = true; m.porque = (e && e.message) || ""; } anotarError("mandar lo que esperaba (" + ch.red + "): " + ((e && e.message) || "")); }
+        Almacen.escribir("porEnviar", cola().filter(y => y.id !== x.id)); actualizar(x.chat);
+      }
+    } finally { volvio.va = false; }
+  }
+  /* lo guardado en este equipo ya está a la vista */
+  function recordado(hasta) { S.recordado = hasta; verCola(); pintarConexion(); }
+  /* lo guardado y lo que llegó no se tocan: se queda solo lo nuevo, para que no falten mensajes al medio sin que se note */
+  function empalmar(chatId, ids) { const ch = S.chats[chatId]; if (!ch || !ch.mensajes.length) return; const l = new Set(ids); if (!ch.mensajes.some(m => l.has(m.id))) ch.mensajes = ch.mensajes.filter(m => m.enCola); }
 
   /* el zumbido hace temblar la ventana del chat; si el chat está en la app, tiembla su panel */
   function temblarChat(chatId) {
@@ -3663,6 +3689,7 @@ const App = (() => {
       ${window.AloAndroid && window.AloAndroid.avisos ? `<h2 class="sec">Avisos con Aló! cerrado</h2>
       ${op("opAvisosCelu", p.avisosCelu !== false, "Avisarme aunque Aló! esté cerrado", "Tu celu queda conectado a tu servidor, sin pasar por Google. Por eso Android muestra una línea fija que dice «Aló! está atento».")}<div class="op-act" id="opAvisosFalta"></div>` : ""}
       ${enServidor() && Matrix.sesion() ? '<h2 class="sec" id="opSeguridad">Seguridad: tu candado, tu contraseña y tus equipos</h2><div id="opCandado"><p class="nota">Preguntándole al servidor…</p></div>' : ""}
+      <h2 class="sec">La voz de Aló!</h2><div class="op-act"><div><b>Quién te habla</b><small>En el mapa y en el Paseo. Toca para escucharla.</small></div><span class="op-voz" role="group" aria-label="La voz de Aló!"><button class="btn" type="button" data-voz="ella" aria-pressed="${Almacen.leer("voz", "ella") !== "el"}">Ella</button><button class="btn" type="button" data-voz="el" aria-pressed="${Almacen.leer("voz", "ella") === "el"}">Él</button></span></div>
       ${Motor.hay() && Matrix.sesion() ? `<h2 class="sec">Aló! sin el PC</h2><div class="op-act"><div><b>${Motor.enUso() ? "Vive en este celu" : "Llevar Aló! completo a este celu"}</b><small>${Motor.enUso() ? "Tus apps se conectan desde aquí. El PC puede estar apagado." : "Para que funcione con el PC apagado. Se copia todo lo tuyo."}</small></div><button class="btn-aero" id="opMotor" type="button">${Motor.enUso() ? "Ver cómo está" : "Traer todo aquí"}</button></div>` : ""}
       <h2 class="sec">Actualizaciones</h2>
       <div class="op-act"><div><b>Aló! ${VERSION}</b><small id="opVersiones">${enServidor() ? "Preguntándole al servidor…" : "Se actualiza sola desde internet."}</small></div><button class="btn" id="opBuscarAct" type="button">Buscar actualizaciones ahora</button></div>
@@ -3675,6 +3702,7 @@ const App = (() => {
     cuerpo.scrollTop = top;
     if ($("#opCandado", cuerpo)) Candado.pintarOpciones($("#opCandado", cuerpo));
     if ($("#opSola", cuerpo)) $("#opSola", cuerpo).onclick = () => Actualizar.pedirPermiso();
+    $$("[data-voz]", cuerpo).forEach(b => { b.onclick = () => { Almacen.escribir("voz", b.dataset.voz); $$("[data-voz]", cuerpo).forEach(x => x.setAttribute("aria-pressed", String(x === b))); if (pintarOpciones.oye) pintarOpciones.oye.pause(); const a = pintarOpciones.oye = new Audio((b.dataset.voz === "el" ? "voz/el/" : "voz/") + "mapa/viene.mp3"); a.play().catch(() => {}); }; });
     if ($("#opMotor", cuerpo)) $("#opMotor", cuerpo).onclick = () => { Ventanas.cerrar("opciones"); Motor.abrir(); };
     revisarDisco().then(d => { const x = $("#opDisco", cuerpo); if (d && x) x.textContent = "Disco de tu PC: quedan " + gigas(d.libre) + " de " + gigas(d.total) + "." + (d.juntando ? " Aló! está juntando los videos repetidos de tus chats: va a quedar más espacio." : d.recuperado + d.ahorrado > 10485760 ? " Aló! se ha ahorrado " + gigas(d.recuperado + d.ahorrado) + " al no guardar dos veces lo mismo." : ""); });
     if ($("#opAvisosWeb", cuerpo)) $("#opAvisosWeb", cuerpo).onchange = async e => {
@@ -4339,6 +4367,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { graficos: alternarGraficos, abrirRegistro, irA, abrirCuentas, abrirOpciones, escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
+  return { volvio, recordado, empalmar, graficos: alternarGraficos, abrirRegistro, irA, abrirCuentas, abrirOpciones, escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

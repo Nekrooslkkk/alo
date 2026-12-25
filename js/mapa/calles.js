@@ -1,6 +1,5 @@
 "use strict";
-/* ALÓ! · js/mapa/calles.js — caminar solo por donde se puede. Viene de MicroTroll Santiago, el proyecto de mapas de Vicente
-   (github.com/Nekrooslkkk/microtroll-santiago), casi sin cambios: si se arregla algo aquí, conviene llevarlo allá. */
+/* ALÓ! · js/mapa/calles.js — caminar solo por donde se puede. */
 /* Calles: la red peatonal real de Santiago (OpenStreetMap) para caminar solo por donde se puede.
    - Se baja por bloques de ~6 km (data/calles/g_X_Y.json) cuando hace falta.
    - Cada punto se "engancha" a la calle o vereda más cercana.

@@ -261,3 +261,16 @@ button.rt-fila:hover,button.rt-fila:focus-visible{background:var(--hover)}
   .rt-arriba{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;display:grid;grid-template-columns:42% 1fr}.rt-arriba[hidden]{display:none}.rt-3d{height:100%;min-height:150px}.rt-ar{padding:8px 10px 2px;min-width:0}.rt-arbts{position:absolute;left:6px;bottom:6px;padding:0}.rt-arbts .btn{padding:4px 9px;font-size:12px}.rt-datos b{font-size:15px}.rt-pat{font-size:12px!important;line-height:21px}
   .rt.arriba:not(.viajando) .rt-panel .rt-cuerpo{display:none}
 }
+
+/* 0.9.12.1 · tú eliges cómo ir: en qué, sin cuál, y el aviso piola cuando a pie llegas antes */
+.rt-medios{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 9px}
+.rt-medios button{height:26px;padding:0 11px;border-radius:13px;font:600 12px var(--f-t);color:var(--ink2);border:1px solid var(--linea);background:rgba(127,137,148,.12);cursor:pointer}
+.rt-medios button[aria-pressed="true"]{color:#fff;border-color:rgba(0,0,0,.45);background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.1) 48%,rgba(0,0,0,.14) 50%,transparent),rgb(var(--ac));text-shadow:0 1px 1px rgba(0,0,0,.4);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.rt-medios button[aria-pressed="false"]{text-decoration:line-through;opacity:.75}
+.rt-medios .sin{color:#7a5200;border-color:#d9a520;background:linear-gradient(180deg,#fff6d3,#ffe392 49%,#fbd35d 50%,#ffe9a6)}
+.rt-cab .rt-camina{align-self:center;flex:none;font:600 10.5px var(--f-t);font-style:normal;padding:2px 7px;border-radius:9px;color:#6b4a00;border:1px solid #d9a520;background:linear-gradient(180deg,#fff6d3,#ffe392 49%,#fbd35d 50%,#ffe9a6)}
+.rt-ojo{display:flex;align-items:center;gap:8px;margin:0 14px 9px!important;padding:6px 10px;border-radius:5px;font-size:12.5px;line-height:1.35;color:#ffe9a8!important;border:1px solid rgba(226,178,52,.55);background:linear-gradient(180deg,rgba(255,216,96,.2),rgba(255,206,64,.09) 49%,rgba(0,0,0,.05) 50%,rgba(255,206,64,.08))}
+.rt-ojo svg{width:20px;height:20px;flex:none}:root[data-tema="claro"] .rt-ojo{color:#5f4300!important;background:linear-gradient(180deg,#fffbe9,#fff1c0 49%,#ffeaa6 50%,#fff4cf)}
+.rt-tb{padding:0 14px 8px 58px;font-size:11.5px;color:var(--ink3)}.rt-tb b{color:var(--ink2)}
+.rt-op .rt-masf,.rt-masf{margin:0;padding:10px 14px 2px}
+.rt.de-lejos .rt-bus{min-width:0;height:16px;padding:0 4px;border-width:1px;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.6)}.rt.de-lejos .rt-bus b{font-size:9.5px}.rt.de-lejos .rt-bus i{display:none}.rt.de-lejos .rt-bus::after{width:5px;height:5px;right:-3px;top:-3px;border-width:1px}

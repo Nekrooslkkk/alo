@@ -62,6 +62,9 @@ description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram,
 - Reemplazos de texto en scripts: si no calzan una sola vez, que fallen fuerte.
 
 **Con Vicente**
+- Le subí el tono a su voz, medí que se entendía y la publiqué: sonaba ridícula. → Medir si se entiende no es saber si suena bien. Decirle qué no puedo juzgar, y mandarle la muestra ANTES de publicar.
+- Las micros en vivo pasaban por su PC, y las probó en la calle. → Probar cada cosa del celu con el PC apagado.
+- El mapa escondía lo que no era «lo mejor». → Recomendar, sí; esconder, no. La persona elige.
 - Le pedí permisos a cada rato. → Avanza. Pregunta solo si es suyo decidirlo, y junta las preguntas al final.
 - Su PC es suyo: solo mirar, nada de pantallas ni mensajes, no borrar nada sin preguntar, y si dice que no se usa, no se usa.
 - Tiene un límite de uso. → Comandos cortos, pruebas en paralelo, publicar por partes.

@@ -1,5 +1,5 @@
 """ALÓ! · scripts/mapa/extraer_mapa.py — el dibujo del mapa: la Región Metropolitana completa, sacada del planeta de Protomaps
-(solo se bajan los cuadritos que sirven) a un PMTiles chico. Partió en MicroTroll Santiago, de Vicente.
+(solo se bajan los cuadritos que sirven) a un PMTiles chico.
   pip install pmtiles requests
   python3 scripts/mapa/extraer_mapa.py https://data.source.coop/protomaps/openstreetmap/v4.pmtiles rm.geojson mapa/santiago.pmtiles
 © colaboradores de OpenStreetMap (ODbL) · Protomaps."""

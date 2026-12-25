@@ -46,7 +46,7 @@ function mp3Viejo() {
       const datos = fs.readFileSync(M('uno.mp3')).toString('base64');
       await p.evaluate(d => { const dt = new DataTransfer(), u = Uint8Array.from(atob(d), x => x.charCodeAt(0)); dt.items.add(new File([u], 'soltada.mp3', { type: 'audio/mpeg' })); const s = document.querySelector('.rep-shell'); s.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); }, datos);
       revisar(await hasta(p, 'E.canciones.length === 9'), 'soltar un archivo encima de la ventana lo agrega');
-      await p.reload(); await p.waitForTimeout(600);
+      await p.waitForTimeout(500); /* lo que se demora el disco en guardarla: nadie alcanza a cerrar antes */ await p.reload(); await p.waitForTimeout(600);
       if (await p.isVisible('#lgClave')) { await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); }
       await p.waitForSelector('#app .fila'); await p.evaluate(() => Reproductor.abrir()); await p.waitForSelector('#repLista .rep-fila');
       revisar(await E(p, 'E.canciones.length === 9'), 'al reabrir Aló! la biblioteca sigue ahí');

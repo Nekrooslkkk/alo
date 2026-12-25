@@ -18,7 +18,7 @@ const Matrix = (() => {
   const presencias = {};
   const uniendo = new Set();
   const txnPropias = new Set();
-  const fotos = new Map();
+  const fotos = new Map(), sinBajar = new Set();
   const PROTOCOLOS = { whatsapp: "wa", instagram: "ig", telegram: "tg", facebook: "fb", messenger: "fb", email: "mail", imap: "mail", gmail: "mail" };
   /* la red también se sabe por el bot del puente (@instagrambot, @whatsappbot…): así nunca sale «Otra app» por un
      nombre de protocolo que cambió en una versión nueva del puente */
@@ -189,6 +189,34 @@ const Matrix = (() => {
     try { return (await api("GET", "/_matrix/client/v3/profile/" + encodeURIComponent(ses.usuario))).displayname || null; } catch (e) { return null; }
   }
 
+  /* 0.9.12.1 · la memoria del equipo (js/memoria.js): los últimos mensajes de cada chat, tal como llegaron. Solo si el servidor está en OTRO equipo */
+  const LINEA = 25, lineas = new Map(), porGuardar = new Set(); let relojMemoria = 0;
+  const conMemoria = () => !!ses && Memoria.hay() && !Motor.enUso() && !((window.ALO_CONFIG || {}).servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(ses.hs));
+  function anotarMemoria(d, inicial) {
+    if (!conMemoria()) return; const j = (d.rooms && d.rooms.join) || {}, hora = r => ((r.timeline && r.timeline.events || []).slice(-1)[0] || {}).origin_server_ts || 0;
+    let l = Object.entries(j); if (inicial) l = l.sort((a, b) => hora(b[1]) - hora(a[1])).slice(0, Memoria.SALAS);
+    l.forEach(([rid, r]) => { const v = inicial ? [] : lineas.get(rid) || [], ya = new Set(v.map(e => e.event_id)); lineas.set(rid, v.concat((r.timeline && r.timeline.events || []).filter(e => !ya.has(e.event_id))).slice(-LINEA)); porGuardar.add(rid); });
+    if (!relojMemoria && (porGuardar.size || inicial)) relojMemoria = setTimeout(guardarMemoria, inicial ? 5000 : 3000);
+  }
+  async function guardarMemoria() {
+    relojMemoria = 0; if (!conMemoria() || !cargado) return; const u = ses.usuario, l = [...porGuardar], cosas = [], fuera = []; porGuardar.clear();
+    l.forEach(rid => { const s = salas[rid], v = lineas.get(rid) || []; if (!s || s.oculta || s.estados) { fuera.push("s:" + rid); return; } const t = (v[v.length - 1] || {}).origin_server_ts || s.creada || 0, c = App._S.chats["mx:" + rid]; cosas.push(["s:" + rid, t, { s: Object.assign({}, s, { previo: undefined, guardada: undefined }), l: v, n: (c && c.noLeidos) || 0 }]); });
+    cosas.push(["general", Date.now(), { usuario: u, hasta: Date.now(), cuentaDirectos, directos, reglasSilencio, ignorados, redesMias: Almacen.leer("redesMias", []) }]);
+    try { await Memoria.guardar(cosas); if (fuera.length) await Memoria.olvidar(fuera); } catch (e) { App.anotarError("guardar tus chats en este equipo: " + ((e && e.message) || e)); }
+  }
+  /* al abrir: primero lo guardado, al tiro; después el servidor pone al día lo que falte */
+  async function recordar() {
+    if (!conMemoria() || since || cargado) return; const u = ses.usuario, m = await Memoria.leer(u); if (!m || !m.salas.length || !ses || ses.usuario !== u || since) return;
+    const g = m.general; cuentaDirectos = g.cuentaDirectos || {}; directos = g.directos || {}; reglasSilencio = g.reglasSilencio || {}; ignorados = g.ignorados || {};
+      m.salas.forEach(x => { if (!salas[x.s.id]) salas[x.s.id] = Object.assign({}, x.s, { guardada: true }); }); let reloj = performance.now(); const tocados = new Set();
+      for (const x of m.salas) {
+        const s = salas[x.s.id], chat = "mx:" + x.s.id; if (!s || !s.guardada) continue;
+        try { if (s.creada && s.puente) inicioRed[s.red] = Math.min(inicioRed[s.red] || Infinity, s.creada); publicarSala(s); lineas.set(s.id, x.l); x.l.map(e => aMensaje(s, e, true)).filter(Boolean).forEach(y => App.recibir(chat, y, { sinPintar: true, silencioso: true, sinAviso: true })); App.noLeidos(chat, x.n || 0); tocados.add(chat); } catch (e) { App.anotarError("recordar un chat: " + ((e && e.message) || e)); }
+        if (performance.now() - reloj > 12) { await respiro(); if (!ses) return; reloj = performance.now(); }
+      }
+      App.tanda(tocados); cargado = true; App.cargando(null); App.recordado(g.hasta || 0);
+  }
+
   function reanudar() {
     const s = Almacen.leer("matrix", null);
     if (s && s.token) { ses = s; arrancar(); return true; }
@@ -199,7 +227,7 @@ const Matrix = (() => {
     corriendo = false;
     if (ctrl) ctrl.abort();
     if (ses && ses.token) { try { await api("POST", "/_matrix/client/v3/logout", {}); } catch (e) { /* ya no importa */ } }
-    ses = null; since = null;
+    ses = null; since = null; clearTimeout(relojMemoria); relojMemoria = 0; lineas.clear(); porGuardar.clear(); Memoria.borrar().catch(() => {}); Almacen.escribir("porEnviar", []);
     if (typeof Tunel !== "undefined" && Tunel.enUso()) Tunel.olvidar(); /* la llave de la conexión directa era de esta sesión */
     Almacen.escribir("avisosWeb", false);
     Almacen.escribir("matrix", null);
@@ -213,7 +241,8 @@ const Matrix = (() => {
     if (corriendo) return;
     corriendo = true;
     App.conector(id, { ok: true, texto: "Conectando como " + ses.usuario + "…" });
-    bucle();
+    /* lo guardado se muestra primero; si se demora, no se espera */
+    Promise.race([recordar(), new Promise(ok => setTimeout(ok, 3000))]).catch(e => App.anotarError("recordar tus chats: " + ((e && e.message) || e))).then(() => { if (corriendo) bucle(); });
     setTimeout(() => { if (corriendo) aprenderDirecciones(); }, 8000);
     if (!arrancar.t) arrancar.t = setInterval(() => { if (corriendo) aprenderDirecciones(); }, 3600000);
   }
@@ -237,6 +266,8 @@ const Matrix = (() => {
         clearTimeout(tarde);
         since = d.next_batch;
         await procesar(d, inicial);
+        try { anotarMemoria(d, inicial); } catch (e) { App.anotarError("memoria: " + ((e && e.message) || e)); }
+        if (inicial || sinConexion) { sinBajar.forEach(m => fotos.delete(m)); sinBajar.clear(); setTimeout(App.volvio, 0); }
         if (d["cl.alo"]) App.novedadServidor(d["cl.alo"], inicial);
         if (inicial || espera > 1000) App.conector(id, { ok: true, texto: "Conectado como " + ses.usuario + " · " + Object.keys(salas).length + " chats" });
         espera = 1000; fallas = 0; sinConexion = 0;
@@ -244,7 +275,7 @@ const Matrix = (() => {
         clearTimeout(tarde);
         if (!corriendo) return;
         if (e.name === "AbortError") e = new TypeError("se demoró demasiado");
-        if (e.codigo === "M_UNKNOWN_TOKEN") { App.conector(id, { ok: false, texto: "La sesión expiró: vuelve a entrar." }); corriendo = false; Almacen.escribir("matrix", null); if (App.sesionExpirada) App.sesionExpirada(); return; }
+        if (e.codigo === "M_UNKNOWN_TOKEN") { App.conector(id, { ok: false, texto: "La sesión expiró: vuelve a entrar." }); corriendo = false; Almacen.escribir("matrix", null); Memoria.borrar().catch(() => {}); if (App.sesionExpirada) App.sesionExpirada(); return; }
         /* Aló! para Windows con el servidor en el mismo PC: si no responde es que está partiendo; se enciende y se reintenta al tiro */
         const enCelu = Motor.enUso(), local = enCelu || ((window.ALO_CONFIG || {}).servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(ses.hs));
         if (enCelu) Motor.despertar();
@@ -290,6 +321,8 @@ const Matrix = (() => {
       const s = salas[rid] || (salas[rid] = { id: rid, miembros: {}, nombre: null, avatar: null, red: "alo", heroes: [], cifrada: false, otro: null,
         tags: {}, mute: 0, puente: null, creada: 0, espacio: false, aceptada: false, mios: 0, tema: "", estados: false });
       const linea = (r.timeline && r.timeline.events) || [];
+      /* lo que estaba guardado en este equipo se pone al día con lo que dice el servidor */
+      const guardada = s.guardada && inicial; if (guardada) { delete s.guardada; s.previo = undefined; Object.assign(s, { tags: {}, mute: 0, mios: 0, marcada: false }); }
       mensajes += linea.length;
       /* desde dónde pedir lo más viejo («Ver mensajes anteriores»): se anota la primera vez que se ve la sala */
       if (s.previo === undefined && r.timeline) s.previo = r.timeline.limited && r.timeline.prev_batch ? r.timeline.prev_batch : null;
@@ -311,6 +344,7 @@ const Matrix = (() => {
       /* llegó la comunidad: sus grupos se vuelven a pintar con su nombre y su foto */
       if (tipoSala(s) === "comunidad" && s.puente) Object.values(salas).forEach(x => { if (x !== s && x.puente && x.puente.comunidad && x.puente.comunidad.id === s.puente.canal && !x.oculta && !x.estados) publicarSala(x); });
       const chat = "mx:" + rid, callada = callado(s);
+      if (guardada && linea.length) App.empalmar(chat, linea.map(e => e.event_id)); /* si pasaron muchos mensajes entremedio, queda lo nuevo y «Ver anteriores» trae el resto */
       /* llamadas Aló! a Aló!: las señales (m.call.*) del otro van a la ventana de llamada, no al chat */
       if (!inicial) linea.forEach(e => { if (/^m\.call\./.test(e.type) && e.sender !== ses.usuario && Date.now() - (e.origin_server_ts || 0) < 90000) App.senalLlamada("mx:" + rid, e); });
       const nuevos = linea.map(e => aMensaje(s, e, inicial)).filter(Boolean);
@@ -330,6 +364,7 @@ const Matrix = (() => {
       try { unaSala(rid, r); } catch (e) { App.anotarError("leer un chat: " + ((e && e.message) || e)); } /* uno malo no se lleva a los demás */
       if (performance.now() - reloj > 10) { if (tocados.size > 40) { App.tanda(new Set(tocados)); tocados.clear(); } await respiro(); if (!ses) return; reloj = performance.now(); }
     }
+    if (inicial) Object.values(salas).forEach(s => { if (s.guardada) { delete salas[s.id]; App.quitarChat("mx:" + s.id); Memoria.olvidar(["s:" + s.id]).catch(() => {}); } }); /* ya no estás en ese chat */
     App.tanda(tocados);
     deEstados.forEach(f => f());
     /* la presencia cambió: se repinta a quien corresponda */
@@ -529,17 +564,19 @@ const Matrix = (() => {
 
   /* las fotos de Matrix van con el token (media autenticada): se bajan y se muestran como blob */
   async function bajarFoto(mxc) {
-    fotos.set(mxc, null);
+    fotos.set(mxc, null); let sinRed = false;
     const m = /^mxc:\/\/([^/]+)\/([^/?#]+)/.exec(mxc);
     if (!m) return null;
+    if (conMemoria()) try { const b = await Memoria.foto(mxc); if (b) { const url = URL.createObjectURL(b); fotos.set(mxc, url); return url; } } catch (e) { /* se pide al servidor */ }
     const rutas = ["/_matrix/client/v1/media/thumbnail/" + m[1] + "/" + m[2] + "?width=96&height=96&method=crop",
       "/_matrix/media/v3/thumbnail/" + m[1] + "/" + m[2] + "?width=96&height=96&method=crop"];
     for (const ruta of rutas) {
       try {
         const r = await fetch(ses.hs + ruta, { headers: { Authorization: "Bearer " + ses.token } });
-        if (r.ok) { const url = URL.createObjectURL(await r.blob()); fotos.set(mxc, url); return url; }
-      } catch (e) { /* probamos la otra ruta */ }
+        if (r.ok) { const b = await r.blob(), url = URL.createObjectURL(b); fotos.set(mxc, url); if (conMemoria()) Memoria.guardarFoto(mxc, b).catch(() => {}); return url; }
+      } catch (e) { sinRed = true; /* probamos la otra ruta */ }
     }
+    if (sinRed) sinBajar.add(mxc); /* no hubo conexión: se prueba de nuevo cuando vuelva */
     return null;
   }
 
@@ -926,6 +963,6 @@ const Matrix = (() => {
   /* el ID del chat en la otra app (para Instagram: instagram.com/direct/t/<este>/) */
   const canalPuente = chat => { const s = salaChat(chat); return (s && s.puente && s.puente.canal) || ""; };
   return { mudar, enviarLugar, entrarConDatos, pedirEntrar, esperarEntrar, esElMio, subir, fotoDe, ponerAspecto, evento: enviarEvento, historiasDeRed, canalPuente, diagnostico, id, entrar, entrarConCodigo, crearCuenta, probar, normalizar, reanudar, salir, detener, enviar, zumbido, leer, teclear, presencia, perfil, buscar, chatCon,
-    reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, direccionMedio, medioListo, alo, sesion: () => ses, listo: () => cargado,
+    reaccionar, borrar, enviarArchivo, enviarSticker, editar, bajarMedio, direccionMedio, medioListo, alo, sesion: () => ses, listo: () => cargado, conectado: () => !!since,
     archivar, fijar, silenciar, aceptarSolicitud, bloquear, bloqueado, eliminarChat, infoChat, foto, leerEvento, ordenPuente, respuestasPuente, publicarEstadoWa, publicarEstadoAlo, historiasMias, stickersDelServidor, marcarNoLeido, hayAnteriores, anteriores };
 })();

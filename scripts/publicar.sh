@@ -5,6 +5,7 @@
 cd "$(dirname "$0")/.." || exit 2; V="$1"; M="$(realpath "$2")"; RAMA="$(git branch --show-current)"; export PATH="$PATH:$HOME/go/bin" GOTOOLCHAIN=go1.26.12
 [ "$(sed -n 's/^const VERSION = "\(.*\)";.*/\1/p' js/util.js)" = "$V" ] && [ -s "$M" ] || { echo "la versión no es $V, o falta el mensaje"; exit 1; }
 for x in servidor escritorio instalador apk appzip ficha; do bash scripts/empaquetar.sh $x > /tmp/alo-arma.log 2>&1 || { echo "no se armó: $x"; tail -5 /tmp/alo-arma.log; exit 1; }; done
+bash test/prueba_micros_celu.sh > /tmp/alo-micros.log 2>&1 || { grep FALLA /tmp/alo-micros.log; echo "las micros del celu fallan: no se publicó"; exit 1; }
 bash scripts/rutina.sh > /tmp/alo-rutina.log 2>&1; grep '✘' /tmp/alo-rutina.log && { echo "la rutina encontró algo: no se publicó"; exit 1; }
 git add -A && git commit -q -F "$M" && git push -q origin "$RAMA" && git push -q origin HEAD:main || exit 1
 for _ in $(seq 1 24); do v=$(curl -s "https://nekrooslkkk.github.io/alo/descargas/version.json?t=$RANDOM" | python3 -I -c "import json,sys;print(json.load(sys.stdin)['version'])" 2>/dev/null); [ "$v" = "$V" ] && break; sleep 8; done; echo "publicado: $v"

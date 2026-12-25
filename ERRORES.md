@@ -32,6 +32,14 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.12.1 · 25 dic 2026 · Claude (reportado por Vicente)
+- **La voz sonaba ridícula.** Era una voz de hombre con el tono subido. Medí si se entendía y di por hecho que sonaba bien. → Voz de mujer de verdad (Qwen3-TTS), elegida midiendo naturalidad y tono.
+- **En la calle no salían micros en vivo.** Pasaban por el PC, y el PC estaba apagado o lejos. → En Android el celu le pregunta directo a red.cl (`MicrosRed.java`).
+- **Las rutas daban casi puro Metro.** El motor guardaba solo la más rápida por cantidad de transbordos. → `Motor.formas`: repite la búsqueda sin Metro, sin micro, caminando menos y sin la primera línea.
+- **Un viaje corto no mostraba micros.** Caminar ganaba y borraba todo lo demás. → Se muestran igual, con el aviso.
+- **Sin el PC, el celu abría vacío.** → `js/memoria.js`.
+- **La 0.9.12 no nota que hay una 0.9.12.1:** la app comparaba solo tres números. → Compara todos. Quien tenga la 0.9.12 la recibe al abrir Aló! por segunda vez.
+
 ### 0.9.12 · 24 dic 2026 · Claude (tercera vuelta, reportado por Vicente)
 - **«No vi las micros» en el mapa.** Los datos andaban (el servidor encontró 16 a la primera), pero solo se dibujaban al abrir un paradero, y nada lo decía. Ahora salen solas, y si no se puede la
   ficha dice por qué. Además, con el servidor desactualizado no volvía a intentar nunca (`js/mapa/vivo.js ▸ dormida`).
