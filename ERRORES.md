@@ -32,6 +32,11 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.12.2 · 25 dic 2026 · Claude (reportado por Vicente)
+- **No era una voz inventada lo que pedía, era la suya convertida.** Lo dijo desde el principio («usar mi voz») y lo cambié por otra cosa. → Conversión de voz (Seed-VC): su grabación, su ritmo, otro timbre.
+- **Arriba de la micro, de noche, decía «quedan 47» en vez de cuántos faltan para bajarte.** Un mismo número tiene variantes (nocturna, expresa) y elegía la más larga, aunque no pasara por tu paradero. → Vale la que pasa por donde te bajas. Se prueba a siete horas distintas.
+- **Al agregar canciones y cerrar a la mitad, se perdían las que ya habían entrado** (se guardaba cada 20). → Se guarda con cada una.
+
 ### 0.9.12.1 · 25 dic 2026 · Claude (reportado por Vicente)
 - **La voz sonaba ridícula.** Era una voz de hombre con el tono subido. Medí si se entendía y di por hecho que sonaba bien. → Voz de mujer de verdad (Qwen3-TTS), elegida midiendo naturalidad y tono.
 - **En la calle no salían micros en vivo.** Pasaban por el PC, y el PC estaba apagado o lejos. → En Android el celu le pregunta directo a red.cl (`MicrosRed.java`).

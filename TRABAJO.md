@@ -60,6 +60,9 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 25 dic 2026 · Claude · v0.9.12.2: la voz de Vicente, de mujer
+- `voz/vicente/`: su grabación del Paseo pasada por `scripts/voz/convertir.py` (Seed-VC) hacia el timbre de ella. En el mapa, que no grabó, habla ella.
+
 ### 25 dic 2026 · Claude · v0.9.12.1: para la calle
 - Voz: `scripts/voz/` (decir.py → cortar.py). Ella en `voz/`, él en `voz/el/`. El Paseo dice el mismo guion; el nuevo (53) queda para después.
 - Mapa: `Motor.formas`, `paraderosDe`, «También te sirven», medios y «Sin la…». El nombre del proyecto viejo de mapas ya no va en ninguna parte (lo pidió Vicente): es Aló!.

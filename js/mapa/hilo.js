@@ -88,12 +88,12 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
     return o;
   }
   /* vas arriba de una micro: por dónde va en su recorrido, y los paraderos que vienen */
-  async function siguientes({ n, hacia, lat, lon, cuantos = 5 }) {
+  async function siguientes({ n, hacia, lat, lon, cuantos = 5, baja = "" }) {
     await micros(); let mejor = null; const q = norm(n);
     for (const p of red.pat) {
       const r = red.ruta(p); if (norm(r[0]) !== q || (hacia && norm(p.h) !== norm(hacia))) continue; const l = lineaDe(p); let md = 1e9, mm = 0;
       for (let i = 0; i < l.g.length - 1; i++) { const ax = l.g[i][0] * KX, ay = l.g[i][1] * KY, dx = l.g[i + 1][0] * KX - ax, dy = l.g[i + 1][1] * KY - ay, L = dx * dx + dy * dy || 1e-9, u = Math.max(0, Math.min(1, ((lon * KX - ax) * dx + (lat * KY - ay) * dy) / L)), d = Math.hypot(ax + u * dx - lon * KX, ay + u * dy - lat * KY); if (d < md) { md = d; mm = l.ac[i] + u * Math.sqrt(L); } }
-      const v = md - p.p.length / 50; if (!mejor || v < mejor.v) mejor = { v, md, mm, p, r, l };
+      const v = md - p.p.length / 50 - (baja && p.p.some(s => red.cod[s] === baja) ? 400 : 0); /* de noche y en expreso el mismo número tiene variantes: vale la que pasa por donde te bajas */ if (!mejor || v < mejor.v) mejor = { v, md, mm, p, r, l };
     }
     if (!mejor) return null; const { p, l, mm, md, r } = mejor, o = [];
     for (let k = 0; k < p.p.length; k++) { const m = l.ac[p.i[k]] - mm; if (m > 15) { const s = p.p[k]; o.push({ nom: red.nom[s], cod: red.cod[s] || "", m: Math.round(m), lat: red.lat[s], lon: red.lon[s] }); } }

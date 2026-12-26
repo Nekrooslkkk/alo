@@ -646,7 +646,7 @@ const Rutas = (() => {
   async function enLaMicro(y) {
     const a = E.arriba; if (!a) return; a.kmh = Math.max(0, Math.round((y.vel || 0) * 3.6)); if (E.micro3d) E.micro3d.velocidad(a.kmh);
     if (!a.b.pat) { const b = masCerca(y, a.b.n, 260); if (b) { a.b.pat = b.pat; } }
-    if (!a.cuando || Date.now() - a.cuando > 4000) { a.cuando = Date.now(); const s = await pedir("siguientes", { n: a.b.n, hacia: a.b.hacia, lat: y.lat, lon: y.lon }).catch(() => null); if (E.arriba !== a) return; a.sig = s; }
+    if (!a.cuando || Date.now() - a.cuando > 4000) { a.cuando = Date.now(); const s = await pedir("siguientes", { n: a.b.n, hacia: a.b.hacia, lat: y.lat, lon: y.lon, baja: a.hito ? a.hito.tramo.codBaja : "" }).catch(() => null); if (E.arriba !== a) return; a.sig = s; }
     pintarArriba();
     /* llegaste a donde te bajabas, o caminas hace rato: ya no vas arriba */
     const v = E.viaje; if (v && a.hito && v.en >= a.hito.f - 1) return bajarse(); a.lento = y.vel < 1.8 && a.sig && a.sig.lejos > 70 ? (a.lento || Date.now()) : 0; if (a.lento && Date.now() - a.lento > 40000) bajarse();

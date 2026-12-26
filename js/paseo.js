@@ -132,10 +132,10 @@ const Paseo = (() => {
   };
   function cerrarTodo() { const m = $(".inicio"); if (m) m.remove(); }
   function callar() { clearTimeout(reloj); cancelAnimationFrame(vuelta); if (audio) { audio.onended = null; audio.pause(); audio = null; } }
-  /* la voz de Aló!, ella o él: se elige en Opciones (scripts/voz/LEEME.md) */
+  /* la voz de Aló! se elige en Opciones (scripts/voz/LEEME.md) */
   const VOZ = true;
   function decir(id, alFin) {
-    const mio = turno; audio = VOZ ? new Audio((Almacen.leer("voz", "ella") === "el" ? "voz/el/" : "voz/") + id + ".mp3") : null; if (audio) audio.muted = !conVoz; let listo = false;
+    const mio = turno; audio = VOZ ? new Audio(VOCES[vozElegida()][1] + id + ".mp3") : null; if (audio) audio.muted = !conVoz; let listo = false;
     const fin = () => { if (!listo && mio === turno && el) { listo = true; alFin(); } };
     if (audio) audio.onended = fin; if (audio) audio.ontimeupdate = () => avance(audio && audio.duration ? audio.currentTime / audio.duration : 0);
     /* sin voz (no cargó, o el equipo no la deja sonar): el texto queda el tiempo de leerlo */

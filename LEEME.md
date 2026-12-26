@@ -48,6 +48,12 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.12.2: la voz de Vicente, de mujer
+
+- **Opciones ▸ La voz de Aló! ▸ Vicente:** el Paseo contado por su grabación, convertida en voz de mujer con IA. Es su manera de hablar y sus pausas, con otro timbre. De fábrica habla Ella, que es la que mejor se entiende.
+- Al agregar varias canciones, la lista se guarda con cada una (antes, cada 20).
+- Arriba de la micro, de noche también dice bien cuántos paraderos faltan para bajarte.
+
 ## Lo nuevo de la 0.9.12.1: para usarla en serio en la calle
 
 - **Una voz de verdad.** Mujer, amable, de app de mapas. Y también está él: **Opciones ▸ La voz de Aló!** (tocas y la escuchas). Son voces inventadas, no son de nadie.
@@ -484,7 +490,7 @@ node test/prueba_matrix.js                       # entra, recibe, envía, zumbid
   íconos ni fondos de Microsoft.
 - **Fuente Alo Sans:** DejaVu Sans Condensed (Bitstream Vera / DejaVu, licencia libre; `fonts/DEJAVU-LICENCIA.txt`),
   recortada a los caracteres del español. En Windows se usa la Tahoma del sistema (no se distribuye).
-- **La voz de Aló!** (ella y él): **Qwen3-TTS** de Alibaba (Apache-2.0). Son voces inventadas, diseñadas describiéndolas: `scripts/voz/LEEME.md`.
+- **La voz de Aló!** (ella y él): **Qwen3-TTS** de Alibaba (Apache-2.0). Son voces inventadas, diseñadas describiéndolas. La de Vicente es su grabación, convertida con **Seed-VC** (GPL-3, solo como herramienta): `scripts/voz/LEEME.md`.
 - **Direcciones:** © **Instituto Nacional de Estadísticas (INE)**, Marco Geoestadístico (dic. 2023), CC BY 4.0, distribuidas por AddressForAll y OpenAddresses; y © colaboradores de OpenStreetMap (ODbL).
 - **Mapa:** datos © colaboradores de **OpenStreetMap** (ODbL); dibujo con **MapLibre GL** (BSD-3), **PMTiles** y estilos de **Protomaps** (BSD-3);
   recorridos y horarios de la **Red Metropolitana de Movilidad** (GTFS del DTPM); tarifas de red.cl (`mapa/precios.json` dice la fecha).

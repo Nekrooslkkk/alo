@@ -158,7 +158,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   es solo para cuentas profesionales; la interoperabilidad oficial de WhatsApp es solo en Europa. Ver fuentes en `PLAN.md`.
 
 ### 0.9.12.1: la voz de verdad, elegir cómo ir, y el celu sin el PC
-- **Voz:** `scripts/voz/LEEME.md`. Se elige en Opciones (`Almacen "voz"`: ella | el). Las frases del mapa: `js/mapa/copiloto.js ▸ LISTA`, textos en `scripts/voz/mapa.json`.
+- **Voz:** `scripts/voz/LEEME.md`. Se elige en Opciones (`js/util.js ▸ VOCES`: ella | vicente | el; de fábrica, ella: es la que mejor se entiende). Las frases del mapa: `js/mapa/copiloto.js ▸ LISTA`, textos en `scripts/voz/mapa.json`.
 - **Rutas:** `Motor.formas` (todas las que tienen sentido) y `hilo.js ▸ etiquetas`. `aPie`: a pie llegas antes; se avisa, no se esconde nada.
 - **Micros en vivo:** `rutas.js ▸ microsDelViaje`. En Android pregunta `MicrosRed.java`; en el PC y el iPhone, `servidor/micros.go`. Si cambia una, cambia la otra.
 - **Memoria del celu:** `js/memoria.js` guarda, `matrix.js ▸ recordar / anotarMemoria`, `app.js ▸ volvio / ponerEnCola`. Cerrar sesión la borra. No se usa si el servidor está en el mismo equipo.

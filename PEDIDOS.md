@@ -62,7 +62,7 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 51 | La llamada grupal, también **videollamada** | 👀 0.9.12: falta su prueba de verdad |
 | 52 | El botón de opciones del celu repite el Reproductor y otros botones que ya están abajo: que se queden solo abajo | 👀 0.9.12 |
 | 53 | **Paseo nuevo:** el guion explica poco, repite palabras y suena frenado. Rehacerlo más específico (después; por ahora va el de la grabación) | ⬜ |
-| 54 | **Voz (0.9.12.1):** la de la 0.9.12 quedó «ridícula». Femenina de verdad, amable, como las de las apps de mapas. Y después una masculina, también amable | 👀 0.9.12.1: las dos. Se eligen en Opciones ▸ La voz de Aló! |
+| 54 | **Voz (0.9.12.1):** la de la 0.9.12 quedó «ridícula». Femenina de verdad, amable, como las de las apps de mapas. Y después una masculina, también amable | 👀 0.9.12.2: aclaró que quería **su** voz, editada con IA para que sea de mujer. Está en Opciones ▸ La voz de Aló! ▸ Vicente. De fábrica quedó Ella, porque la convertida se entiende menos: falta que él elija |
 | 55 | **Viajes cortos:** mostrar igual las micros, con un aviso amarillo de nuestro diseño («prefiere caminar»). La decisión es de la persona | 👀 0.9.12.1 |
 | 56 | **Micros en vivo al pedir una ruta,** a lo largo de todo el mapa, sin tener que acercarse. No le aparecieron | 👀 0.9.12.1: en Android sin pasar por el PC |
 | 57 | **Elegir otras formas de ir:** no solo el Metro. Las mejores primero, pero que se pueda hacer la ruta que uno quiera | 👀 0.9.12.1: varias formas, prender y apagar medios, sacar una micro y «Más formas» |

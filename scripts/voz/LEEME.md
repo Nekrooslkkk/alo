@@ -1,6 +1,6 @@
 # La voz de Aló!
 
-Hay dos, y se eligen en **Opciones ▸ La voz de Aló!**: **ella** (`voz/`) y **él** (`voz/el/`). Son voces inventadas: no son de nadie. Se diseñaron describiéndolas con
+Se eligen en **Opciones ▸ La voz de Aló!**: **Ella** (`voz/`, la de fábrica), **Vicente** (`voz/vicente/`) y **Él** (`voz/el/`). Ella y él son voces inventadas: no son de nadie. Se diseñaron describiéndolas con
 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Alibaba, Apache-2.0), que corre en el equipo, sin cuenta y sin pagar. `ella.flac` y `el.flac` son su muestra: con eso, cualquier
 frase nueva sale con la misma voz.
 
@@ -9,4 +9,11 @@ frase nueva sale con la misma voz.
 
 **Para cambiar o agregar una frase:** se cambia el texto, `decir.py` la dice y `cortar.py` la deja en mp3 (arriba de cada uno está cómo se usa). Después hay que escucharla.
 
-La primera voz (0.9.12) fue una grabación de Vicente con el tono subido (`convertir.py`). Se entendía, pero sonaba a disfraz: subir el tono no hace una voz de mujer.
+## La de Vicente
+
+Es su grabación del Paseo, con su manera de hablar y sus pausas, convertida en voz de mujer con [Seed-VC](https://github.com/Plachtaa/seed-vc) hacia el timbre de `ella.flac`
+(`convertir.py`). Por eso en el mapa, que él no grabó, sigue ella y parece la misma persona. Seed-VC es GPL-3: se usa como herramienta y no va adentro de Aló!.
+
+La grabación original no va aquí: el repo es público, y la voz de una persona es suya.
+
+La 0.9.12 traía la misma grabación con el tono subido. Se entendía, pero sonaba a disfraz: subir el tono no hace una voz de mujer.

@@ -1,6 +1,6 @@
 /* ALÓ! · util.js — ayudas chicas que usa todo el resto. */
 "use strict";
-const VERSION = "0.9.12.1";
+const VERSION = "0.9.12.2";
 /* 0.9.2 · en Windows cada ventana de Aló! es una ventana de verdad, con su propio documento (js/afuera.js). Sin decir dónde, se busca en todos */
 const DOCS = new Set();
 let docAhora = document;
@@ -44,6 +44,10 @@ const Almacen = {
     try { Object.keys(localStorage).filter(k => k.startsWith(this.pref)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* nada */ }
   }
 };
+
+/* las voces de Aló! (Opciones ▸ La voz de Aló!). La de Vicente es su grabación del Paseo hecha voz de mujer; en el mapa, que él no grabó, sigue ella: es el mismo timbre */
+const VOCES = { ella: ["Ella", "voz/"], vicente: ["Vicente", "voz/vicente/"], el: ["Él", "voz/el/"] };
+const vozElegida = () => { const v = Almacen.leer("voz", "ella"); return VOCES[v] ? v : "ella"; };
 
 function mismoDia(a, b) { const x = new Date(a), y = new Date(b); return x.getDate() === y.getDate() && x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear(); }
 const _dosNum = n => (n < 10 ? "0" : "") + n, _diaMes = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short" }); /* pedirle la hora al navegador cada vez costaba 30 veces más */
