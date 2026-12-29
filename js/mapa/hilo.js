@@ -48,29 +48,46 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
   const lineas = new Map(); /* patrón → su línea, con los metros que lleva en cada punto */
   function lineaDe(p) {
     let l = lineas.get(p); if (l) return l; const g = red.geo(p), ac = [0]; for (let i = 1; i < g.length; i++) ac.push(ac[i - 1] + Math.hypot((g[i][0] - g[i - 1][0]) * KX, (g[i][1] - g[i - 1][1]) * KY));
-    l = { g, ac }; lineas.set(p, l); if (lineas.size > 60) lineas.delete(lineas.keys().next().value); return l;
+    l = { g, ac }; lineas.set(p, l); if (lineas.size > 260) lineas.delete(lineas.keys().next().value); return l;
   }
   const enMetro = (l, m) => { m = Math.max(0, Math.min(l.ac[l.ac.length - 1], m)); let a = 0, b = l.ac.length - 1; while (b - a > 1) { const c = (a + b) >> 1; if (l.ac[c] <= m) a = c; else b = c; } const u = (m - l.ac[a]) / (l.ac[b] - l.ac[a] || 1), p = l.g[a], q = l.g[b] || p; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, a]; };
-  let porCodigo = null;
-  /* lo que dijo red.cl de uno o varios paraderos → cada micro una vez, con dónde está y el camino que le queda */
+  let porCodigo = null; const AVISAN = /^P[A-J]\d+$/; /* los paraderos de los que red.cl sabe */
   const codigos = () => { if (!porCodigo) { porCodigo = new Map(); red.cod.forEach((c, s) => { if (c && !porCodigo.has(c)) porCodigo.set(c, s); }); } return porCodigo; };
-  async function enVivo({ paraderos, solo, hacia, lineas }) {
-    await micros(); codigos(); const van = lineas && new Set(lineas.map(x => norm(x.n) + "|" + norm(x.hacia))), alguna = lineas && new Set(lineas.map(x => x.n.toLowerCase()));
-    const v = new Map();
+  /* red.cl escribe «Metro U. de Chile» y el horario oficial «(M) U. De Chile»: de 0 a 1, cuánto se parecen dos destinos */
+  const trozos = x => norm(String(x).replace(/\(m\)/gi, " metro ")).split(" ").filter(y => y && !/^(de|del|la|el|los|las|y)$/.test(y));
+  function seParecen(a, b) { const x = trozos(a), y = trozos(b); if (!x.length || !y.length) return 0; let n = 0; x.forEach(q => { if (y.some(w => w === q || (q.length > 1 && w.length > 1 && (w.startsWith(q.slice(0, 5)) || q.startsWith(w.slice(0, 5)))))) n++; }); return n / x.length; }
+  /* a qué recorrido nuestro corresponde lo que dijo red.cl, y a qué altura queda ese paradero. Si pasa dos veces por ahí, la primera que calza con la distancia */
+  function calza(s, x, h, m, solo) {
+    let mejor = null; for (let e = red.spIni[s]; e < red.spIni[s + 1]; e++) {
+      const p = red.pat[red.spPat[e]]; if (red.ruta(p)[0].toLowerCase() !== x.n.toLowerCase() || (solo && !solo(p))) continue;
+      const k = red.spPos[e], l = lineaDe(p), aqui = l.ac[p.i[k]], v = seParecen(x.hacia, p.h) * 2 + (p.f[h] > 0 ? .3 : 0) + p.p.length / 1000 + (aqui - m > -150 ? .5 : 0) - k / 1e5; if (!mejor || v > mejor.v) mejor = { v, p, k, l, aqui };
+    }
+    return mejor;
+  }
+  /* a cuánto va una micro por ese pedazo, según el horario (m/s, contando las paradas). En la calle van un poco más rápido que el horario: medido el 28 dic 2026 */
+  function deHorario(p, l, s, h) { let j = 0; while (j < p.p.length - 2 && l.ac[p.i[j + 1]] < s) j++; const a = Math.max(0, j - 1), b = Math.min(p.p.length - 1, j + 2), seg = (p.t[b] - p.t[a]) * (p.v[h] || 1); return Math.max(3, Math.min(13, seg > 0 ? (l.ac[p.i[b]] - l.ac[p.i[a]]) / seg * 1.15 : 6)); }
+  /* lo que dijo red.cl de uno o varios paraderos → cada micro, con los metros que lleva en su recorrido (js/mapa/vivo.js la hace andar desde ahí): s, dónde va · m, cuánto
+     le falta para el paradero · a, a qué metro del recorrido queda ese paradero.
+     lineas: las de tu viaje · todo: paraderos de los que interesan TODAS las líneas (de los demás, solo las de tu viaje) · tengo: recorridos que ya se le mandaron.
+     → l: las micros · g: el dibujo de los recorridos que faltaban */
+  async function enVivo({ paraderos, solo, hacia, lineas, todo, tengo }) {
+    await micros(); const cods = codigos(), h = new Date().getHours(), ya = new Set(tengo || []), entero = new Set(todo || []), l = [], g = {};
+    const mia = (n, d) => !!lineas && lineas.some(x => norm(x.n) === norm(n) && (!x.hacia || norm(x.hacia) === norm(d) || seParecen(x.hacia, d) > .6));
     for (const [cod, d] of Object.entries(paraderos)) {
-      const s = porCodigo.get(cod); if (s == null) continue;
+      const s = cods.get(cod); if (s == null) continue;
       for (const x of d.servicios || []) {
-        if ((solo && x.n.toLowerCase() !== solo.toLowerCase()) || (alguna && !alguna.has(x.n.toLowerCase()))) continue; let mejor = null;
-        for (let e = red.spIni[s]; e < red.spIni[s + 1]; e++) { const p = red.pat[red.spPat[e]], r = red.ruta(p); if (r[0].toLowerCase() !== x.n.toLowerCase() || (van && !van.has(norm(r[0]) + "|" + norm(p.h)))) continue; const igual = norm(p.h) === norm(x.hacia) ? 2 : 0, q = { p, k: red.spPos[e], r, v: igual + p.p.length / 1000 }; if (!mejor || q.v > mejor.v) mejor = q; }
-        if (!mejor || (hacia && norm(mejor.p.h) !== norm(hacia))) continue; const l = lineaDe(mejor.p), aqui = l.ac[mejor.p.i[mejor.k]];
+        if (!x.micros || !x.micros.length || (solo && x.n.toLowerCase() !== solo.toLowerCase()) || (lineas && !entero.has(cod) && !lineas.some(y => norm(y.n) === norm(x.n)))) continue;
         for (const b of x.micros) {
-          const ya = v.get(b.pat); if (ya && ya.m <= b.m) continue; const donde = aqui - b.m; if (donde < -400) continue; /* todavía no parte */
-          const [lon, lat, i] = enMetro(l, donde), camino = [[lon, lat]].concat(l.g.slice(i + 1, i + 60).filter((_, q) => l.ac[i + 1 + q] < donde + 900)), min = b.max ? (b.min + b.max) / 2 : b.min || 1;
-          v.set(b.pat, { pat: b.pat, n: mejor.r[0], color: "#" + mejor.r[2], texto: "#" + mejor.r[3], hacia: mejor.p.h, m: b.m, lat, lon, camino, vel: Math.max(1.5, Math.min(11, b.m / (min * 60 || 60))), en: d.nombre });
+          const c = calza(s, x, h, b.m); if (!c || (hacia && norm(c.p.h) !== norm(hacia) && seParecen(hacia, c.p.h) < .6)) continue;
+          const esMia = mia(x.n, c.p.h); if (lineas && !esMia && !entero.has(cod)) continue;
+          const donde = c.aqui - b.m; if (donde < -400) continue; /* todavía no parte */
+          const [lon, lat] = enMetro(c.l, donde), r = red.ruta(c.p);
+          l.push({ pat: b.pat, n: r[0], color: "#" + r[2], texto: "#" + r[3], hacia: c.p.h, k: c.p.k, s: Math.max(0, donde), a: c.aqui, m: b.m, min: b.min, max: b.max, c: cod, en: d.nombre, v0: deHorario(c.p, c.l, donde, h), mia: esMia, lat, lon });
+          if (!ya.has(c.p.k)) { ya.add(c.p.k); g[c.p.k] = c.l; }
         }
       }
     }
-    return [...v.values()];
+    return { l, g };
   }
   /* 0.9.12 · las micros que andan por donde estás mirando: unos pocos paraderos que entre todos cubran la mayor cantidad de recorridos */
   /* 0.9.12.1 · las micros de tu viaje, a lo largo de TODO su recorrido: tu paradero primero, y de ahí uno cada tantos (cada paradero cuenta las dos que le vienen) */
@@ -82,10 +99,44 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
       const atras = [.72, .45, .2].map(f => sirve(Math.round(mejor.k * f))), final = [.5, 1].map(f => sirve(Math.round(mejor.k + (c.length - 1 - mejor.k) * f))); return [x.cod, atras[0], final[0], atras[1], final[1], atras[2]];
     }), o = []; for (let i = 0; i < 6 && o.length < tope; i++) for (const x of l) if (x[i] && AVISAN.test(x[i]) && !o.includes(x[i]) && o.length < tope) o.push(x[i]); return o;
   }
-  async function paraderosPara({ lat, lon, radio = 900, n = 7 }) {
-    await micros(); const l = red.cercaLL(lat, lon, radio).filter(([s]) => /^P[A-J]\d+$/.test(red.cod[s] || "")).map(([s, m]) => { const v = new Set(); for (let e = red.spIni[s]; e < red.spIni[s + 1]; e++) { const p = red.pat[red.spPat[e]]; v.add(p.r + "|" + p.h); } return { c: red.cod[s], m, v }; }), ya = new Set(), o = [];
-    while (o.length < n && l.length) { let k = -1, mejor = 0; l.forEach((x, i) => { let q = 0; x.v.forEach(z => { if (!ya.has(z)) q++; }); q -= x.m / radio * .4; if (q > mejor + .5) { mejor = q; k = i; } }); if (k < 0) break; const x = l.splice(k, 1)[0]; x.v.forEach(z => ya.add(z)); o.push(x.c); }
+  /* 0.9.12.3 · A QUIÉN preguntarle para que no se escape ninguna. A Vicente le pasó una micro por delante y no salió: red.cl dice, por paradero, las dos que VIENEN, y la
+     que va pasando frente a ti ya no «viene» a tu paradero. Pero sí al de más adelante. Entonces, de cada línea que pasa cerca se busca un paradero un poco más allá, y otro
+     a tu altura o justo antes (por si vienen varias seguidas; y porque con uno a cada lado tuyo se aprende si red.cl mide distinto ese pedazo: vivo.js ▸ Regla), y se eligen
+     los que sirven para más líneas a la vez. Casi siempre bastan 5 a 9; en Estación Central, 24. A veces red.cl
+     contesta «no viene ninguna» por error, unos segundos (medido: 8 de 117): por eso, si se puede, cada línea queda vigilada desde dos paraderos.
+     → [{ c: paradero, cada: segundos, todo: interesan todas sus líneas }] */
+  const cercano = (l, i0, i1, lat, lon) => { let md = 1e9, m = 0; for (let i = i0; i < i1; i++) { const ax = l.g[i][0] * KX, ay = l.g[i][1] * KY, dx = l.g[i + 1][0] * KX - ax, dy = l.g[i + 1][1] * KY - ay, L = dx * dx + dy * dy || 1e-9, u = Math.max(0, Math.min(1, ((lon * KX - ax) * dx + (lat * KY - ay) * dy) / L)), d = Math.hypot(ax + u * dx - lon * KX, ay + u * dy - lat * KY); if (d < md) { md = d; m = l.ac[i] + u * Math.sqrt(L); } } return [md, m]; };
+  function elegir(falta, tope, corte) {
+    const o = []; while (o.length < tope) { const g = new Map(); falta.forEach(f => { if (!f.ok) f.s.forEach(c => g.set(c, (g.get(c) || 0) + f.w)); }); let c = "", v = 0; g.forEach((x, k) => { if (x > v) { v = x; c = k; } }); if (v < corte) break; o.push(c); falta.forEach(f => { if (f.s.has(c)) f.ok = true; }); }
     return o;
+  }
+  function deCerca({ lat, lon, radio }, tope, h) {
+    const pasa = new Map(), falta = new Map();
+    red.cercaLL(lat, lon, radio).forEach(([s]) => { for (let e = red.spIni[s]; e < red.spIni[s + 1]; e++) { const p = red.spPat[e]; if (!pasa.has(p)) pasa.set(p, []); pasa.get(p).push(red.spPos[e]); } });
+    pasa.forEach((ks, pk) => {
+      const p = red.pat[pk]; if (red.ruta(p)[4]) return; const l = lineaDe(p); ks.sort((a, b) => a - b); const pasadas = []; ks.forEach(k => { const u = pasadas[pasadas.length - 1]; if (u && k - u[1] <= 4) u[1] = k; else pasadas.push([k, k]); }); /* hay recorridos que pasan dos veces por el mismo barrio */
+      pasadas.forEach(([a, b], q) => {
+        const [md, yo] = cercano(l, p.i[Math.max(0, a - 1)], p.i[Math.min(p.p.length - 1, b + 1)], lat, lon); if (md > radio) return;
+        const key = p.r + "|" + p.h + "|" + q, w = p.f[h] > 0 ? 1 : .12, o = falta.get(key) || { mas: new Set(), otra: new Set(), aqui: new Set(), w: 0 }; o.w = Math.max(o.w, w); let hubo = false;
+        for (let j = Math.max(0, a - 5); j < p.p.length; j++) { const x = l.ac[p.i[j]] - yo; if (x > 1700) break; const c = red.cod[p.p[j]]; if (!AVISAN.test(c || "")) continue; if (x >= 180 && x <= 950) { o.mas.add(c); hubo = true; } if (x >= 650) { o.otra.add(c); if (!hubo && x <= 1400) o.mas.add(c); } if (x >= -300 && x <= 200) o.aqui.add(c); }
+        if (!hubo && !o.mas.size) for (let j = p.p.length - 1; j >= a; j--) { const c = red.cod[p.p[j]]; if (AVISAN.test(c || "")) { o.mas.add(c); break; } } /* aquí termina su recorrido */
+        falta.set(key, o);
+      });
+    });
+    const l = []; falta.forEach(o => { if (o.mas.size) l.push({ s: o.mas, w: o.w }); if (o.aqui.size) l.push({ s: o.aqui, w: o.w * .45 }); if (o.otra.size) l.push({ s: o.otra, w: o.w * .29 }); }); return elegir(l, tope, .3);
+  }
+  /* mirando medio Santiago: de cada línea, un paradero al final y otro a la mitad de lo que se ve de ella */
+  function deLejos({ lat, lon, radio }, tope, h) {
+    const pasa = new Map(), falta = new Map(); red.cercaLL(lat, lon, radio).forEach(([s]) => { if (!AVISAN.test(red.cod[s] || "")) return; for (let e = red.spIni[s]; e < red.spIni[s + 1]; e++) { const p = red.spPat[e]; if (!pasa.has(p)) pasa.set(p, []); pasa.get(p).push(red.spPos[e]); } });
+    pasa.forEach((ks, pk) => { const p = red.pat[pk]; if (red.ruta(p)[4] || ks.length < 3) return; ks.sort((a, b) => a - b); const key = p.r + "|" + p.h, w = (p.f[h] > 0 ? 1 : .1) * Math.min(1, ks.length / 12), o = falta.get(key) || { fin: new Set(), mitad: new Set(), w: 0 }; o.w = Math.max(o.w, w); const n = ks.length; ks.forEach((k, i) => { const c = red.cod[p.p[k]]; if (i >= n * .72) o.fin.add(c); else if (i >= n * .32 && i <= n * .52) o.mitad.add(c); }); falta.set(key, o); });
+    const l = []; falta.forEach(o => { l.push({ s: o.fin, w: o.w }); if (o.mitad.size) l.push({ s: o.mitad, w: o.w * .8 }); }); return elegir(l, tope, .2);
+  }
+  async function vigilar({ focos = [], lineas = [], fijos = [], tope = 24, deTuLinea = false }) {
+    await micros(); const o = new Map(), h = new Date().getHours(), pon = (c, cada, todo) => { const y = o.get(c); if (y) { y.cada = Math.min(y.cada, cada); y.todo = y.todo || todo; } else if (c && o.size < tope) o.set(c, { c, cada, todo }); };
+    fijos.forEach(c => pon(c, 15, !deTuLinea)); if (lineas.length) (await paraderosDe({ lineas })).forEach((c, i) => pon(c, i < lineas.length ? 15 : 28, false));
+    focos.forEach(f => { const l = f.radio <= 900 ? deCerca(f, tope - Math.min(o.size, tope - 4), h) : deLejos(f, Math.min(16, tope - o.size), h); l.forEach((c, i) => pon(c, f.radio > 900 ? 28 : i < 8 ? 15 : 22, true)); });
+    /* red.cl es de todos: a lo más, un paradero por segundo. Si son muchos, cada uno se mira más a lo lejos */
+    const l = [...o.values()], ritmo = l.reduce((a, x) => a + 1 / x.cada, 0); if (ritmo > 1) l.forEach(x => { x.cada = Math.min(34, x.cada * ritmo); }); return l;
   }
   /* vas arriba de una micro: por dónde va en su recorrido, y los paraderos que vienen */
   async function siguientes({ n, hacia, lat, lon, cuantos = 5, baja = "" }) {
@@ -256,7 +307,7 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
     for (let e = red.spIni[a]; e < red.spIni[a + 1]; e++) { const p = red.pat[red.spPat[e]], n = red.ruta(p)[0]; if (n === t.ruta || red.ruta(p)[4] || !p.f[Motor.hora(t.t0)]) continue; const k = p.p.indexOf(b, red.spPos[e] + 1); if (k > 0 && k - red.spPos[e] <= t.paradas * 1.5 + 2) v.add(n); }
     return [...v].slice(0, 6);
   }
-  const MEDIO = { bus: 0, colectivo: 0, metro: 1, tren: 2 }, AVISAN = /^P[A-J]\d+$/;
+  const MEDIO = { bus: 0, colectivo: 0, metro: 1, tren: 2 };
   /* 0.9.12.1 · las etiquetas que dicen en qué gana cada forma de ir */
   function etiquetas(l) {
     if (!l.length) return; const min = f => Math.min(...l.map(f)), t = min(x => x.seg), pie = min(x => x.pie), con = l.filter(x => x.precio && x.precio.total), pl = con.length ? Math.min(...con.map(x => x.precio.total)) : 0;
@@ -353,7 +404,7 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
   }
   const HACE = {
     empezar: async d => { base = d.base; cole = d.cole || []; cerradas = d.cerradas || []; corregidos = d.corregidos || {}; Guardado.limpiar(); await Promise.all([micros(), nombres()]); return { dia: red.dia, feed: red.feed, precios, lugares: lugares.hecho || "" }; },
-    lugaresEn, enVivo, preguntarA, paraderosPara, paraderosDe, siguientes, elLugar: async d => { await nombres(); return lugar(lugares.lugares[d.i], 0); }, corregir: async d => { corregidos = d.corregidos; return true; },
+    lugaresEn, enVivo, preguntarA, paraderosDe, vigilar, siguientes, elLugar: async d => { await nombres(); return lugar(lugares.lugares[d.i], 0); }, corregir: async d => { corregidos = d.corregidos; return true; },
     base: async d => { base = base || d.base; await nombres(); return true; },
     ruedas: async () => { await ruedas(); return true; },
     /* los números de todas las comunas (3,6 MB): para buscar sin internet */

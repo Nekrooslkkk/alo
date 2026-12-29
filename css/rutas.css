@@ -274,3 +274,11 @@ button.rt-fila:hover,button.rt-fila:focus-visible{background:var(--hover)}
 .rt-tb{padding:0 14px 8px 58px;font-size:11.5px;color:var(--ink3)}.rt-tb b{color:var(--ink2)}
 .rt-op .rt-masf,.rt-masf{margin:0;padding:10px 14px 2px}
 .rt.de-lejos .rt-bus{min-width:0;height:16px;padding:0 4px;border-width:1px;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.6)}.rt.de-lejos .rt-bus b{font-size:9.5px}.rt.de-lejos .rt-bus i{display:none}.rt.de-lejos .rt-bus::after{width:5px;height:5px;right:-3px;top:-3px;border-width:1px}
+
+/* 0.9.12.3 · las micros en vivo: las de tu viaje se destacan de las demás, y la que lleva rato sin decir dónde va se ve más clarita */
+.rt-bus{transition:opacity .5s}.rt-bus.vieja{opacity:.55}
+.rt-bus.otra{min-width:0;height:20px;padding:0 5px;border-width:1.5px;z-index:1}.rt-bus.otra b{font-size:11px}.rt-bus.otra i::before{top:-26px;left:-6px;border-width:0 6px 9px}.rt-bus.otra::after{width:7px;height:7px}
+.rt-hace{display:block;opacity:.8}
+.rt-cerca{list-style:none;margin:8px 0 6px;padding:0}.rt-cerca li+li{border-top:1px solid var(--linea)}
+.rt-cerca button{width:100%;display:flex;align-items:center;gap:10px;padding:9px 4px;text-align:left;color:var(--ink);background:none;border:0;cursor:pointer}.rt-cerca button:hover,.rt-cerca button:focus-visible{background:rgba(var(--ac),.14)}
+.rt-cerca button>span{flex:1;min-width:0}.rt-cerca button>span b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rt-cerca small{color:var(--ink3)}.rt-cerca button>b{flex:none;color:#3fce55}:root[data-tema="claro"] .rt-cerca button>b{color:#157a25}.rt-cerca .nada{padding:12px 4px;color:var(--ink3)}

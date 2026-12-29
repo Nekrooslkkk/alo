@@ -160,7 +160,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 ### 0.9.12.1: la voz de verdad, elegir cómo ir, y el celu sin el PC
 - **Voz:** `scripts/voz/LEEME.md`. Se elige en Opciones (`js/util.js ▸ VOCES`: ella | vicente | el; de fábrica, ella: es la que mejor se entiende). Las frases del mapa: `js/mapa/copiloto.js ▸ LISTA`, textos en `scripts/voz/mapa.json`.
 - **Rutas:** `Motor.formas` (todas las que tienen sentido) y `hilo.js ▸ etiquetas`. `aPie`: a pie llegas antes; se avisa, no se esconde nada.
-- **Micros en vivo:** `rutas.js ▸ microsDelViaje`. En Android pregunta `MicrosRed.java`; en el PC y el iPhone, `servidor/micros.go`. Si cambia una, cambia la otra.
+- **Micros en vivo:** si cambias `MicrosRed.java` (Android), cambia también `servidor/micros.go` (PC y iPhone): contestan igual. Lo demás, en «Micros en vivo» más abajo.
 - **Memoria del celu:** `js/memoria.js` guarda, `matrix.js ▸ recordar / anotarMemoria`, `app.js ▸ volvio / ponerEnCola`. Cerrar sesión la borra. No se usa si el servidor está en el mismo equipo.
 - **Versión de cuatro números:** `apk.sh` la pasa a un número que siempre sube, `escritorio.sh` a los cuatro de Windows.
 
@@ -171,7 +171,7 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **YouTube:** `servidor/bajador_video.go` pide con yt-dlp y pasa los pedazos. Si dice que eres un robot, **no se insiste ni se buscan rodeos**: se abre el reproductor oficial. Nada de probarlo muchas veces
   desde la nube: la prueba usa un yt-dlp de mentira.
 - **Emojis:** `js/emojis-todos.js` lo escribe `scripts/emojis.py`, y la letra (`fuentes/`) la corta `scripts/emojis_letra.py` (cada año sale una lista nueva). Lo que dibuje un emoji usa `emoHtml`, que espera la letra si falta.
-- **Micros en vivo:** a lo más 8 paraderos por pregunta, cada 15 segundos, y nada si la persona las apagó.
+- **Micros en vivo:** a lo más 8 paraderos por pregunta y un paradero por segundo, y nada si la persona las apagó.
 
 ### 0.9.11: llamadas grupales de WhatsApp
 - Un grupo se llama por `/_alo/llamadas/llamar` con `{grupo, con: [...]}`; en el estado viene `grupal: true` y `gente: [{con, nombre, estado}]` («connected» = ya entró). El video de cada uno llega con su nombre adelante (`ConNombre`).
@@ -188,8 +188,10 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 ### 0.9.9: el mapa
 - **Lugares:** `mapa/lugares-AAMM.json.gz` lo arma `scripts/mapa/lugares.py` (OpenStreetMap + listas de cadenas de AllThePlaces + Overture). Rehacerlo cada uno o dos meses: archivo con
   otro nombre, y cambiar `LUGARES` y `PESOS` en `js/mapa/hilo.js`. Una marca que murió va en `MUERTAS`, **con su fuente**. No confíes en una sola base.
-- **Micros en vivo:** `servidor/micros.go` pregunta a red.cl solo por los paraderos que se están mirando (12 s de memoria, ocho por pedido). No es una API con documentación: si cambia, el
-  mapa sigue con las frecuencias. No le agregues datos de la persona ni preguntes «por si acaso».
+- **Micros en vivo:** `js/mapa/vivo.js` (pregunta y dibuja), `hilo.js ▸ vigilar` (a qué paraderos) y `rutas.js ▸ mirarMicros` (qué se mira: el ÚNICO lugar que lo decide). En Android pregunta
+  `MicrosRed.java`; en el PC y el iPhone, `servidor/micros.go` (12 s de memoria, ocho por pedido). A lo más un paradero por segundo. No es una API con documentación: si cambia, el mapa sigue con
+  las frecuencias oficiales. red.cl nombra las que VIENEN a un paradero: para ver la que pasa por aquí, se pregunta más adelante. Y no mide igual que el horario oficial
+  (`vivo.js ▸ Regla`): no compares metros de dos paraderos sin pasar por ahí. Si tocas algo de esto: `node test/prueba_rastro.js` y `pasa`.
 - **Pantallas del mapa:** la que muestre algo nuevo llama a `entrar(clave, cómo mostrarla)` al partir, y pinta con `cuerpo(html, vivo)`. Las marcas de MapLibre no llevan `position` en el CSS.
 - **La cámara es de la persona:** solo `seguirCamara` la mueve andando, y solo si `E.sigo`.
 

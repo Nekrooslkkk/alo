@@ -61,7 +61,7 @@ const Rutas = (() => {
       const tapa = nodo('<div class="rt-carga"></div>'); tapa.appendChild(carga.el); c.appendChild(tapa);
       alCargar = x => carga.poner({ hecho: Math.min(x.hecho, x.total), total: x.total, unidad: "bytes" });
       partir(c, o).then(() => { tapa.remove(); alCargar = () => {}; }).catch(e => { carga.falla("No se pudo traer el mapa"); carga.poner({ nota: navigator.onLine === false ? "Parece que no hay internet. La primera vez se necesita; después no." : e.message }); if (typeof console !== "undefined") console.warn("mapa:", e); tapa.appendChild(nodo('<button type="button" class="btn-aero">Probar de nuevo</button>')).onclick = () => { Ventanas.cerrar("rutas"); setTimeout(() => abrir(o), 60); }; });
-    }, alCerrar: () => { Fondo.ceder("mapa", false); parar(); if (E.vivo) E.vivo.parar(); if (E.brujulaTel) { E.brujulaTel(); E.brujulaTel = null; } if (E.mapa) E.mapa.remove(); E.mapa = null; E.listo = false; caja = null; if (E.ojo) navigator.geolocation.clearWatch(E.ojo); E.ojo = 0; } });
+    }, alCerrar: () => { Fondo.ceder("mapa", false); parar(); clearTimeout(vivoT); vivoDe = null; fuiste = null; miraste = null; vivoEst = ""; if (E.vivo) E.vivo.parar(); if (E.brujulaTel) { E.brujulaTel(); E.brujulaTel = null; } if (E.mapa) E.mapa.remove(); E.mapa = null; E.listo = false; caja = null; if (E.ojo) navigator.geolocation.clearWatch(E.ojo); E.ojo = 0; } });
   }
   const guion = src => new Promise((si, no) => { if ($$("script").some(s => s.dataset.rt === src)) return si(); const s = document.createElement("script"); s.dataset.rt = src; s.src = src + "?v=" + VERSION; s.onload = si; s.onerror = () => { s.remove(); no(new Error("no se pudo abrir " + src)); }; document.head.appendChild(s); });
   const hoja = href => { if (!$(`link[data-rt="${href}"]`)) { const l = document.createElement("link"); l.rel = "stylesheet"; l.dataset.rt = href; l.href = href + "?v=" + VERSION; document.head.appendChild(l); } };
@@ -90,20 +90,21 @@ const Rutas = (() => {
     E.mapa.scrollZoom.setWheelZoomRate(1 / 300);
     E.mapa.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     E.mapa.on("styleimagemissing", ev => { if (!E.mapa.hasImage(ev.id)) E.mapa.addImage(ev.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
-    E.mapa.on("moveend", () => { const p = E.mapa.getCenter(); mio.set("vista", { c: [p.lng, p.lat], z: E.mapa.getZoom() }); verNumeros(); verLugares(); microsCerca(); });
-    $r(".rt-chipvivo").onclick = () => { if (cercaEst === "lejos") return E.mapa.easeTo({ zoom: 12, duration: 500 }); if (E.vista === "rutas") { const o = opciones()[E.op], l = E.vivo.donde().map(x => x.p); return l.length && o ? encuadrar(l.concat(lineasDe(o).reduce((a, f) => a.concat(f.geometry.coordinates), []))) : undefined; } if (cercaEst === "si" || cercaEst === "no") { mio.set("sinVivo", cercaEst === "si"); cercaEst = cercaEst === "si" ? "no" : "va"; } microsCerca(); };
+    E.mapa.on("moveend", () => { const p = E.mapa.getCenter(); mio.set("vista", { c: [p.lng, p.lat], z: E.mapa.getZoom() }); verNumeros(); verLugares(); if (!E.viaje) verMicros(); });
+    E.mapa.on("movestart", ev => { if (!ev.alAbrir) E.tocado = true; });
+    $r(".rt-chipvivo").onclick = tocarChip;
     /* apenas tú mueves el mapa, deja de seguirte: nunca te quita la cámara de las manos */
     ["dragstart", "rotatestart", "pitchstart", "zoomstart", "wheel"].forEach(q => E.mapa.on(q, ev => { if (ev.originalEvent && E.sigo) { E.sigo = false; if (E.viaje) $r(".rt-centrar").hidden = false; } }));
     const brujula = () => { const b = $r(".rt-norte"); if (!b || !E.mapa) return; const g = E.mapa.getBearing(), q = E.mapa.getPitch(); b.hidden = !E.viaje && Math.abs(g) < 1 && q < 1; b.firstChild.style.transform = `rotate(${-g}deg)`; };
     E.mapa.on("rotate", brujula); E.mapa.on("pitch", brujula); E.brujula = brujula;
-    E.vivo = MicrosVivo.crear({ pedir, mapa: () => E.mapa, nodo, alTocar: verMicro });
+    E.vivo = MicrosVivo.crear({ pedir, mapa: () => E.mapa, nodo, alTocar: verMicro, guardado: { leer: () => mio.get("demora", []), escribir: l => mio.set("demora", l) } }); if (!apagadas()) E.vivo.calentar();
     E.mapa.on("click", clicMapa);
     eventos(c);
     await Promise.all([cerebro.then(x => { E.info = x; }), new Promise(ok => E.mapa.once("load", ok))]);
     const d = await pedir("dibujo"); E.dibujo = d; capas(); E.listo = true; verLugares();
     { const i = $r("input"); if (i.value.trim().length > 1 && !o.a && !o.lugar) i.dispatchEvent(new Event("input")); /* ya estabas escribiendo mientras cargaba */ else mostrar(); } if (o.a) buscarRutas(); if (o.lugar) verLugar(o.lugar);
     pedir("ruedas").then(() => guardarTodo()).catch(() => {});
-    permiso().then(si => { if (si) seguirme(false); });
+    E.tocado = false; permiso().then(si => { if (si && caja) seguirme(false, !o.a && !o.lugar); });
   }
   const oscuro = () => document.documentElement.dataset.tema !== "claro";
   function tema() { const e = EstiloMapa.estiloMapa(oscuro() ? "noche" : "dia", new URL("js/mapa/lib/", location.href).href); delete e.sources.protomaps.attribution; e.sources.protomaps.attribution = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · Protomaps · Red (DTPM)'; return e; }
@@ -200,33 +201,77 @@ const Rutas = (() => {
   const certeza = x => (x.ok === "exacta" ? '<em class="rt-ok">✓ exacta</em>' : x.ok === "tuya" ? '<em class="rt-ok">✓ la arreglaste tú</em>' : x.ok === "aprox" ? '<em class="rt-ok mas">≈ aproximada</em>' : x.ok === "calle" ? '<em class="rt-ok mas">solo la calle</em>' : "");
 
   /* ---------- lo que se ve en el panel ---------- */
-  const cuerpo = (h, vivo) => { const c = $r(".rt-cuerpo"); if (!c) return null; c.innerHTML = h; c.scrollTop = 0; $r(".rt-atras").hidden = E.vista === "inicio" && !$r("input").value; const v = $r(".rt-volver"); v.hidden = !E.pila.length; $r(".rt-lupa").hidden = !v.hidden; if (E.vivo && !E.viaje && vivo !== true) vivo && vivo.cods.length ? E.vivo.mirar(vivo) : E.vista === "inicio" ? microsCerca() : E.vivo.parar(); chipVivo(); return c; };
-  /* 0.9.12 · las micros en vivo se ven solas al mirar el mapa, sin abrir un paradero (Vicente lo usó en la calle y no las vio). Una ficha arriba dice cuántas
-     hay, o por qué no se ven; tocándola se apagan y se prenden */
-  let cercaT = 0, cercaN = 0, cercaEst = "";
-  function microsCerca() {
-    clearTimeout(cercaT); if (!E.mapa || !E.listo || E.viaje || E.vista !== "inicio") return; if (mio.get("sinVivo", false)) { E.vivo.parar(); cercaEst = "no"; return chipVivo(); }
-    const deLejos = E.mapa.getZoom() < 12.8; caja.classList.toggle("de-lejos", deLejos); if (E.mapa.getZoom() < 9.6) { E.vivo.parar(); cercaEst = "lejos"; return chipVivo(); }
-    cercaT = setTimeout(async () => {
-      if (!E.mapa || !caja) return; /* cerraste el mapa justo antes */
-      const n = ++cercaN, c = centro(), z = E.mapa.getZoom(), cods = await pedir("paraderosPara", { lat: c.lat, lon: c.lon, radio: z > 15.5 ? 600 : z > 14.4 ? 1000 : z > 13.2 ? 1700 : Math.min(14000, 1700 * Math.pow(2, 13.2 - z)), n: 8 }).catch(() => []); if (n !== cercaN || E.vista !== "inicio" || E.viaje || !caja) return;
-      if (!cods.length) { E.vivo.parar(); cercaEst = "nada"; return chipVivo(); } if (!E.vivo.cuantas()) { cercaEst = "va"; chipVivo(); }
-      E.vivo.mirar({ cods, listo: (r, l, falla) => { if (E.vista !== "inicio" || E.viaje) return; cercaEst = falla || (l.length ? "si" : "nada"); chipVivo(); } });
-    }, 350);
+  const cuerpo = (h, vivo) => { const c = $r(".rt-cuerpo"); if (!c) return null; c.innerHTML = h; c.scrollTop = 0; $r(".rt-atras").hidden = E.vista === "inicio" && !$r("input").value; const v = $r(".rt-volver"); v.hidden = !E.pila.length; $r(".rt-lupa").hidden = !v.hidden; vivoDe = vivo || null; if (!E.viaje) verMicros(!!vivo); chipVivo(); return c; };
+  /* ---------- las micros en vivo ---------- */
+  /* 0.9.12.3 · a Vicente le pasó una micro por delante y no salió en el mapa. UN solo lugar decide cuáles se miran, en cualquier pantalla: siempre las que pasan cerca de TI,
+     las de donde estás mirando, y las de tu viaje. (Antes cada pantalla miraba lo suyo: con una ruta puesta, la que pasaba frente a ti no existía.) */
+  let vivoT = 0, vivoEst = "", vivoDe = null, fuiste = null, miraste = null, lineasVivas = []; /* vivoDe: lo propio de la pantalla (un paradero, un recorrido, la lista) */
+  const apagadas = () => mio.get("vivoApagado", false), entre = (a, b) => Math.hypot((a.lon - b.lon) * DX, (a.lat - b.lat) * DY);
+  const miLugar = () => (E.yo && cubre(E.yo) && (E.ojo || Date.now() - (E.yo.t || 0) < 240000) ? E.yo : null);
+  /* lo que de verdad se ve del mapa: en el celu el panel tapa la mitad de abajo, y en el PC la izquierda */
+  function loQueSeVe() {
+    const m = E.mapa.getContainer().getBoundingClientRect(), mv = esMovil(), e = $r(mv ? ".rt-cuerpo" : ".rt-panel"), r = e && !E.viaje ? e.getBoundingClientRect() : null; let x0 = 0, y1 = m.height;
+    if (r && r.height > 40) { if (mv) y1 = Math.max(m.height * .3, Math.min(y1, r.top - m.top)); else if (r.right - m.left < m.width * .7) x0 = r.right - m.left; }
+    const c = E.mapa.unproject([(x0 + m.width) / 2, y1 / 2]); return { lat: c.lat, lon: c.lng, radio: Math.max(m.width - x0, y1) / 2 * 65300 / Math.pow(2, E.mapa.getZoom()) };
   }
-  /* 0.9.12.1 · pediste un viaje en micro: se ven las de tus líneas a lo largo de TODO el recorrido, sin acercarse. Hasta tres líneas: la que elegiste, y las otras opciones */
-  let viajeVivo = "", codsDe = {}, lineasVivas = [];
-  function microsDelViaje() {
-    if (E.viaje || E.vista !== "rutas" || !E.vivo || !caja) return; caja.classList.toggle("de-lejos", E.mapa.getZoom() < 12.8); const ops = opciones(), act = ops[E.op], l = [], ya = new Set();
-    if (act && act.tramos && E.hora == null && !mio.get("sinVivo", false)) [act].concat(ops).forEach(o => (o.tramos || []).forEach(t => { const k = t.ruta + "|" + t.hacia; if (t.tipo === "bus" && t.cod && l.length < 3 && !ya.has(k)) { ya.add(k); l.push({ n: t.ruta, hacia: t.hacia, cod: t.cod }); } }));
-    lineasVivas = l.map(x => x.n); if (!l.length) { E.vivo.parar(); viajeVivo = ""; cercaEst = ""; return chipVivo(); }
-    const clave = JSON.stringify(l), q = microDe(act), mirar = cods => { if (viajeVivo !== clave || E.vista !== "rutas" || E.viaje) return; E.vivo.mirar({ cods, lineas: l, listo: (r, b, falla) => { if (viajeVivo !== clave || E.vista !== "rutas") return; cercaEst = falla || (b.length ? "si" : "nada"); chipVivo(); if (q) ponerVivo(q)(r, b, falla); } }); };
-    if (viajeVivo !== clave) { cercaEst = "va"; chipVivo(); } viajeVivo = clave; if (codsDe[clave]) return mirar(codsDe[clave]); pedir("paraderosDe", { lineas: l }).then(c => { codsDe = { [clave]: c }; mirar(c); }).catch(() => {});
+  function verMicros(ya) { clearTimeout(vivoT); if (E.mapa && E.listo && E.vivo && caja) vivoT = setTimeout(mirarMicros, ya ? 0 : 260); }
+  function mirarMicros() {
+    if (!E.mapa || !E.listo || !E.vivo || !caja) return; const z = E.mapa.getZoom(), v = E.viaje, ruedas = v && (v.op.modo === "auto" || v.op.modo === "bici"); caja.classList.toggle("de-lejos", z < 12.8);
+    if (apagadas() || ruedas) { E.vivo.parar(); vivoEst = ruedas ? "" : "no"; lineasVivas = []; return chipVivo(); }
+    if (vivoDe && vivoDe.solo && !v) { lineasVivas = []; vivoEst = ""; chipVivo(); return E.vivo.mirar({ fijos: vivoDe.cods, solo: vivoDe.solo, hacia: vivoDe.hacia, listo: alLlegar }); }
+    const focos = [], mira = v ? null : loQueSeVe(), yo = miLugar();
+    /* un paso no cambia a quién preguntarle: solo si te moviste unos 70 metros, o moviste el mapa de verdad */
+    if (yo && (!fuiste || entre(yo, fuiste) > 70)) fuiste = { lat: yo.lat, lon: yo.lon }; if (mira && (!miraste || entre(mira, miraste) > Math.min(mira.radio, miraste.radio) * .22 || Math.abs(Math.log(mira.radio / miraste.radio)) > .25)) miraste = mira;
+    if (yo && (v || E.arriba || (z >= 9.6 && entre(fuiste, miraste) < Math.max(1800, miraste.radio * 1.2)))) focos.push({ lat: fuiste.lat, lon: fuiste.lon, radio: 350 });
+    if (mira && z >= 9.6) { if (focos.length && entre(fuiste, miraste) < 170 && miraste.radio < 560) focos[0].radio = Math.max(350, Math.round(miraste.radio)); else focos.push({ lat: miraste.lat, lon: miraste.lon, radio: Math.round(Math.min(14000, Math.max(300, miraste.radio))) }); }
+    const lineas = v ? (v.espera ? [v.espera.t] : []).map(x => ({ n: x.ruta, hacia: x.hacia, cod: x.cod })) : E.vista === "rutas" ? lineasDeRutas() : []; lineasVivas = lineas.map(x => x.n);
+    const fijos = v ? (v.espera ? (v.espera.antes ? [v.espera.t.cod] : [v.espera.t.codBaja, v.espera.t.cod]) : []).filter(Boolean) : (vivoDe && vivoDe.cods) || [];
+    if (!focos.length && !fijos.length && !lineas.length) { E.vivo.parar(); vivoEst = "lejos"; return chipVivo(); }
+    if (!E.vivo.cuantas() && vivoEst !== "nada") { vivoEst = "va"; chipVivo(); }
+    E.vivo.mirar({ focos, lineas, fijos, siempre: !!v, seguido: !v && !!vivoDe && !!vivoDe.seguido, listo: alLlegar });
+  }
+  /* las líneas de la ruta que elegiste, y de las otras opciones: hasta tres. Planeando para otra hora no se miran (las de ahora no sirven) */
+  function lineasDeRutas() {
+    const ops = opciones(), act = ops[E.op], l = [], ya = new Set(); if (!act || !act.tramos || E.hora != null) return l;
+    [act].concat(ops).forEach(o => (o.tramos || []).forEach(t => { const k = t.ruta + "|" + t.hacia; if (t.tipo === "bus" && t.cod && l.length < 3 && !ya.has(k)) { ya.add(k); l.push({ n: t.ruta, hacia: t.hacia, cod: t.cod }); } })); return l;
+  }
+  /* contestó red.cl (cada pocos segundos): r, lo que dijo de cada paradero · l, las micros y dónde van ahora · falla, si no se pudo */
+  function alLlegar(r, l, falla) {
+    if (!caja || !E.mapa) return; vivoEst = l.length ? "si" : falla || "nada"; chipVivo(); const v = E.viaje; if (vivoDe && vivoDe.listo && !v) vivoDe.listo(r, l, falla);
+    if (!v && E.vista === "rutas") { const q = E.hora == null && microDe(opciones()[E.op]); if (q) ponerVivo(q)(r, l, falla); } if (v) avisosDelViaje(r, l, falla); if (E.arriba) pintarArriba();
   }
   function chipVivo() {
-    const c = caja && $r(".rt-chipvivo"), enRutas = E.vista === "rutas"; if (!c) return; c.hidden = !(E.vista === "inicio" || enRutas) || !!E.viaje || !cercaEst; if (c.hidden) return; const n = E.vivo ? E.vivo.cuantas() : 0, cuales = lineasVivas.slice(0, -1).join(", ") + (lineasVivas.length > 1 ? " y " : "") + lineasVivas.slice(-1);
-    const t = (enRutas && { si: "● " + n + (n === 1 ? " micro" : " micros") + " en vivo: " + cuales, nada: "Ninguna " + cuales.replace(/ y ([^ ]*)$/, " ni $1") + " en la calle ahora" }[cercaEst]) || { si: "● " + n + (n === 1 ? " micro" : " micros") + " en vivo" + (E.mapa.getZoom() < 12.8 ? " en el mapa" : " por aquí"), va: "Buscando micros en vivo…", lejos: "Acércate para ver las micros en vivo", nada: "Ninguna micro en vivo por aquí ahora", no: "Micros en vivo: apagadas", sin: "Entra a tu cuenta para ver las micros en vivo", viejo: "Actualiza Aló! para ver las micros en vivo" }[cercaEst] || "red.cl no contesta: sin micros en vivo por ahora";
-    if (c.textContent !== t) c.textContent = t; c.classList.toggle("si", cercaEst === "si");
+    const c = caja && $r(".rt-chipvivo"), enRutas = E.vista === "rutas"; if (!c) return; c.hidden = !(E.vista === "inicio" || enRutas) || !!E.viaje || !vivoEst; if (c.hidden) return;
+    const cuales = lineasVivas.slice(0, -1).join(", ") + (lineasVivas.length > 1 ? " y " : "") + lineasVivas.slice(-1), deMias = enRutas && cuales, b = E.mapa.getBounds(), n = !E.vivo ? 0 : deMias ? E.vivo.cuantas(true) : E.vivo.lista().filter(x => b.contains([x.lon, x.lat])).length, est = vivoEst === "si" && !n ? "nada" : vivoEst;
+    const t = (deMias && { si: "● " + n + (n === 1 ? " micro" : " micros") + " en vivo: " + cuales, nada: "Ninguna " + cuales.replace(/ y ([^ ]*)$/, " ni $1") + " en la calle ahora" }[est]) || { si: "● " + n + (n === 1 ? " micro" : " micros") + " en vivo" + (E.mapa.getZoom() < 12.8 ? " en el mapa" : " por aquí") + " ›", va: "Buscando micros en vivo…", lejos: "Acércate para ver las micros en vivo", nada: "Ninguna micro en vivo por aquí ahora", no: "Micros en vivo apagadas · toca para prenderlas", apk: "Falta la app nueva para ver las micros · toca aquí", sin: "Entra a tu cuenta para ver las micros en vivo", viejo: "Actualiza Aló! para ver las micros en vivo" }[est] || (navigator.onLine === false ? "Sin internet: no se ven las micros en vivo" : "red.cl no contesta: sin micros en vivo por ahora");
+    if (c.textContent !== t) c.textContent = t; c.classList.toggle("si", est === "si");
+  }
+  /* tocar la ficha NO las apaga (en la 0.9.12.2 sí, y para siempre: así se perdían). Muestra cuáles hay cerca */
+  function tocarChip() {
+    if (vivoEst === "lejos") return E.mapa.easeTo({ zoom: 12, duration: 500 }); if (vivoEst === "no") { mio.set("vivoApagado", false); vivoEst = "va"; chipVivo(); return verMicros(true); }
+    if (vivoEst === "apk") { const u = "https://nekrooslkkk.github.io/alo/descargas/Alo.apk"; return window.AloAndroid && window.AloAndroid.abrirFuera ? window.AloAndroid.abrirFuera(u) : window.open(u); }
+    if (E.vista === "rutas" && lineasVivas.length) { const o = opciones()[E.op], l = E.vivo.lista().filter(x => x.mia).map(x => [x.lon, x.lat]); return l.length && o ? encuadrar(l.concat(lineasDe(o).reduce((a, f) => a.concat(f.geometry.coordinates), []))) : undefined; }
+    verCerca();
+  }
+  /* «¿pasó una y no salió?»: lo que hace falta para saber por qué, listo para pegar. Nada se manda solo, y no dice dónde estás: solo los paraderos que se miraron */
+  function faltoUna() {
+    const ps = E.vivo.paraderos(), ya = Date.now(), l = E.vivo.lista(), d = E.vivo.demora(), malas = ps.filter(p => p.falla), t = ["Aló! " + VERSION + " · micros en vivo · " + new Date().toLocaleString("es-CL"), "Pregunta " + E.vivo.como() + " · " + ps.length + " paraderos, " + ps.filter(p => p.visto).length + " contestaron" + (malas.length ? ", " + malas.length + " fallaron (" + malas[0].falla + ")" : "") + " · la última respuesta, hace " + Math.round((ya - Math.max(0, ...ps.map(p => p.visto || 0))) / 1000) + " s", "Paraderos: " + ps.map(p => p.c).join(" "), "En el mapa: " + (l.map(b => b.n + " " + b.pat + " (hace " + b.hace + " s)").slice(0, 40).join(", ") || "ninguna"), "Demora del GPS: " + d.segundos + " s (" + d.medidas + " medidas)"].join("\n");
+    const listo = () => aviso("Copiado. Pégaselo a Claude y dile qué número pasó: con eso se ve por qué."); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(listo, () => copiarViejo(t, listo)); else copiarViejo(t, listo);
+  }
+  function copiarViejo(t, listo) { const a = docDe(caja).createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;opacity:0"; caja.appendChild(a); a.select(); try { docDe(caja).execCommand("copy"); listo(); } catch (e) { aviso("No se pudo copiar."); } a.remove(); }
+  /* las que andan cerca, de la más próxima a la más lejos: tocas una y el mapa va a buscarla */
+  function verCerca() {
+    entrar("cerca", verCerca); quitarGlobo(); E.vista = "lugar"; E.lugar = null; const yo = miLugar(), aTi = yo && entre(yo, loQueSeVe()) < 2500;
+    const c = cuerpo(`<div class="rt-ficha"><h3>Micros cerca de ${aTi ? "ti" : "donde miras"}</h3><ul class="rt-cerca"><li class="nada">Buscando…</li></ul><p class="rt-pie">El GPS de cada micro llega cada 30 segundos. Entre uno y otro, Aló! calcula por dónde va: puede errar unos 100 metros. <button type="button" class="rt-link" data-falto>¿Pasó una y no salió?</button> · <button type="button" class="rt-link" data-apaga>Apagar las micros en vivo</button></p></div>`, { cods: [], seguido: true, listo: (r, l, falla) => {
+      const u = $r(".rt-cerca"); if (!u || Date.now() - (u._dedo || 0) < 900) return; /* que no se te mueva justo bajo el dedo */ const d = (aTi && miLugar()) || loQueSeVe(), x = l.map(b => Object.assign(b, { d: entre(b, d) })).filter(b => b.d < 2500).sort((p, q) => p.d - q.d).slice(0, 16);
+      const va = b => { const g = Math.atan2((d.lon - b.lon) * DX, (d.lat - b.lat) * DY) * 180 / Math.PI, f = Math.abs((g - b.giro + 540) % 360 - 180); return b.d < 110 ? "pasando por aquí" : f < 75 ? "viene hacia acá" : f > 105 ? "se aleja" : "va pasando"; };
+      const h = x.map(b => `<li><button type="button" data-pat="${esc(b.pat)}"><em class="rt-linea" style="background:${b.color};color:${b.texto}">${esc(b.n)}</em><span><b>hacia ${esc(b.hacia)}</b><small>${va(b)} · ${esc(b.pat)}</small></span><b>${b.d < 40 ? "aquí" : MicrosVivo.lejos(b.d)}</b></button></li>`).join("") || `<li class="nada">${falla ? "red.cl no contesta ahora. Se sigue intentando." : "Ninguna a menos de 2 kilómetros, según red.cl."}</li>`; if (u._h !== h) { u._h = h; u.innerHTML = h; }
+    } });
+    if (!c) return; $(".rt-cerca", c).onpointerdown = ev => { ev.currentTarget._dedo = Date.now(); }; c.onclick = e => {
+      if (e.target.closest("[data-falto]")) return faltoUna();
+      if (e.target.closest("[data-apaga]")) { mio.set("vivoApagado", true); quitarGlobo(); atras(); return verMicros(true); }
+      const b = e.target.closest("[data-pat]"), v = b && E.vivo.una(b.dataset.pat); if (!v) return; const x = E.vivo.lista().find(y => y.pat === b.dataset.pat); E.sigo = false; E.mapa.easeTo({ center: v.p, zoom: Math.max(16, E.mapa.getZoom()), offset: esMovil() ? [0, -110] : [190, 0], duration: 500 }); verMicro(x, v);
+    };
   }
   /* 0.9.9 · volver UN paso. Cada pantalla se anota con lo que hace falta para mostrarla igual; antes «volver» borraba el viaje entero */
   function entrar(k, f) { if (E.volviendo) return; const u = E.pila[E.pila.length - 1]; if (u && u.k === k) u.f = f; else E.pila.push({ k, f }); if (E.pila.length > 30) E.pila.shift(); }
@@ -372,9 +417,9 @@ const Rutas = (() => {
 
   const enLugar = ev => E.mapa.getLayer("lugares") && E.mapa.queryRenderedFeatures([[ev.point.x - 6, ev.point.y - 6], [ev.point.x + 6, ev.point.y + 6]], { layers: ["lugares"] })[0];
   /* tocaste una micro que va andando */
-  function verMicro(b) {
-    quitarGlobo(); const n = nodo(`<div class="rt-globo"><b><em class="rt-linea" style="background:${b.color};color:${b.texto}">${esc(b.n)}</em> hacia ${esc(b.hacia)}</b><small>Patente ${esc(b.pat)} · ${MicrosVivo.lejos(b.m)} de ${esc(b.en)}</small><button type="button" data-g="arriba">🚌 Voy en esta micro</button>${E.viaje ? "" : '<button type="button" data-g="rec">Ver todo el recorrido</button>'}</div>`);
-    globo = new maplibregl.Popup({ closeButton: false, offset: 16, maxWidth: "240px", className: "rt-pop" }).setLngLat([b.lon, b.lat]).setDOMContent(n).addTo(E.mapa);
+  function verMicro(b, v) {
+    if (!b) return; quitarGlobo(); const n = nodo(`<div class="rt-globo"><b><em class="rt-linea" style="background:${b.color};color:${b.texto}">${esc(b.n)}</em> hacia ${esc(b.hacia)}</b><small>Patente ${esc(b.pat)} · ${b.m > 60 ? MicrosVivo.lejos(b.m) + " de " : "pasando por "}${esc(b.en)}</small><small class="rt-hace">Su GPS es de hace ${Math.max(5, Math.round(b.hace / 5) * 5)} s: se calcula dónde va</small><button type="button" data-g="arriba">🚌 Voy en esta micro</button>${E.viaje ? "" : '<button type="button" data-g="rec">Ver todo el recorrido</button>'}</div>`);
+    globo = new maplibregl.Popup({ closeButton: false, offset: 16, maxWidth: "240px", className: "rt-pop" }).setLngLat([b.lon, b.lat]).setDOMContent(n).addTo(E.mapa); if (v) v.globo = globo;
     n.onclick = async e => { const q = e.target.closest("[data-g]"); if (!q) return; if (q.dataset.g === "arriba") { quitarGlobo(); return subirse(b, true); } const l = await pedir("buscar", { q: b.n }), x = l.find(y => y.tipo === "recorrido" && y.ruta === b.n); quitarGlobo(); if (x) verRecorrido(x.i, b.hacia); };
   }
 
@@ -413,7 +458,7 @@ const Rutas = (() => {
     const m = y => (y.v && y.v.micros[0] ? (y.v.micros[0].max ? (y.v.micros[0].min + y.v.micros[0].max) / 2 : y.v.micros[0].min + 5) + y.v.micros[0].m / 1e5 : y.v && y.v.aviso ? 900 : 500 + (y.x.cada || 9e4) / 600);
     return l.sort((a, b) => m(a) - m(b)).map(({ x, v }) => { const a = v && v.micros[0], z = v && v.micros[1]; return `<li${a ? ' class="viva"' : ""}><em class="rt-linea" style="background:${x.color};color:${x.texto}">${esc(x.n)}</em><span>${esc(x.hacia)}${a ? `<small>${MicrosVivo.lejos(a.m)} · ${esc(a.pat)}${z ? " · la otra, en " + MicrosVivo.llega(z) : ""}</small>` : v && v.aviso ? `<small class="ojo">${esc(v.aviso)}</small>` : ""}</span><b>${a ? MicrosVivo.llega(a) : d && !d.falla && hay.size && v ? "no viene ninguna" : x.cada ? "cada " + dura(x.cada) : "ahora no pasa"}</b></li>`; }).join("");
   }
-  const pieVivo = (r, falla) => (r && !falla ? "● En vivo, de red.cl. Se actualiza solo cada 15 segundos." : falla === "sin" ? "Entra a tu servidor de Aló! para ver las micros en vivo. Esto es la frecuencia oficial." : falla === "viejo" ? "Tu servidor se está poniendo al día: en un rato salen las micros en vivo." : falla ? "red.cl no está dando los datos en vivo ahora. Esto es la frecuencia oficial." : "Preguntando qué viene…");
+  const pieVivo = (r, falla) => (r && !falla ? "● En vivo, de red.cl. Se actualiza solo." : falla === "sin" ? "Entra a tu servidor de Aló! para ver las micros en vivo. Esto es la frecuencia oficial." : falla === "viejo" ? "Tu servidor se está poniendo al día: en un rato salen las micros en vivo." : falla ? "red.cl no está dando los datos en vivo ahora. Esto es la frecuencia oficial." : "Preguntando qué viene…");
   const conViaje = () => (E.B ? `<div class="rt-enviaje"><small>Tu viaje a <b>${esc(E.B.nom)}</b></small><button type="button" class="rt-link" data-l="volver">Volver al viaje</button></div>` : "");
   const alViaje = () => { while (E.pila.length && E.pila[E.pila.length - 1].k !== "rutas") E.pila.pop(); if (E.pila.length) volverA(); else viajar(); };
   async function verParadero(s) {
@@ -422,7 +467,7 @@ const Rutas = (() => {
     const c = cuerpo(`<div class="rt-ficha"><h3>${esc(l.nom)}</h3><p>${p.cod ? "Paradero " + esc(p.cod) : "Estación"} · lo que pasa a esta hora</p>${conViaje()}<div class="rt-bts"><button type="button" class="btn-aero" data-l="ir">${glifo("g-flecha", "")} Cómo llegar</button><button type="button" class="btn" data-l="mandar">${glifo("g-enviar", "")} Mandar</button></div>
       <ul class="rt-horas">${filasVivas(p) || "<li>No hay datos de este paradero.</li>"}</ul><p class="rt-pie rt-envivo">${p.tipo ? "Es la frecuencia oficial de la línea." : pieVivo()}</p></div>`, p.tipo || !p.cod ? null : { cods: [p.cod], listo: (r, b, falla) => { const u = $r(".rt-horas"); if (!u) return; u.innerHTML = filasVivas(p, r); const q = $r(".rt-envivo"); q.textContent = pieVivo(r, falla); q.classList.toggle("si", !!r && !falla);
       /* la primera vez se abre un poco, para que veas la que viene (si no te moviste ya) */
-      const z = b.slice().sort((x, y) => x.m - y.m)[0]; if (z && z.m < 3500 && !p.visto) { p.visto = true; const m = E.mapa.getCenter(); if (Math.hypot((m.lng - p.lon) * DX, (m.lat - p.lat) * DY) < 60) encuadrar([[p.lon, p.lat], [z.lon, z.lat]]); } } });
+      const y = r && r[p.cod], prox = y && !y.falla && (y.servicios || []).reduce((a, x) => a.concat(x.micros), []).sort((x, w) => x.m - w.m)[0], z = prox && b.find(x => x.pat === prox.pat); if (z && prox.m < 3500 && !p.visto) { p.visto = true; const m = E.mapa.getCenter(); if (Math.hypot((m.lng - p.lon) * DX, (m.lat - p.lat) * DY) < 60) encuadrar([[p.lon, p.lat], [z.lon, z.lat]]); } } });
     if (!c) return; c.onclick = e => { const b = e.target.closest("[data-l]"); if (!b) return; if (b.dataset.l === "mandar") return mandar(l); if (b.dataset.l === "volver") return alViaje(); irA(l); };
   }
   async function verRecorrido(i, hacia) {
@@ -532,8 +577,8 @@ const Rutas = (() => {
       ${E.A && (E.modo === "micro" || mj) ? `<div class="rt-medios" role="group" aria-label="En qué quieres ir">${MEDIOS.map(([m, t]) => `<button type="button" data-medio="${m}" aria-pressed="${misMedios().includes(m)}">${t}</button>`).join("")}${(E.sinEstas || []).map(x => `<button type="button" class="sin" data-con="${esc(x)}" title="Volver a considerarla">Sin la ${esc(x)} ✕</button>`).join("")}</div>` : ""}
       ${!E.A ? '<p class="rt-ayuda">No sé dónde estás. Toca «¿Desde dónde?» y escribe una dirección, o toca el punto en el mapa.</p>' : !r ? '<div class="rt-calcula"><span class="vista-progreso lenta"><i></i></span><small>Buscando el mejor camino…</small></div>' : r.error ? `<p class="rt-ayuda">${E.cerca < 160 ? "Ya estás ahí: queda a unos " + Math.max(10, Math.round(E.cerca / 10) * 10) + " metros." : r.error === "al-lado" ? "Está tan cerca que para tomar la micro caminarías más que yendo a pie." : r.error === "no-hay" ? (misMedios().length < 3 || (E.sinEstas || []).length ? "Con lo que elegiste arriba no hay forma de llegar a esa hora. Prende otro medio." : "No hay forma de llegar así a esa hora.") : r.error === "origen" || r.error === "destino" ? "No hay una calle cerca del " + r.error + "." : "No se pudo calcular: " + esc(r.error)}</p>` : r.ops.map((o, i) => tarjeta(o, i, inicio, r)).join("")}
       ${r && r.ops && E.modo === "micro" ? '<div class="rt-bts rt-masf"><button type="button" class="btn" data-l="mas">Más formas de ir</button></div>' : mj && E.res.micro && (E.res.micro.ops || []).length > 1 ? `<div class="rt-bts rt-masf"><button type="button" class="btn" data-modo="micro">Ver las ${E.res.micro.ops.length} formas en micro y Metro</button></div>` : ""}
-      ${r && r.ops ? `<p class="rt-pie">${E.modo === "micro" ? "Horarios y frecuencias oficiales de un día laboral (Red, " + esc((E.info.feed || "").split(".")[0]) + ")" + (k.dia >= 5 ? ": el fin de semana pasan menos" : "") + ". " + (E.info.precios ? "Precios revisados el " + E.info.precios.revisado.split("-").reverse().join("-") + "." : "") : E.modo === "auto" ? "El tiempo cuenta el taco normal de esa hora, no el de este minuto. Respeta sentidos, giros prohibidos, calles privadas y las que cierran por horario." : ""}</p>` : ""}`, true);
-    if (!c) return; microsDelViaje();
+      ${r && r.ops ? `<p class="rt-pie">${E.modo === "micro" ? "Horarios y frecuencias oficiales de un día laboral (Red, " + esc((E.info.feed || "").split(".")[0]) + ")" + (k.dia >= 5 ? ": el fin de semana pasan menos" : "") + ". " + (E.info.precios ? "Precios revisados el " + E.info.precios.revisado.split("-").reverse().join("-") + "." : "") : E.modo === "auto" ? "El tiempo cuenta el taco normal de esa hora, no el de este minuto. Respeta sentidos, giros prohibidos, calles privadas y las que cierran por horario." : ""}</p>` : ""}`);
+    if (!c) return; verMicros(true);
     c.onclick = e => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
       if (d.modo) { E.modo = d.modo; mio.set("como", E.modo); E.op = 0; E.abierta = -1; pintarRutas(true); }
@@ -591,7 +636,7 @@ const Rutas = (() => {
   function parar() {
     if (!E.viaje) return;
     if (E.viaje.luz) E.viaje.luz.release().catch(() => {});
-    E.viaje = null; E.visto = null; E.sigo = false; Copiloto.parar(); queLaCuide(false); if (E.vivo) E.vivo.parar(); bajarse();
+    E.viaje = null; E.visto = null; E.sigo = false; Copiloto.parar(); queLaCuide(false); bajarse(); fuiste = null; verMicros(true);
     if (caja) { caja.classList.remove("viajando"); $r(".rt-guia").hidden = true; $r(".rt-centrar").hidden = true; if (E.mapa) { E.mapa.easeTo({ bearing: 0, pitch: 0, duration: 400 }); E.brujula(); } }
   }
   /* la voz de Aló! (js/mapa/copiloto.js): claves de frases grabadas, y el nombre de la calle por si quieres oírlo */
@@ -603,15 +648,16 @@ const Rutas = (() => {
     /* el aviso que queda fuera de Aló!, con lo mismo que dice la tarjeta */
     Copiloto.avisar({ titulo: h.texto, texto: (d > 15 ? "En " + largo(d) : "Ahora") + " · llegas a las " + reloj(ahora().min * 60 + falta) + (E.viaje.vivo ? " · " + E.viaje.vivo : ""), que: h.que });
   }
-  /* la micro que te toca ahora: se ve venir en el mapa y dice cuánto le falta */
+  /* la micro que te toca ahora: se ve venir en el mapa y dice cuánto le falta. Las demás que pasen cerca también se ven (mirarMicros) */
   function vivoDelViaje(mm) {
-    const v = E.viaje; if (!v || !v.op.tramos || !E.vivo) return; const q = v.hitos.find(h => h.tramo && h.tramo.tipo === "bus" && h.tramo.cod && v.ac[h.f] > mm + 60);
-    if (!q) { v.vivo = ""; return E.vivo.parar(); } const t = q.tramo, antes = !E.arriba && v.ac[q.i] > mm - 90; /* parado en el paradero también la estás esperando */ if (v.mira === t.cod + antes) return; v.mira = t.cod + antes; v.vivo = "";
-    /* esperándola, se pregunta en tu paradero; ya arriba, en el que te bajas: si no, la micro desaparece apenas pasa el tuyo */
-    E.vivo.mirar({ cods: antes ? [t.cod] : [t.codBaja, t.cod].filter(Boolean), solo: t.ruta, hacia: t.hacia, siempre: true, listo: (r, b, falla) => {
-      if (E.viaje !== v) return; v.vivo = falla || !antes ? "" : textoVivo({ t, pie: 0 }, r); if (v.guia) guia(v.guia);
-      if (antes && b.length) { const x = b.slice().sort((p, q) => p.m - q.m)[0], k = "viene" + t.cod; if (x.m < 1300 && !v.dicho.has(k)) { v.dicho.add(k); hablar([x.m < 450 ? "cerca" : "viene"]); Copiloto.avisar({ titulo: "Ya viene tu " + t.ruta, texto: "Está " + MicrosVivo.lejos(x.m) + " · patente " + x.pat, que: "entrar", alerta: true }); } }
-      if (E.arriba) pintarArriba(); } });
+    const v = E.viaje; if (!v || !E.vivo) return; const q = v.op.tramos && v.hitos.find(h => h.tramo && h.tramo.tipo === "bus" && h.tramo.cod && v.ac[h.f] > mm + 60);
+    const t = q && q.tramo, antes = !!q && !E.arriba && v.ac[q.i] > mm - 90; /* parado en el paradero también la estás esperando */ const k = q ? t.cod + antes : "nada"; if (v.mira === k) return; v.mira = k; v.espera = q ? { t, antes } : null; v.vivo = "";
+    verMicros(true); /* esperándola, se pregunta en tu paradero; ya arriba, en el que te bajas: si no, la micro desaparece apenas pasa el tuyo */
+  }
+  function avisosDelViaje(r, l, falla) {
+    const v = E.viaje, w = v && v.espera; if (!w) return; const t = w.t; v.vivo = falla || !w.antes ? "" : textoVivo({ t, pie: 0 }, r); if (v.guia) guia(v.guia); if (!w.antes) return;
+    const d = r && r[t.cod], x = d && !d.falla && (d.servicios || []).filter(y => y.n.toLowerCase() === t.ruta.toLowerCase()).reduce((a, y) => a.concat(y.micros), []).sort((p, q) => p.m - q.m)[0], k = "viene" + t.cod; if (!x || x.m >= 1500 || v.dicho.has(k)) return;
+    v.dicho.add(k); hablar([x.m < 600 ? "cerca" : "viene"]); Copiloto.avisar({ titulo: "Ya viene tu " + t.ruta, texto: "Está " + MicrosVivo.lejos(x.m) + " · patente " + x.pat, que: "entrar", alerta: true });
   }
   /* hacia dónde apunta el celu (la brújula), para cuando estás parado y el GPS no sabe */
   function brujulaDelCelu() {
@@ -632,10 +678,10 @@ const Rutas = (() => {
   /* se nota solo: te mueves por el recorrido, más rápido que caminando, dos veces seguidas. La patente es la de la micro en vivo que va contigo */
   function notarQueSubiste(v, y, mm) {
     if (E.arriba || !v.op.tramos) return; const h = v.hitos.find(q => q.tramo && (q.tramo.tipo === "bus" || q.tramo.tipo === "colectivo") && mm > v.ac[q.i] + 40 && mm < v.ac[q.f] - 80); if (!h || !(y.vel > 3.4)) { v.rapido = 0; return; }
-    if ((v.rapido = (v.rapido || 0) + 1) < 3 || v.noArriba === h) return; const t = h.tramo, b = masCerca(y, t.ruta, 420);
+    if ((v.rapido = (v.rapido || 0) + 1) < 3 || v.noArriba === h) return; const t = h.tramo, b = masCerca(y, t.ruta, 420, t.hacia);
     subirse(b || { n: t.ruta, hacia: t.hacia, color: t.color, texto: t.texto, pat: "" }, false, h);
   }
-  const masCerca = (y, n, tope) => { let r = null, m = tope; (E.vivo ? E.vivo.donde() : []).forEach(x => { if (n && x.n !== n) return; const d = Math.hypot((x.p[0] - y.lon) * DX, (x.p[1] - y.lat) * DY); if (d < m) { m = d; r = x.b; } }); return r; };
+  const masCerca = (y, n, tope, hacia) => { let r = null, m = tope; (E.vivo ? E.vivo.donde() : []).forEach(x => { if (n && x.n !== n || hacia && !x.b.mia && x.b.hacia !== hacia) return; const d = Math.hypot((x.p[0] - y.lon) * DX, (x.p[1] - y.lat) * DY); if (d < m) { m = d; r = x.b; } }); return r; };
   function subirse(b, aMano, hito) {
     bajarse(); E.arriba = { b, hito, t: Date.now(), sig: null }; const v = E.viaje; if (v) hablar(["arriba"]); if (aMano && !E.viaje) seguirme(true);
     const c = $r(".rt-arriba"); c.hidden = false; caja.classList.add("arriba"); c.innerHTML = `<canvas class="rt-3d" aria-label="La micro en 3D: gírala con el dedo"></canvas><div class="rt-ar"><b><em class="rt-linea" style="background:${b.color};color:${b.texto}">${esc(b.n)}</em> <span>hacia ${esc(b.hacia || "")}</span></b><div class="rt-datos"><span><b class="rt-kmh">–</b><small>km/h</small></span><span><b class="rt-pat">${esc(b.pat || "–")}</b><small>patente</small></span><span><b class="rt-quedan">–</b><small>paraderos</small></span></div><ol class="rt-sig"></ol></div><div class="rt-arbts"><button type="button" class="btn" data-ar="no">${hito && !aMano ? "No voy en micro" : "Me bajé"}</button></div>`;
@@ -645,8 +691,9 @@ const Rutas = (() => {
   function bajarse() { if (E.micro3d) { E.micro3d.soltar(); E.micro3d = null; } E.arriba = null; if (!caja) return; caja.classList.remove("arriba"); const c = $r(".rt-arriba"); if (c && !c.hidden) { c.hidden = true; c.innerHTML = ""; } }
   async function enLaMicro(y) {
     const a = E.arriba; if (!a) return; a.kmh = Math.max(0, Math.round((y.vel || 0) * 3.6)); if (E.micro3d) E.micro3d.velocidad(a.kmh);
-    if (!a.b.pat) { const b = masCerca(y, a.b.n, 260); if (b) { a.b.pat = b.pat; } }
+    if (!a.b.pat) { const b = masCerca(y, a.b.n, 260, a.b.hacia); if (b) { a.b.pat = b.pat; } }
     if (!a.cuando || Date.now() - a.cuando > 4000) { a.cuando = Date.now(); const s = await pedir("siguientes", { n: a.b.n, hacia: a.b.hacia, lat: y.lat, lon: y.lon, baja: a.hito ? a.hito.tramo.codBaja : "" }).catch(() => null); if (E.arriba !== a) return; a.sig = s; }
+    if (a.b.pat && E.vivo && y.vel > 1.5 && (y.margen || 99) < 40) E.vivo.aprender(a.b.pat, y.lon, y.lat, y.t || Date.now()); /* tu GPS le enseña a Aló! cuánto se atrasa el de las micros */
     pintarArriba();
     /* llegaste a donde te bajabas, o caminas hace rato: ya no vas arriba */
     const v = E.viaje; if (v && a.hito && v.en >= a.hito.f - 1) return bajarse(); a.lento = y.vel < 1.8 && a.sig && a.sig.lejos > 70 ? (a.lento || Date.now()) : 0; if (a.lento && Date.now() - a.lento > 40000) bajarse();
@@ -680,11 +727,12 @@ const Rutas = (() => {
   }
 
   /* ---------- dónde estoy ---------- */
-  const permiso = async () => { try { return (await navigator.permissions.query({ name: "geolocation" })).state === "granted"; } catch (e) { return false; } };
+  /* adentro de la app de Android el navegador no sabe decirlo: se pide, y Android contesta (o pregunta, la primera vez). Si dijiste que no, no se insiste al abrir */
+  const permiso = async () => { if (mio.get("gpsNo", false)) return false; if (window.AloAndroid || esMovil()) return true; try { return (await navigator.permissions.query({ name: "geolocation" })).state === "granted"; } catch (e) { return false; } };
   const dondeEstoy = () => new Promise((si, no) => { if (E.yo && Date.now() - (E.yo.t || 0) < 30000) return si(E.yo); /* recién lo supimos: no se pregunta de nuevo */ if (!navigator.geolocation) return no(new Error("sin ubicación")); navigator.geolocation.getCurrentPosition(p => { E.yo = { lat: p.coords.latitude, lon: p.coords.longitude, margen: p.coords.accuracy, t: Date.now() }; si(E.yo); }, no, { enableHighAccuracy: true, timeout: 9000, maximumAge: 20000 }); });
-  function seguirme(centrar) {
+  function seguirme(centrar, alAbrir) {
     if (!navigator.geolocation) return aviso("Este equipo no sabe dónde está. Escribe tu dirección o toca el mapa.");
-    E.sigo = centrar; let una = centrar; if (centrar && !E.viaje) brujulaDelCelu(); if (caja && E.viaje) $r(".rt-centrar").hidden = true;
+    E.sigo = centrar; let una = centrar || !!alAbrir; if (centrar && !E.viaje) brujulaDelCelu(); if (caja && E.viaje) $r(".rt-centrar").hidden = true;
     if (centrar && E.yo) { E.mapa.easeTo({ center: [E.yo.lon, E.yo.lat], zoom: Math.max(15.5, E.mapa.getZoom()) }); una = false; }
     if (E.ojo) return;
     const llego = p => {
@@ -695,12 +743,13 @@ const Rutas = (() => {
       E.yo = y; if (!marcas.yo) marcas.yo = new maplibregl.Marker({ element: nodo('<span class="rt-marca yo"><u></u><i></i></span>'), rotationAlignment: "map", pitchAlignment: "map" }).setLngLat([y.lon, y.lat]).addTo(E.mapa);
       if (E.viaje) return avanzar(y);
       marcas.yo.setLngLat([y.lon, y.lat]); if (y.vel > 1.2) girarYo(y.rumbo);
-      if (una) { una = false; if (cubre(y)) E.mapa.easeTo({ center: [y.lon, y.lat], zoom: 15.5 }); else aviso("Estás fuera de la Región Metropolitana: por ahora el mapa llega hasta ahí."); }
-      if (E.arriba) enLaMicro(y);
+      if (!mio.get("gpsSi", false)) { mio.set("gpsSi", true); mio.set("gpsNo", false); }
+      if (una) { una = false; if (!centrar && E.tocado) { /* ya estabas mirando otra cosa: no se te mueve el mapa */ } else if (cubre(y)) E.mapa.easeTo({ center: [y.lon, y.lat], zoom: 15.5, offset: esMovil() ? [0, -110] : [190, 0], duration: centrar ? 600 : 0 }, { alAbrir: !centrar }); else if (centrar) aviso("Estás fuera de la Región Metropolitana: por ahora el mapa llega hasta ahí."); }
+      if (E.arriba) enLaMicro(y); if (!fuiste || entre(y, fuiste) > 70) verMicros(); /* te moviste: hay otras micros cerca */
     };
     window.AloFinViaje = () => { parar(); if (E.vista === "rutas") pintarRutas(true); };
     window.AloGps = (la, lo, ac, ve, ru) => { E.nativo = Date.now(); llego({ coords: { latitude: la, longitude: lo, accuracy: ac, speed: ve < 0 ? null : ve, heading: ru < 0 ? null : ru } }); };
-    E.ojo = navigator.geolocation.watchPosition(p => { if (E.nativo && Date.now() - E.nativo < 6000) return; llego(p); }, e => { E.ojo = 0; if (centrar) aviso(e.code === 1 ? "No diste el permiso de ubicación. Puedes escribir tu dirección o tocar el mapa." : "No se pudo saber dónde estás."); }, { enableHighAccuracy: true, maximumAge: 2000 });
+    E.ojo = navigator.geolocation.watchPosition(p => { if (E.nativo && Date.now() - E.nativo < 6000) return; llego(p); }, e => { E.ojo = 0; if (e.code === 1) mio.set("gpsNo", true); if (centrar) aviso(e.code === 1 ? "No diste el permiso de ubicación. Puedes escribir tu dirección o tocar el mapa." : "No se pudo saber dónde estás."); }, { enableHighAccuracy: true, maximumAge: 2000 });
   }
   function aviso(t) { if (!caja) return; const a = $r(".rt-aviso") || caja.appendChild(nodo('<div class="rt-aviso" role="status"></div>')); a.textContent = t; clearTimeout(a._t); a._t = setTimeout(() => a.remove(), 5200); }
 

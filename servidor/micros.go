@@ -31,6 +31,7 @@ var (
 )
 
 const microsFresco = 12 * time.Second
+const microsFallo = 2500 * time.Millisecond // lo que falló se vuelve a intentar pronto
 
 type Micro struct {
 	M   int    `json:"m"`             // a cuántos metros viene
@@ -190,7 +191,7 @@ func (m *Micros) paradero(ctx context.Context, cod string) ParaderoVivo {
 	m.mu.Unlock()
 	g.mu.Lock() // los que preguntan por el mismo paradero esperan la misma respuesta
 	defer g.mu.Unlock()
-	if time.Since(g.cuando) < microsFresco {
+	if t := time.Since(g.cuando); t < microsFallo || (t < microsFresco && g.p.Falla == "") {
 		return g.p
 	}
 	select {

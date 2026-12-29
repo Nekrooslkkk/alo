@@ -32,6 +32,18 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.12.3 · 29 dic 2026 · Claude (reportado por Vicente: «pasó una micro adelante mío y no se vio»)
+Reproducido con lo que red.cl contestó de verdad una noche (`test/fijas/micros`). Eran cinco cosas a la vez:
+- **Se preguntaba en los paraderos equivocados.** red.cl dice las dos micros que VIENEN a cada paradero; la que pasa frente a ti ya no viene al tuyo. Parado en La Moneda se veía 1 de cada 7
+  de las que andaban a menos de 200 m. → `hilo.js ▸ vigilar`: de cada línea, un paradero más adelante (y otro de repuesto).
+- **Se dibujaban 200 m atrás.** El GPS sale cada 30 s y llega unos 15 después, y en cada consulta la micro volvía a donde estaba. → `vivo.js ▸ Rastro`: anda a su velocidad de verdad.
+- **Tocar la ficha «● 10 micros en vivo» las apagaba para siempre,** y con una ruta puesta ni lo decía. → Muestra la lista. El apagado viejo se olvida (`rutas.sinVivo` ya no se lee).
+- **Con una ruta puesta solo existían las de tu ruta.** → Un solo lugar decide qué se mira, en cualquier pantalla (`rutas.js ▸ mirarMicros`).
+- **El mapa abría en el último lugar que miraste.** Adentro de la app de Android el navegador no sabe decir si diste permiso de ubicación. → Se pide, y Android contesta.
+- **Dos paraderos la ponían en dos partes, y saltaba 1.600 metros** (la 404; también la 110 en Maipú y la 230). red.cl mide en línea recta algunas vueltas que la micro sí da, o al revés.
+  → `vivo.js ▸ Regla`: manda el paradero más cercano, y con dos micros vistas desde dos paraderos se aprende cuánto mide red.cl ese pedazo. Salió al revisar un número raro en una prueba.
+- Además: red.cl a veces contesta «no viene ninguna» por error (8 de 117). → La micro que ya se vio sigue por su camino hasta casi un minuto.
+
 ### 0.9.12.2 · 25 dic 2026 · Claude (reportado por Vicente)
 - **No era una voz inventada lo que pedía, era la suya convertida.** Lo dijo desde el principio («usar mi voz») y lo cambié por otra cosa. → Conversión de voz (Seed-VC): su grabación, su ritmo, otro timbre.
 - **Arriba de la micro, de noche, decía «quedan 47» en vez de cuántos faltan para bajarte.** Un mismo número tiene variantes (nocturna, expresa) y elegía la más larga, aunque no pasara por tu paradero. → Vale la que pasa por donde te bajas. Se prueba a siete horas distintas.

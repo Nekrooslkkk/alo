@@ -60,6 +60,13 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 29 dic 2026 · Claude · v0.9.12.3: la micro que pasa por delante
+- `js/mapa/vivo.js` rehecho (a quién se pregunta, a qué ritmo, el rastro de cada una), `hilo.js ▸ vigilar / enVivo / calza`, y `rutas.js ▸ mirarMicros` como único lugar que decide.
+- Pruebas nuevas: `rastro` (con una noche grabada, sin navegador) y `pasa` (la app en un celu, y una micro que pasa por delante). Llega sola, sin reinstalar: la APK y el servidor cambian en un
+  detalle (lo que falló se vuelve a intentar a los 2,5 s, no a los 12) que puede esperar.
+- **Para que Vicente lo pida, si quiere:** el DTPM entrega la posición de TODA la flota cada minuto, gratis, con un formulario (dtpm.cl ▸ Datos y servicios). Pide registrar una IP fija,
+  así que sirve para un servidor central, no para cada celu.
+
 ### 25 dic 2026 · Claude · v0.9.12.2: la voz de Vicente, de mujer
 - `voz/vicente/`: su grabación del Paseo pasada por `scripts/voz/convertir.py` (Seed-VC) hacia el timbre de ella. En el mapa, que no grabó, habla ella.
 

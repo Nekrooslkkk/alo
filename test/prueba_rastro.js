@@ -1,0 +1,58 @@
+/* ALÓ! · test/prueba_rastro.js — que ninguna micro pase frente a ti sin verse (0.9.12.3). A Vicente le pasó una por delante y no salió en el mapa.
+   Con lo que red.cl contestó de verdad una noche (test/fijas/micros), segundo a segundo y sin navegador:   node test/prueba_rastro.js        VER=1: cada micro */
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm"), zlib = require("zlib"), R = path.join(__dirname, "..");
+const leer = u => { const b = fs.readFileSync(path.join(R, "mapa", u.replace("x:/", ""))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+globalThis.self = globalThis; globalThis.fetch = async u => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => JSON.parse(new TextDecoder().decode(leer(u))), body: new Blob([leer(u)]).stream() });
+["guardado", "autos", "calles", "motor", "direcciones", "hilo", "vivo"].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(R, "js/mapa", f + ".js"), "utf8"), f));
+let mal = 0; const ok = (c, t) => { console.log((c ? "  ✓ " : "  ✗ ") + t); if (!c) mal++; }, H = HiloMapa.HACE, { Rastro, Regla, demoraDe } = MicrosVivo, KX = 93000, KY = 111000, DEMORA = 15;
+const medio = l => { const x = l.slice().sort((a, b) => a - b); return x.length ? Math.round(x[x.length >> 1]) : 0; };
+/* a qué metro de una línea queda un punto → [a cuánto le queda, metro] */
+const altura = (l, lat, lon) => { let md = 1e9, m = 0; for (let i = 0; i < l.g.length - 1; i++) { const ax = l.g[i][0] * KX, ay = l.g[i][1] * KY, dx = l.g[i + 1][0] * KX - ax, dy = l.g[i + 1][1] * KY - ay, L = dx * dx + dy * dy || 1e-9, u = Math.max(0, Math.min(1, ((lon * KX - ax) * dx + (lat * KY - ay) * dy) / L)), d = Math.hypot(ax + u * dx - lon * KX, ay + u * dy - lat * KY); if (d < md) { md = d; m = l.ac[i] + u * Math.sqrt(L); } } return [md, m]; };
+const lineas = new Map(), enElMetro = (l, m) => { let i = 0; while (i < l.ac.length - 2 && l.ac[i + 1] < m) i++; const u = Math.max(0, Math.min(1, (m - l.ac[i]) / (l.ac[i + 1] - l.ac[i] || 1))); return [l.g[i][0] + (l.g[i + 1][0] - l.g[i][0]) * u, l.g[i][1] + (l.g[i + 1][1] - l.g[i][1]) * u]; };
+async function decir(o, cods) { const x = await H.enVivo({ paraderos: Object.fromEntries(cods.filter(c => o[c]).map(c => [c, { nombre: c, servicios: o[c].map(([n, hacia, l]) => ({ n, hacia, micros: l.map(([m, min, max, pat]) => ({ m, min, max, pat })) })) }])), tengo: [...lineas.keys()] }); Object.keys(x.g).forEach(k => lineas.set(+k, x.g[k])); return x.l; }
+
+async function noche(nombre) {
+  const g = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fijas/micros", nombre + ".json.gz")))), fin = g.tomas[g.tomas.length - 1][0], yo = { lat: g.lat, lon: g.lon };
+  /* por dónde fue cada una de verdad: preguntando en TODOS los paraderos, y con la regla de cada recorrido ya aprendida */
+  const conRegla = R => (b, t) => { let r = R.get(b.k); if (!r) R.set(b.k, r = new Regla()); if (t != null) r.anotar(b.pat, b.c, b.a, b.m, t * 1000); b.s = r.metro(b.c, b.a, b.m); return b; }, deVerdad = conRegla(new Map());
+  for (const [t, o] of g.tomas) (await decir(o, g.cods)).forEach(b => deVerdad(b, t));
+  const V = new Map(); for (const [t, o] of g.tomas) { const m = new Map(); (await decir(o, g.cods)).forEach(b => { const y = m.get(b.pat); if (!y || b.m < y.m) m.set(b.pat, b); }); m.forEach(b => { deVerdad(b); [b.lon, b.lat] = enElMetro(lineas.get(b.k), b.s); const v = V.get(b.pat) || { n: b.n, k: b.k, r: [] }; let s = b.s; if (v.k !== b.k) { const a = altura(lineas.get(v.k), b.lat, b.lon); if (a[0] > 45) return; s = a[1]; } const u = v.r[v.r.length - 1]; if (!u || Math.abs(u.s - s) > 3) v.r.push({ t: t - 7.5, s }); V.set(b.pat, v); }); }
+  const donde = (v, t) => { const r = v.r; if (t < r[0].t || t > r[r.length - 1].t) return null; for (let i = 1; i < r.length; i++) if (t <= r[i].t) return r[i - 1].s + (r[i].s - r[i - 1].s) * (t - r[i - 1].t) / (r[i].t - r[i - 1].t); return null; };
+  /* lo que hace la app: pregunta solo donde dice el plan, a su ritmo, y sigue el rastro de cada una */
+  const plan = await H.vigilar({ focos: [Object.assign({ radio: 350 }, yo)] }), cuando = new Map(plan.map((x, i) => [x.c, i * .4])), M = new Map(), ve = new Map(), err = [], deLaApp = conRegla(new Map()), saltos = [], suyo = (pat, t) => { const v = V.get(pat); return !v || v.r.some((x, i) => i && x.s < v.r[i - 1].s - 500 && t > x.t - 12 && t < x.t + 60); }, /* a veces es red.cl el que la manda para atrás */ toma = t => { let o = g.tomas[0][1]; for (const x of g.tomas) if (x[0] <= t) o = x[1]; return o; };
+  for (let t = 0; t <= fin; t++) {
+    for (const x of plan) if (t >= cuando.get(x.c)) { cuando.set(x.c, t + x.cada); (await decir(toma(t), [x.c]))
+      .forEach(b => { deLaApp(b, t); [b.lon, b.lat] = enElMetro(lineas.get(b.k), b.s); const r = M.get(b.pat); if (!r) { const n = new Rastro(b, t * 1000); n.k = b.k; return M.set(b.pat, n); } if (r.k !== b.k) { const a = altura(lineas.get(r.k), b.lat, b.lon); if (a[0] > 45) return; b = Object.assign({}, b, { s: a[1] }); } r.anotar(b, t * 1000); }); }
+    M.forEach((r, pat) => { if (t * 1000 - r.visto > 58000) return; if (!ve.has(pat)) ve.set(pat, []); const s = ve.get(pat)[t] = r.metro(t * 1000), a = ve.get(pat)[t - 1], v = V.get(pat); if (a != null && t > 8 && Math.abs(s - a) > 800 && !suyo(pat, t)) saltos.push(pat + " a los " + t + " s, " + Math.round(s - a) + " m"); const d = v && v.k === r.k ? donde(v, t + DEMORA) : null; if (d != null && t > 20) err.push(Math.abs(d - s)); });
+  }
+  /* las que pasaron frente a la persona, y a qué hora */
+  let pasan = 0, vio = 0; V.forEach((v, pat) => { const [md, s] = altura(lineas.get(v.k), yo.lat, yo.lon); if (md > 160) return; for (let i = 1; i < v.r.length; i++) if (v.r[i - 1].s < s && v.r[i].s >= s) {
+    const t = Math.round(v.r[i - 1].t + (v.r[i].t - v.r[i - 1].t) * (s - v.r[i - 1].s) / (v.r[i].s - v.r[i - 1].s) - DEMORA); if (t < 25 || t > fin - 5) return; pasan++; const l = ve.get(pat) || [], r = M.get(pat); let m = 1e9; for (let q = t - 15; q <= t + 15; q++) if (l[q] != null) { let x = l[q]; if (r.k !== v.k) { const lk = lineas.get(r.k); let j = 0; while (j < lk.ac.length - 1 && lk.ac[j] < x) j++; x = altura(lineas.get(v.k), lk.g[j][1], lk.g[j][0])[1]; } m = Math.min(m, Math.abs(x - s)); } if (m < 170) vio++; /* en la pantalla del celu caben unos 290 m a cada lado */ if (process.env.VER || m >= 170) console.log("      " + v.n + " " + pat + " pasó a los " + t + " s: " + (m < 1e9 ? "se vio a " + Math.round(m) + " m" : "NO SE VIO")); return; } });
+  /* de las que red.cl sabe que andan a menos de 200 y 400 metros, cuántas se conocen */
+  const hay = { 200: [0, 0], 400: [0, 0] }; for (const [t, o] of g.tomas) { const todas = new Map(); (await decir(o, g.cods)).forEach(b => { const y = todas.get(b.pat); if (!y || b.m < y.m) todas.set(b.pat, b); }); const mias = new Set((await decir(o, plan.map(x => x.c))).map(b => b.pat)); todas.forEach(b => { const d = Math.hypot((b.lon - yo.lon) * KX, (b.lat - yo.lat) * KY); [200, 400].forEach(q => { if (d < q && altura(lineas.get(b.k), yo.lat, yo.lon)[0] < 340) { hay[q][0]++; if (mias.has(b.pat)) hay[q][1]++; } }); }); }
+  return { plan, pasan, vio, hay, err, saltos, g };
+}
+(async () => {
+  await H.empezar({ base: "x:/" });
+  for (const [n, tit] of [["maipu", "Plaza de Maipú"], ["moneda", "La Moneda"]]) {
+    const x = await noche(n), p = ([a, b]) => (a ? Math.round(100 * b / a) : 100), falto = x.plan.filter(y => !x.g.cods.includes(y.c)).length;
+    ok(x.pasan > 1 && x.vio === x.pasan, `${tit}: pasaron ${x.pasan} micros frente a ti, y se vieron ${x.vio}`);
+    ok(p(x.hay[200]) >= (falto ? 90 : 97) && p(x.hay[400]) >= (falto ? 60 : 90), `de las que andan a menos de 200 m se ven ${p(x.hay[200])} %, y a menos de 400 m, ${p(x.hay[400])} % (preguntando en ${x.plan.length} paraderos${falto ? "; " + falto + " no se grabaron" : ""})`);
+    ok(!x.saltos.length, "ninguna se teletransporta" + (x.saltos.length ? ": " + x.saltos.slice(0, 4).join(", ") : ""));
+    ok(medio(x.err) < 135, `van a ${medio(x.err)} m de donde van de verdad, la mitad de las veces (la 0.9.12.2: más de 200)`);
+  }
+  /* en cualquier parte de Santiago: que cada línea que pasa cerca quede vigilada un poco más adelante */
+  { const b = (await H.buscar({ q: "PA433" }))[0]; ok(!!b, "los paraderos se encuentran por su código"); let r = 11, n = 0, sum = 0, max = 0, ritmo = 0; const az = () => (r = (r * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 160; i++) { const p = await H.vigilar({ focos: [{ lat: -33.37 - az() * .22, lon: -70.53 - az() * .25, radio: 350 }] }); if (!p.length) continue; n++; sum += p.length; max = Math.max(max, p.length); ritmo = Math.max(ritmo, p.reduce((a, x) => a + 1 / x.cada, 0)); } ok(n > 90 && sum / n < 12 && max <= 24 && ritmo <= 1.05, `en ${n} lugares al azar bastan ${(sum / n).toFixed(1)} paraderos (el que más, ${max}), y a red.cl no se le pregunta más de una vez por segundo`); }
+  { const p = await H.vigilar({ focos: [{ lat: -33.45, lon: -70.65, radio: 5000 }] }); ok(p.length > 8 && p.length <= 16, "mirando medio Santiago: " + p.length + " paraderos"); }
+  /* una parada no sigue de largo, y una que ya no nombran sigue un rato por su camino */
+  { const r = new Rastro({ c: "A", s: 1000, m: 900, v0: 6 }, 0); r.anotar({ c: "A", s: 1180, m: 720 }, 30000); const v1 = r.vel; for (let t = 45; t <= 150; t += 15) r.anotar({ c: "A", s: 1180, m: 720 }, t * 1000); ok(v1 > 4 && r.vel < 2.5 && r.metro(151000) < 1330, "si se queda parada, el dibujo también (" + Math.round(r.metro(151000) - 1180) + " m)"); }
+  { const r = new Rastro({ c: "A", s: 1000, m: 200, v0: 6 }, 0), a = r.metro(5000), b = r.metro(25000), c = r.metro(200000), d = r.metro(300000); ok(b > a + 60 && c === d, "después del último paradero sigue andando, pero no para siempre"); }
+  { const r = new Rastro({ c: "A", s: 1000, m: 900, v0: 6 }, 0); r.anotar({ c: "B", s: 700, m: 3400 }, 3000); ok(r.dato.s === 1000, "si otro paradero la ve de más lejos y peor, se le cree al de cerca"); }
+  /* red.cl mide distinto que el horario: entre A (metro 1000) y B (metro 5900) dice 3300. La misma micro sale en dos partes, hasta que se aprende */
+  { const r = new Regla(); r.anotar("X", "B", 5900, 5100, 0); r.anotar("X", "A", 1000, 1800, 2000); const solo = r.metro("B", 5900, 5100); r.anotar("Y", "B", 5900, 9100, 0); r.anotar("Y", "A", 1000, 5800, 2000); ok(solo === 800, "una micro sola no basta para creer que miden distinto: puede ser que red.cl la haya movido"); ok(Math.round(r.metro("B", 5900, 5100)) === 0 && r.metro("A", 1000, 400) === 600 && r.metro("B", 5900, 3700) === 600, "dos paraderos que miden distinto terminan de acuerdo (la 404 saltaba 1.600 m)"); const x = [3300, 2200, 1100, 1].map(m => r.metro("B", 5900, m)); ok(x[0] === 1000 && x.every((y, i) => !i || y > x[i - 1]) && x[3] > 5890, "y pasando de uno al otro no salta: " + x.map(Math.round).join(" → ")); }
+  { const r = new Regla(); r.anotar("X", "B", 5900, 5100, 0); r.anotar("X", "A", 1000, 80, 2500); ok(r.metro("B", 5900, 5000) === 900, "una diferencia chica entre dos respuestas no cuenta: la micro iba andando"); }
+  /* arriba de una micro: tu GPS dice cuánto se atrasa el de ella */
+  { const camino = []; for (let t = 0; t <= 90; t++) camino.push([t * 1000, t * 7]); const x = demoraDe({ s: 300, t0: 66000 }, camino); ok(Math.abs(x - 23.1) < 1, "arriba de la micro aprende la demora de verdad: " + x.toFixed(0) + " s"); ok(demoraDe({ s: 5000, t0: 66000 }, camino) === null, "y si no calza, no inventa"); }
+  console.log(mal ? `\n${mal} MAL` : "\nTODO BIEN"); process.exit(mal ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

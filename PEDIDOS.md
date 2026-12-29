@@ -68,3 +68,4 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 57 | **Elegir otras formas de ir:** no solo el Metro. Las mejores primero, pero que se pueda hacer la ruta que uno quiera | 👀 0.9.12.1: varias formas, prender y apagar medios, sacar una micro y «Más formas» |
 | 58 | Sacar el nombre **MicroTroll**: era un ejemplo, ahora es parte de Aló! | ✅ 0.9.12.1 |
 | 59 | **El celu sin el PC:** que no haya que entrar de nuevo, y que cargue lo que había | 👀 0.9.12.1: abre con tus chats y manda después. Para usar todo sin PC: «Traer todo aquí», una vez y con el PC prendido |
+| 60 | **«Pasó una micro adelante mío y no se vio la micro»** (28 dic) | 👀 0.9.12.3: reproducido y medido con micros de verdad. Falta que lo vea en la calle |

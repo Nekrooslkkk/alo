@@ -48,6 +48,19 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.12.3: la micro que pasa por delante, se ve
+
+- **Se ven todas las que pasan cerca.** Antes se le preguntaba a ocho paraderos por las que *vienen*, y la que iba pasando frente a ti no salía. Ahora cada línea que pasa por tu
+  calle queda vigilada desde un poco más adelante y desde un poco antes. Medido con 12 micros que pasaron de verdad: antes 4 se vieron pasar en su lugar; ahora, las 12.
+  Son grabaciones de noche: de día, con taco, puede errar más.
+- **Se dibujan donde van ahora.** El GPS de las micros sale cada 30 segundos y llega atrasado: salían unos 200 metros atrás. Ahora Aló! calcula por dónde van.
+- **En cualquier pantalla:** también con una ruta puesta o en camino. Las de tu viaje se ven más grandes.
+- **El mapa abre donde estás tú,** no donde lo dejaste la última vez.
+- **Toca «● 8 micros en vivo»** y sale la lista de las que tienes cerca: cuál es, para dónde va, a cuánto está, y si viene o se aleja. (Antes, tocar esa ficha las apagaba para siempre.)
+- **Aprende contigo:** cuando vas arriba de una, el GPS de tu celu le enseña cuánto se atrasa el de las micros. Queda en tu equipo.
+- **Si se corta la señal,** insiste de a poco, y apenas vuelve pregunta de nuevo por todas.
+- **¿Pasó una y no salió?** En la misma lista hay un botón que copia lo que hace falta para saber por qué.
+
 ## Lo nuevo de la 0.9.12.2: la voz de Vicente, de mujer
 
 - **Opciones ▸ La voz de Aló! ▸ Vicente:** el Paseo contado por su grabación, convertida en voz de mujer con IA. Es su manera de hablar y sus pausas, con otro timbre. De fábrica habla Ella, que es la que mejor se entiende.

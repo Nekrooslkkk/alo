@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 final class MicrosRed {
     static String RED = "https://www.red.cl"; // las pruebas ponen otra (test/micros)
     private static final Pattern LLAVE = Pattern.compile("\\$jwt\\s*=\\s*'([A-Za-z0-9+/=]+)'"), PARADERO = Pattern.compile("P[A-J][0-9]{1,4}"), NUMERO = Pattern.compile("\\d+");
-    private static final long FRESCO = 12000;
+    private static final long FRESCO = 12000, FALLO = 2500; // lo que falló se vuelve a intentar pronto: en la calle la señal va y viene
     private static final Map<String, Object[]> cajon = new HashMap<>(); // código → {cuándo, JSONObject}
     private static String llave = "";
     private static long vence;
@@ -57,7 +57,7 @@ final class MicrosRed {
     }
 
     private static JSONObject paradero(String cod) {
-        synchronized (cajon) { Object[] g = cajon.get(cod); if (g != null && System.currentTimeMillis() - (Long) g[0] < FRESCO) return (JSONObject) g[1]; }
+        synchronized (cajon) { Object[] g = cajon.get(cod); if (g != null && System.currentTimeMillis() - (Long) g[0] < (((JSONObject) g[1]).has("falla") ? FALLO : FRESCO)) return (JSONObject) g[1]; }
         JSONObject p = null;
         String falla = "red.cl no contesta";
         for (int i = 0; i < 2 && p == null; i++) { // si la llave venció, se pide otra
