@@ -10,7 +10,8 @@ bash scripts/rutina.sh > /tmp/alo-rutina.log 2>&1; grep '✘' /tmp/alo-rutina.lo
 git add -A && git commit -q -F "$M" && git push -q origin "$RAMA" && git push -q origin HEAD:main || exit 1
 for _ in $(seq 1 24); do v=$(curl -s "https://nekrooslkkk.github.io/alo/descargas/version.json?t=$RANDOM" | python3 -I -c "import json,sys;print(json.load(sys.stdin)['version'])" 2>/dev/null); [ "$v" = "$V" ] && break; sleep 8; done; echo "publicado: $v"
 python3 -I - <<'P'
-import json, hashlib, urllib.request
+import json, hashlib, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 B = 'https://nekrooslkkk.github.io/alo/descargas/'; l = {}
 def ver(o):
     if isinstance(o, dict):
@@ -18,5 +19,12 @@ def ver(o):
         [ver(v) for v in o.values()]
     elif isinstance(o, list): [ver(v) for v in o]
 ver(json.load(open('descargas/version.json')))
-print(sum(hashlib.sha256(urllib.request.urlopen(a if a.startswith('http') else B + a, timeout=60).read()).hexdigest() == h for a, h in l.items()), 'de', len(l), 'descargas calzan')
+def calza(x):  # si se corta internet, se intenta de nuevo: ya está publicado, esto solo revisa
+    for i in range(4):
+        try: return hashlib.sha256(urllib.request.urlopen(x[0] if x[0].startswith('http') else B + x[0], timeout=60).read()).hexdigest() == x[1]
+        except OSError: time.sleep(3 * (i + 1))
+    print('no se pudo bajar', x[0]); return False
+with ThreadPoolExecutor(4) as e: bien = list(e.map(calza, l.items()))
+[print('NO CALZA', a) for a, ok in zip(l, bien) if not ok]
+print(sum(bien), 'de', len(l), 'descargas calzan'); raise SystemExit(0 if all(bien) else 1)
 P
