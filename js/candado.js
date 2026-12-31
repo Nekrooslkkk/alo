@@ -1,15 +1,17 @@
-/* ALÓ! · candado.js — el candado de Aló! (0.8): patrón, PIN o melodía. Uno solo para tu cuenta: el mismo en el PC y el celu.
-   · Se pone solo cuando dejas de usar Aló! un rato, al volver del segundo plano y al reabrirlo.
+/* ALÓ! · candado.js — la ventana Privacidad y el candado de Aló! (0.8; 0.9.13): patrón, contraseña, PIN o melodía. Uno solo para tu cuenta: el mismo en el PC y el celu.
+   · Es opcional, y tú eliges cada cuánto lo pide: cada vez que abres Aló!, cuando dejas de usarlo, cada tantos días (hasta 30) o cada tantas horas de uso juntas.
    · En el PC también lo pide para entrar con un clic, cambiar la contraseña y dejar entrar un celu (lo revisa el servidor).
    · Aquí se guarda solo una huella con sal (PBKDF2, 210.000 vueltas) para poder abrirlo sin internet.
    Lo que protege: que alguien que toma tu celu o se sienta en tu PC lea tus chats. Lo que NO: a quien pueda abrir los archivos
    de tu Windows (para eso es la clave de Windows). */
 "use strict";
 const Candado = (() => {
-  const VUELTAS = 210000, TIPOS = { patron: "Patrón", pin: "PIN", melodia: "Melodía" };
-  const TIEMPOS = [[0, "Al salir de Aló!"], [1, "1 minuto"], [5, "5 minutos"], [15, "15 minutos"], [60, "1 hora"], [-1, "Solo al abrir Aló!"]];
+  const VUELTAS = 210000, TIPOS = { patron: "Patrón", clave: "Contraseña", pin: "PIN", melodia: "Melodía" };
+  /* cada cuánto lo pide. m = minutos sin usarlo (0: apenas sales; -1: solo al abrir) · d = días · h = horas de uso juntas */
+  const CADA = [["Siempre", [["m0", "Cada vez que lo abro o vuelvo"], ["m-1", "Cada vez que parte Aló!"]]], ["Cuando dejo de usarlo", [["m1", "Después de 1 minuto"], ["m5", "Después de 5 minutos"], ["m15", "Después de 15 minutos"], ["m60", "Después de 1 hora"]]],
+    ["Cada tantos días", [["d1", "Una vez al día"], ["d3", "Cada 3 días"], ["d7", "Una vez a la semana"], ["d14", "Cada 14 días"], ["d30", "Cada 30 días"]]], ["Por horas de uso juntas", [["h2", "Cada 2 horas de uso"], ["h5", "Cada 5 horas de uso"], ["h10", "Cada 10 horas de uso"], ["h24", "Cada 24 horas de uso"], ["h72", "Cada 72 horas de uso"]]]];
   let puesto = false, ultimo = Date.now(), alAbrir = [];
-  const local = () => Almacen.leer("candado", null); /* { tipo, sal, huella, puesto, minutos, fallas, hasta } */
+  const local = () => Almacen.leer("candado", null); /* { tipo, sal, huella, puesto, minutos, cada, abierto, usado, fallas, hasta } */
   const guardar = x => { const habia = !!local(); Almacen.escribir("candado", x); if (habia !== !!x) App.avisosCelu(); }; /* con candado, los avisos del celu no cuentan quién ni qué */
   const hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, "0")).join("");
 
@@ -20,7 +22,7 @@ const Candado = (() => {
   async function recordar(tipo, clave, cuando) {
     if (!tipo || !(window.crypto && crypto.subtle)) return guardar(null);
     const sal = hex(crypto.getRandomValues(new Uint8Array(16))), antes = local() || {};
-    guardar({ tipo, sal, huella: await huellaDe(clave, sal), puesto: cuando || 0, minutos: antes.minutos == null ? 5 : antes.minutos, fallas: 0, hasta: 0 });
+    guardar({ tipo, sal, huella: await huellaDe(clave, sal), puesto: cuando || 0, minutos: antes.minutos == null ? 5 : antes.minutos, cada: antes.cada || "", abierto: Date.now(), usado: 0, fallas: 0, hasta: 0 });
   }
   /* 5 errores gratis; después 30 s, 1 min, 2 min… (igual que en el servidor) */
   function fallo(x) { x.fallas = (x.fallas || 0) + 1; const n = x.fallas - 5; if (n >= 0) x.hasta = Date.now() + Math.min(30000 * Math.pow(2, Math.min(n, 6)), 1800000); guardar(x); }
@@ -48,12 +50,17 @@ const Candado = (() => {
       if (!clave && (!x || x.puesto !== s.puesto)) guardar(Object.assign({ minutos: 5 }, x || {}, { tipo: s.tipo, sal: "x", huella: "", puesto: s.puesto, fallas: 0, hasta: 0 }));
     } catch (e) { /* servidor viejo o sin conexión: vale el de aquí */ }
   }
-  const formas = { patron: /^[1-9]{4,9}$/, pin: /^\d{4,12}$/, melodia: /^[1-8]{5,16}$/ };
+  const formas = { patron: /^[1-9]{4,9}$/, clave: /^.{4,40}$/, pin: /^\d{4,12}$/, melodia: /^[1-8]{5,16}$/ };
 
   /* ---------- el teclado de cada tipo: llama a listo(clave) ---------- */
   function teclado(caja, tipo, listo) {
     if (tipo === "patron") return patron(caja, listo);
     if (tipo === "melodia") return melodia(caja, listo);
+    if (tipo === "clave") {
+      caja.innerHTML = '<form class="cd-pin cd-clave"><input type="password" autocomplete="off" maxlength="40" aria-label="Contraseña"><div class="cd-fila"><button type="submit" class="btn-aero">Listo</button></div></form>';
+      const i = $("input", caja); $("form", caja).addEventListener("submit", e => { e.preventDefault(); const v = i.value; i.value = ""; if (v) listo(v); }); setTimeout(() => i.focus(), 60);
+      return { limpiar: () => { i.value = ""; i.focus(); } };
+    }
     caja.innerHTML = `<form class="cd-pin"><input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="12" aria-label="PIN"><div class="cd-teclas">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "⌫", 0, "✓"].map(n => `<button type="${n === "✓" ? "submit" : "button"}" data-n="${n}" aria-label="${n === "⌫" ? "Borrar" : n === "✓" ? "Listo" : n}">${n}</button>`).join("")}</div></form>`;
     const i = $("input", caja), f = $("form", caja);
     f.addEventListener("click", e => { const b = e.target.closest("button[type=button]"); if (!b) return; i.value = b.dataset.n === "⌫" ? i.value.slice(0, -1) : (i.value + b.dataset.n).slice(0, 12); });
@@ -115,13 +122,14 @@ const Candado = (() => {
     puesto = true;
     document.documentElement.classList.add("con-candado");
     const c = S().cuenta || {}, v = nodo(`<div class="candado" id="candado" role="dialog" aria-modal="true" aria-label="Aló! está bloqueado"><div class="cd-caja">
-      <img src="img/logo.svg" alt="" class="cd-logo"><b class="cd-quien">${esc(c.nombre || "Aló!")}</b><p class="cd-que">${{ patron: "Dibuja tu patrón", pin: "Escribe tu PIN", melodia: "Toca tu melodía" }[x.tipo]}</p>
+      <img src="img/logo.svg" alt="" class="cd-logo"><b class="cd-quien">${esc(c.nombre || "Aló!")}</b><p class="cd-que">${{ patron: "Dibuja tu patrón", clave: "Escribe tu contraseña", pin: "Escribe tu PIN", melodia: "Toca tu melodía" }[x.tipo]}</p>
       <div class="cd-teclado"></div><div class="le-error" role="alert"></div><button type="button" class="lg-modo" data-olvide>¿Lo olvidaste?</button></div></div>`);
     document.body.appendChild(v);
     const err = $(".le-error", v);
     const intento = async clave => {
       const m = await probar(clave);
       if (m) { err.textContent = m; if (t.mal) t.mal(); else t.limpiar(); return; }
+      const y = local(); if (y) { y.abierto = Date.now(); y.usado = 0; guardar(y); } usando = 0;
       sacar();
     };
     let t = teclado($(".cd-teclado", v), x.tipo, intento);
@@ -141,29 +149,44 @@ const Candado = (() => {
   }
   const S = () => App._S;
   const minutos = () => { const x = local(); return x && x.minutos != null ? x.minutos : 5; };
+  /* 0.9.13 · «desde cada vez que se abre hasta cada 30 días, o tantas horas acumuladas» (Vicente). Las horas son las que de verdad usas Aló!: con la app a la vista y moviéndote */
+  let usando = 0; const cadaCuanto = () => (local() || {}).cada || "m" + minutos();
+  function vencio(x) { const n = parseInt(x.cada.slice(1), 10); return x.cada[0] === "d" ? Date.now() - (x.abierto || 0) >= n * 864e5 || Date.now() < (x.abierto || 0) - 6e5 /* le atrasaron el reloj */ : (x.usado || 0) + usando >= n * 36e5; }
+  const sumarUso = () => { if (usando < 1000) return; const x = local(); if (x) { x.usado = (x.usado || 0) + usando; guardar(x); } usando = 0; };
   function iniciar() {
     ["pointerdown", "keydown", "wheel", "touchstart"].forEach(t => Afuera.enTodos(d => d.addEventListener(t, () => { if (!puesto) ultimo = Date.now(); }, { passive: true, capture: true })));
     /* en una llamada no se bloquea (la cortaría a la vista) */
-    const toca = () => { const m = minutos(); return m >= 0 && Date.now() - ultimo > m * 60000 && !$('.ventana[data-id="llamada"]'); };
-    setInterval(() => { if (!puesto && local() && minutos() > 0 && toca()) poner(); }, 5000);
+    const enLlamada = () => !!$('.ventana[data-id="llamada"]'), porTiempo = () => /^[dh]/.test((local() || {}).cada || "");
+    /* por días u horas no te corta a medio escribir: espera a que pares un minuto, o a que vuelvas */
+    const toca = () => { if (enLlamada()) return false; if (porTiempo()) return vencio(local()) && Date.now() - ultimo > 60000; const m = minutos(); return m >= 0 && Date.now() - ultimo > m * 60000; };
+    setInterval(() => {
+      if (puesto || !local()) return; if (document.visibilityState === "visible" && Date.now() - ultimo < 60000) { usando += 5000; if (usando >= 60000) sumarUso(); }
+      if ((porTiempo() || minutos() > 0) && toca()) poner();
+    }, 5000);
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") { if (local() && minutos() === 0 && !$('.ventana[data-id="llamada"]')) poner(); else ultimo = Math.min(ultimo, Date.now()); }
+      if (document.visibilityState === "hidden") { sumarUso(); if (local() && !porTiempo() && minutos() === 0 && !enLlamada()) poner(); else ultimo = Math.min(ultimo, Date.now()); }
+      else if (porTiempo() && !enLlamada() && vencio(local())) poner();
       else if (local() && toca()) poner();
     });
   }
   /* al abrir la app con la sesión guardada */
-  function alPartir() { const x = local(); if (x && x.tipo) poner(); if (Matrix.sesion()) setTimeout(() => alDia(), 4000); }
+  function alPartir() { const x = local(); if (x && x.tipo && !(/^[dh]/.test(x.cada || "") && !vencio(x))) poner(); if (Matrix.sesion()) setTimeout(() => alDia(), 4000); }
 
-  /* ---------- Opciones ▸ Seguridad ---------- */
+  /* ---------- la ventana Privacidad (menú de Aló! ▸ Privacidad) ---------- */
+  function privacidad() {
+    Ventanas.abrir({ id: "privacidad", titulo: "Privacidad", icono: glifo("g-candado", ""), ancho: 480, alto: 640, contenido: cuerpo => {
+      cuerpo.innerHTML = `<div class="v-scroll"><h2 class="sec">Tu candado <small>(opcional)</small></h2><div id="opCandado"><p class="nota">${Matrix.sesion() ? "Un segundo…" : "El candado es de tu cuenta de Aló!: entra primero a ella."}</p></div></div>`; if (Matrix.sesion()) pintarOpciones($("#opCandado", cuerpo));
+    } });
+  }
   async function pintarOpciones(cont) {
     let tipo = (local() || {}).tipo || "", equipos = null;
-    try { tipo = (await Matrix.alo("GET", "/_alo/candado")).tipo; equipos = (await Matrix.alo("GET", "/_alo/equipos")).equipos; } catch (e) { cont.innerHTML = `<p class="nota">El candado necesita que entres a tu servidor (0.8 o más nuevo).</p>`; return; }
+    try { tipo = (await Matrix.alo("GET", "/_alo/candado")).tipo; equipos = (await Matrix.alo("GET", "/_alo/equipos")).equipos; } catch (e) { cont.innerHTML = `<p class="nota">Tu servidor de Aló! no contesta ahora. ${tipo ? "Tu candado sigue puesto en este equipo." : "Prueba de nuevo en un momento."}</p>`; return; }
     if (!cont.isConnected) return;
     const hace = t => (t ? haceCuanto(t) : "—");
-    cont.innerHTML = `<p class="nota">${tipo ? "Tu candado es un <b>" + TIPOS[tipo].toLowerCase() + "</b>. Es el mismo en el PC y en el celu." : "Con un candado, nadie que tome tu celu o se siente en tu PC puede leer tus chats ni meter su celu en tu cuenta."}</p>
-      <div class="cd-tipos">${Object.entries(TIPOS).map(([k, n]) => `<button type="button" class="btn" data-poner="${k}">${tipo === k ? "Cambiar " + n.toLowerCase() : tipo ? "Usar " + n.toLowerCase() : "Poner " + n.toLowerCase()}</button>`).join("")}${tipo ? '<button type="button" class="btn peligro" data-poner="">Sacar</button><button type="button" class="btn" data-ahora>Bloquear ahora</button>' : ""}</div>
-      ${tipo ? `<label class="campo">Bloquear Aló! después de<select data-min>${TIEMPOS.map(([m, t]) => `<option value="${m}"${m === minutos() ? " selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
-      <h2 class="sec">Tu contraseña</h2><p class="nota">Aló! no la puede mostrar: guarda solo una huella, ni nosotros la vemos. Pero puedes poner una nueva.</p><button type="button" class="btn" data-clave>Cambiar mi contraseña</button>
+    cont.innerHTML = `<p class="nota">${tipo ? "Tu candado es un <b>" + TIPOS[tipo].toLowerCase() + "</b>. Es el mismo en el PC y en el celu." : "Con un candado, nadie que tome tu celu o se siente en tu PC puede leer tus chats ni meter su celu en tu cuenta. Además, los avisos del celu dejan de contar quién te escribió y qué."}</p>
+      <div class="cd-tipos">${Object.entries(TIPOS).map(([k, n]) => `<button type="button" class="btn" data-poner="${k}">${tipo === k ? "Cambiar" : tipo ? "Usar" : "Poner"} ${n === "PIN" ? n : n.toLowerCase()}</button>`).join("")}${tipo ? '<button type="button" class="btn peligro" data-poner="">Sacar</button><button type="button" class="btn" data-ahora>Bloquear ahora</button>' : ""}</div>
+      ${tipo ? `<label class="campo">¿Cada cuánto te lo pide? <small>(en este equipo)</small><select data-cada>${CADA.map(([g, l]) => `<optgroup label="${g}">${l.map(([k, t]) => `<option value="${k}"${k === cadaCuanto() ? " selected" : ""}>${t}</option>`).join("")}</optgroup>`).join("")}</select></label><p class="nota" data-falta>${cuandoToca()}</p>` : ""}
+      <h2 class="sec">La contraseña de tu cuenta</h2><p class="nota">Aló! no la puede mostrar: guarda solo una huella, ni nosotros la vemos. Pero puedes poner una nueva.</p><button type="button" class="btn" data-clave>Cambiar mi contraseña</button>
       <h2 class="sec">Equipos con tu cuenta <small>(${equipos.length})</small></h2><div class="cd-equipos">${equipos.map(q => `<div class="cc-fila"><div class="cc-txt"><b>${esc(q.nombre || "Un equipo")}${q.este ? " · este" : ""}</b><small>Entró ${esc(hace(q.creado))}${q.visto ? " · usado " + esc(hace(q.visto)) : ""}</small></div>${q.este ? "" : `<button type="button" class="btn" data-cerrar="${esc(q.id)}">Cerrar</button>`}</div>`).join("")}</div>
       ${equipos.length > 1 ? '<button type="button" class="btn" data-cerrar-todos>Cerrar todos los demás</button>' : ""}`;
     cont.onclick = async e => {
@@ -177,11 +200,16 @@ const Candado = (() => {
         pintarOpciones(cont);
       }
     };
-    const m = $("[data-min]", cont); if (m) m.onchange = () => { const x = local(); if (x) { x.minutos = +m.value; guardar(x); } };
+    const m = $("[data-cada]", cont); if (m) m.onchange = () => { const x = local(); if (!x) return; const v = m.value; if (v[0] === "m") { x.minutos = +v.slice(1); x.cada = ""; } else { x.cada = v; x.abierto = Date.now(); x.usado = 0; usando = 0; } guardar(x); const f = $("[data-falta]", cont); if (f) f.textContent = cuandoToca(); };
+  }
+  function cuandoToca() {
+    const x = local(); if (!x || !/^[dh]/.test(x.cada || "")) return ""; const n = parseInt(x.cada.slice(1), 10);
+    if (x.cada[0] === "h") { const q = Math.max(0, n * 36e5 - (x.usado || 0) - usando); return "Te lo pide en " + (q >= 36e5 ? Math.round(q / 36e5) + (Math.round(q / 36e5) === 1 ? " hora" : " horas") : Math.max(1, Math.round(q / 6e4)) + " minutos") + " más de uso."; }
+    return "Te lo pide de nuevo el " + new Date((x.abierto || 0) + n * 864e5).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" }) + ".";
   }
   /* poner o cambiar: primero el de ahora, después el nuevo dos veces */
   function ventanaPoner(nuevo, actual, despues) {
-    Ventanas.abrir({ id: "candado-poner", titulo: nuevo ? "Tu candado: " + TIPOS[nuevo].toLowerCase() : "Sacar el candado", icono: glifo("g-cuentas", ""), ancho: 400, alto: 520, sinMax: true, contenido: async cuerpo => {
+    Ventanas.abrir({ id: "candado-poner", titulo: nuevo ? "Tu candado: " + TIPOS[nuevo].toLowerCase() : "Sacar el candado", icono: glifo("g-candado", ""), ancho: 400, alto: 520, sinMax: true, contenido: async cuerpo => {
       cuerpo.innerHTML = '<div class="v-scroll cd-ventana"></div>';
       const c = $(".cd-ventana", cuerpo);
       let vieja = "";
@@ -194,9 +222,9 @@ const Candado = (() => {
       try {
         if (!nuevo) return await mandar("");
         for (;;) {
-          const a = await pedir(c, nuevo, { patron: "Dibuja uno nuevo (4 cubos o más)", pin: "Escribe uno nuevo (4 números o más)", melodia: "Inventa una melodía (5 notas o más)" }[nuevo]);
+          const a = await pedir(c, nuevo, { patron: "Dibuja uno nuevo (4 cubos o más)", clave: "Escribe una nueva (4 letras o más)", pin: "Escribe uno nuevo (4 números o más)", melodia: "Inventa una melodía (5 notas o más)" }[nuevo]);
           if (!formas[nuevo].test(a.clave)) { a.mal("Muy corto: hazlo más largo."); await new Promise(z => setTimeout(z, 1100)); continue; }
-          if (/^(\d)\1+$/.test(a.clave) || "0123456789".includes(a.clave) || "9876543210".includes(a.clave)) { a.mal("Ese es de los primeros que prueban. Elige otro."); await new Promise(z => setTimeout(z, 1500)); continue; }
+          if (/^(.)\1+$/.test(a.clave) || "0123456789".includes(a.clave) || "9876543210".includes(a.clave) || /^(password|contrase[nñ]a|qwerty|abcd\w*|hola\d*)$/i.test(a.clave)) { a.mal("Ese es de los primeros que prueban. Elige otro."); await new Promise(z => setTimeout(z, 1500)); continue; }
           const b = await pedir(c, nuevo, "Otra vez, para estar seguros");
           if (a.clave !== b.clave) { b.mal("No salió igual. Partamos de nuevo."); await new Promise(z => setTimeout(z, 1300)); continue; }
           return await mandar(a.clave);
@@ -206,7 +234,7 @@ const Candado = (() => {
   }
   function ventanaClave(tipo) {
     const pc = Entrada.enPC();
-    Ventanas.abrir({ id: "clave-nueva", titulo: "Cambiar mi contraseña", icono: glifo("g-cuentas", ""), ancho: 400, alto: 430, sinMax: true, contenido: cuerpo => {
+    Ventanas.abrir({ id: "clave-nueva", titulo: "Cambiar mi contraseña", icono: glifo("g-candado", ""), ancho: 400, alto: 430, sinMax: true, contenido: cuerpo => {
       cuerpo.innerHTML = `<form class="v-scroll cd-ventana">${pc ? '<p class="nota">Estás en tu PC: no necesitas la de antes.</p>' : '<label class="campo">La de ahora<input type="password" name="vieja" autocomplete="current-password" required></label>'}
         <label class="campo">La nueva (6 caracteres o más)<input type="password" name="nueva" autocomplete="new-password" minlength="6" required></label><label class="campo">Otra vez<input type="password" name="otra" autocomplete="new-password" required></label>
         <div class="cd-abrir"></div><div class="le-error" role="alert"></div><div class="le-botones"><button class="btn-aero" type="submit">Guardar</button></div></form>`;
@@ -229,5 +257,5 @@ const Candado = (() => {
       };
     } });
   }
-  return { iniciar, alPartir, poner, sacar, puesto: () => puesto, pedir, pintarOpciones, probar, recordar, local, TIPOS, teclado };
+  return { iniciar, privacidad, alPartir, poner, sacar, puesto: () => puesto, pedir, pintarOpciones, probar, recordar, local, TIPOS, teclado };
 })();

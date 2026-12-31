@@ -48,6 +48,17 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.13: rutas con opinión, la voz en el PC y Privacidad
+
+- **Aló! te dice lo que piensa de cada ruta, y tú eliges.** Nada se esconde: si no tiene sentido, va en **rojo** («Ruta incoherente, pero tú eliges…»); si da para pensarlo, en naranjo.
+- **«¿Por qué?»** lo explica con cuadras, metros y minutos: por qué conviene, o por qué no.
+- **«Compara con la 225»:** una tabla corta de las dos (demora, cuánto caminas, esperas, transbordos, plata) y una frase que lo resume. Si sacaste micros, compara con la mejor que había.
+- **La voz del mapa en el PC.** Un PC no tiene GPS: la voz decía una frase y se quedaba callada. Ahora el botón grande es **«Ver y escuchar el viaje»**: el mapa anda solo y la voz dice todo el camino.
+  En el celu está como «Ensayar».
+- **Privacidad,** en el menú de Aló!: el candado (patrón, **contraseña,** PIN o melodía), la contraseña de tu cuenta y tus equipos. Es opcional.
+- **Cada cuánto te lo pide:** desde cada vez que abres Aló! hasta cada 30 días, o por horas de uso juntas.
+- **«Metro Vicente Valdés» se encuentra bien desde la primera búsqueda,** aunque el mapa recién esté abriendo.
+
 ## Lo nuevo de la 0.9.12.4: que nada te deje afuera de tu propia app
 
 - **Al llevar todo del PC al celu, tus chats siempre se ven.** Lo que falta por conectar es una fila arriba de la lista, no una ventana que tapa todo cada vez que abres.

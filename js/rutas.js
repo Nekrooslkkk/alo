@@ -68,7 +68,7 @@ const Rutas = (() => {
   let glifos = null, trozos = null;
   async function partir(c, o) {
     hoja("js/mapa/lib/maplibre-gl.css");
-    await Promise.all(["js/mapa/lib/maplibre-gl.js", "js/mapa/lib/pmtiles.js", "js/mapa/lib/basemaps.js", "js/mapa/guardado.js"].map(guion)); await Promise.all(["js/mapa/estilo.js", "js/mapa/iconos.js", "js/mapa/vivo.js", "js/mapa/copiloto.js", "js/mapa/micro3d.js"].map(guion));
+    await Promise.all(["js/mapa/lib/maplibre-gl.js", "js/mapa/lib/pmtiles.js", "js/mapa/lib/basemaps.js", "js/mapa/guardado.js"].map(guion)); await Promise.all(["js/mapa/estilo.js", "js/mapa/iconos.js", "js/mapa/vivo.js", "js/mapa/copiloto.js", "js/mapa/juicio.js", "js/mapa/micro3d.js"].map(guion));
     const cerebro = pedir("empezar", { base: BASE, cole: mio.get("colectivos", []), cerradas: mio.get("cerradas", []), corregidos: mio.get("corregidos", {}) });
     if (!glifos) {
       glifos = await Guardado.traerJson(BASE + "glifos.json.gz");
@@ -493,13 +493,13 @@ const Rutas = (() => {
     quitarGlobo();
     E.cerca = Math.round(Math.hypot((E.A.lat - E.B.lat) * 111000, (E.A.lon - E.B.lon) * 93000));
     recordar(E.B);
-    const n = ++E.turno, k = cuando(), quien = mio.get("quien", "adulto"), viaje = [E.A.lat, E.A.lon, E.B.lat, E.B.lon].join(); if (E.deViaje !== viaje) { E.deViaje = viaje; E.sinEstas = []; } E.mas = 0; E.res = {}; E.op = 0; E.abierta = -1; pintarRutas();
+    const n = ++E.turno, k = cuando(), quien = mio.get("quien", "adulto"), viaje = [E.A.lat, E.A.lon, E.B.lat, E.B.lon].join(); if (E.deViaje !== viaje) { E.deViaje = viaje; E.sinEstas = []; } E.mas = 0; E.res = {}; E.op = 0; E.abierta = E.porque = E.comparo = -1; pintarRutas();
     /* primero lo que elegiste, y altiro los demás para comparar tiempos */
     const orden = E.cerca < 2500 ? ["pie", "micro", "auto", "bici"] : ["micro", "auto", "bici", "pie"];
     for (const m of (E.modo === "mejor" ? orden : [E.modo].concat(orden.filter(x => x !== E.modo)))) {
       const r = await rutaCon(m, k, quien).catch(e => ({ error: e.message }));
       if (n !== E.turno || E.vista !== "rutas" || !caja) return;
-      E.res[m] = r; const todo = Object.keys(E.res).length;
+      E.res[m] = r; if (m === "micro") guardarBase(r); const todo = Object.keys(E.res).length;
       pintarRutas(!quieto && (m === E.modo || (E.modo === "mejor" && (todo === 1 || todo === 4))));
     }
   }
@@ -509,6 +509,9 @@ const Rutas = (() => {
     if (cambio) cambio(); const n = ++E.turno, faltan = ["pie", "auto", "bici"].filter(m => !E.res[m]); E.op = 0; E.abierta = -1; delete E.res.micro; E.modo = E.modo === "mejor" ? "mejor" : "micro"; pintarRutas();
     for (const m of ["micro"].concat(faltan)) { const r = await rutaCon(m, cuando(), mio.get("quien", "adulto")).catch(e => ({ error: e.message })); if (n !== E.turno || E.vista !== "rutas" || !caja) return; E.res[m] = r; pintarRutas(m === "micro"); }
   }
+  /* 0.9.13 · la mejor de este viaje sin sacar ninguna micro: con ella se compara cuando vas sacando y quedan las raras */
+  const esteViaje = () => [E.A, E.B].map(p => (p ? p.lat.toFixed(4) + "," + p.lon.toFixed(4) : "")).join("|") + (E.hora == null ? "" : "|" + E.hora), sinSacar = () => !(E.sinEstas || []).length && misMedios().length === MEDIOS.length;
+  const guardarBase = r => { if (r && r.ops && r.ops[0] && r.ops[0].tramos && sinSacar() && !E.paradas.length) E.base = { k: esteViaje(), o: r.ops[0] }; }, laBase = () => (E.base && E.base.k === esteViaje() && !sinSacar() ? E.base.o : null);
   /* de la partida al destino pasando por las paradas: un pedazo después del otro, contando la hora a la que llegas a cada una */
   async function rutaCon(m, k, quien) {
     const l = [E.A].concat(E.paradas, [E.B]), partes = []; let min = k.min, dia = k.dia;
@@ -581,7 +584,11 @@ const Rutas = (() => {
     if (!c) return; verMicros(true);
     c.onclick = e => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-      if (d.modo) { E.modo = d.modo; mio.set("como", E.modo); E.op = 0; E.abierta = -1; pintarRutas(true); }
+      if (d.porque != null) { E.porque = E.porque === E.op ? -1 : E.op; return pintarRutas(); }
+      if (d.comparar != null) { E.comparo = E.comparo === E.op ? -1 : E.op; return pintarRutas(); }
+      if (d.elegir != null) { const l = opciones(), o = l[E.op], rv = rivalDe(o, l, juicioDe(o, l)), k = l.indexOf(rv); E.porque = E.comparo = -1; if (k >= 0) { E.op = k; return pintarRutas(true); } return otrasFormas(() => { E.sinEstas = []; E.mas = 0; mio.set("medios", null); }); }
+      if (d.op) E.porque = E.comparo = -1;
+      if (d.modo) { E.porque = E.comparo = -1; E.modo = d.modo; mio.set("como", E.modo); E.op = 0; E.abierta = -1; pintarRutas(true); }
       else if (d.de) elegirLugar(d.de === "A" ? "¿Desde dónde sales?" : d.de === "B" ? "¿A dónde vas?" : "¿Por dónde pasas?", x => { if (d.de[0] === "P") E.paradas[+d.de[1]] = x; else E[d.de] = x; viajar(); });
       else if (d.quitar) { E.paradas.splice(+d.quitar, 1); buscarRutas(); }
       else if (d.medio) { const l = misMedios(), z = l.includes(d.medio) ? l.filter(x => x !== d.medio) : l.concat(d.medio); if (!z.length) return aviso("Deja por lo menos uno prendido."); otrasFormas(() => { mio.set("medios", z); E.mas = 0; }); }
@@ -592,7 +599,7 @@ const Rutas = (() => {
       else if (d.op) { const i = +d.op; E.abierta = E.abierta === i ? -1 : i; E.op = i; pintarRutas(true); }
       else if (d.l === "vuelta") { [E.A, E.B] = [E.B, E.A || E.B]; E.paradas.reverse(); buscarRutas(); }
       else if (d.l === "ahora") { E.hora = null; buscarRutas(); }
-      else if (d.l === "partir") empezarViaje(); else if (d.l === "mandar") mandarViaje(); else if (d.paso) { const p = opActual().linea[+d.paso]; E.mapa.easeTo({ center: p, zoom: 17 }); } else if (d.tr) { const t = opActual().tramos[+d.tr]; if (t.linea.length) encuadrar(t.linea); }
+      else if (d.l === "partir") empezarViaje(); else if (d.l === "ensayo") ensayar(); else if (d.l === "mandar") mandarViaje(); else if (d.paso) { const p = opActual().linea[+d.paso]; E.mapa.easeTo({ center: p, zoom: 17 }); } else if (d.tr) { const t = opActual().tramos[+d.tr]; if (t.linea.length) encuadrar(t.linea); }
     };
     $("input[type=time]", c).onchange = e => { const [h, m] = e.target.value.split(":").map(Number); if (!isNaN(h)) { E.hora = h * 60 + m; buscarRutas(); } };
     const s = $("select", c); if (s) s.onchange = () => { mio.set("quien", s.value); buscarRutas(); };
@@ -601,24 +608,37 @@ const Rutas = (() => {
   const opActual = () => opciones()[E.op];
   const pasosDe = m => (Math.round(m / .72 / 100) * 100).toLocaleString("es-CL"); /* un paso de adulto: unos 72 cm */
   const sello = t => (t.tipo === "pie" ? `<span class="rt-sp">${icoModo("pie")}<small>${Math.max(1, Math.round(t.seg / 60))}</small></span>` : `<em class="rt-linea" style="background:${t.color};color:${t.texto}">${t.tipo === "metro" ? "Ⓜ " : ""}${esc(t.ruta)}</em>`);
+  /* 0.9.13 · ¿tiene sentido? (pedido de Vicente). Aló! no esconde ninguna ruta, pero dice lo que piensa: rojo si es incoherente, naranjo si da para pensarlo, y siempre un «¿Por qué?» */
+  const TITULO = { mal: "Por qué no tiene mucho sentido", ojo: "Por qué pensarlo", bien: "Por qué conviene" };
+  const juicioDe = (o, ops) => (window.Juicio && o.tramos && !E.paradas.length ? Juicio.mirar(o, { A: E.A, B: E.B, ops: ops.filter(x => x.tramos), base: laBase(), sin: E.sinEstas || [] }) : { nivel: "bien", frases: [] });
+  const rivalDe = (o, ops, j) => (window.Juicio && o.tramos && !E.paradas.length ? Juicio.rival(o, (laBase() ? [laBase()] : []).concat(ops.filter(x => x.tramos)), j.nivel) : null);
+  function luces(o, i, r, j) {
+    const p = E.porque === i, boton = `<button type="button" class="rt-pq" data-porque aria-expanded="${p}">¿Por qué?</button>`;
+    return (j.nivel === "mal" ? `<p class="rt-ojo mal"><i class="rt-al">!</i><span><b>Ruta incoherente,</b> pero tú eliges…</span>${boton}</p>` : o.aPie ? `<p class="rt-ojo">${icoModo("pie")}<span>A pie son <b>${dura(o.aPie)}</b> y así te demoras ${dura(o.seg)}. Pero tú mandas.</span>${boton}</p>` : j.nivel === "ojo" ? `<p class="rt-ojo"><i class="rt-al">!</i><span>${esc(j.frases[0])} Pero tú mandas.</span>${j.frases.length > 1 ? boton : ""}</p>` : "")
+      + (p && j.frases.length ? `<div class="rt-razon ${j.nivel}"><b>${TITULO[j.nivel]}</b><ul>${j.frases.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>` : "");
+  }
+  function comparacion(o, rv) {
+    const c = Juicio.comparar(o, rv), n = Juicio.queEs(rv), N = n.charAt(0).toUpperCase() + n.slice(1);
+    return `<div class="rt-cmp"><table><thead><tr><td></td><th>Esta</th><th>${esc(N)}</th></tr></thead><tbody>${c.filas.map(([q, a, b, g]) => `<tr><td>${q}</td><td${g === "a" ? ' class="gana"' : ""}>${esc(a)}</td><td${g === "b" ? ' class="gana"' : ""}>${esc(b)}</td></tr>`).join("")}</tbody></table><p>${esc(c.frase)}</p><button type="button" class="btn-aero" data-elegir>Elegir ${esc(n)}</button></div>`;
+  }
   function tarjeta(o, i, inicio, r) {
-    const ab = E.abierta === i, act = E.op === i, fin = o.t1 || inicio + o.seg;
+    const ab = E.abierta === i, act = E.op === i, fin = o.t1 || inicio + o.seg, j = juicioDe(o, r.ops), rv = act ? rivalDe(o, r.ops, j) : null;
     const cab = o.tramos ? o.tramos.filter(t => t.tipo !== "espera" && t.tipo !== "parada" && !(t.tipo === "pie" && (t.m < 60 || t.dentro))).map(sello).join('<i class="rt-gt">›</i>') : `<span>${largo(o.m)}${o.sinTag ? " · sin TAG" : o.tag > 300 ? " · " + largo(o.tag) + " con TAG" : ""}${o.litros ? " · " + String(o.litros).replace(".", ",") + " L de bencina" : ""}</span>`;
-    return `<article class="rt-op${act ? " act" : ""}"><button type="button" class="rt-cab" data-op="${i}" aria-expanded="${ab}">${o.m0 ? `<span class="rt-mj">${icoModo(o.m0)}</span>` : ""}<b class="rt-dur">${dura(o.seg)}</b><span class="rt-det">${o.sellos && o.sellos.length ? `<span class="rt-sellos">${o.sellos.map((s, q) => `<i class="${s === "Te conviene" ? "si" : ""}">${s}</i>`).join("")}</span>` : ""}<span class="rt-res">${cab}</span><small>Llegas a las ${reloj(fin)}${o.precio ? " · <b>" + (o.precio.aparte && !o.precio.total ? "tren a Rancagua: se paga por tramo" : plata(o.precio.total) + (o.precio.aparte ? " + el tren a Rancagua" : "")) + "</b>" : ""}${o.pie > 60 ? " · caminas " + largo(o.pie) : ""}${o.modo === "pie" ? " · unos " + pasosDe(o.m) + " pasos" : ""}${o.privada ? " · pasa por una calle privada" : ""}</small></span>${o.aPie ? '<i class="rt-camina" title="A pie llegas antes">Mejor caminando</i>' : ""}</button>
-      ${act && o.aPie ? `<p class="rt-ojo">${icoModo("pie")}<span>A pie son <b>${dura(o.aPie)}</b> y así te demoras ${dura(o.seg)}. Pero tú mandas.</span></p>` : ""}
+    return `<article class="rt-op${act ? " act" : ""}"><button type="button" class="rt-cab" data-op="${i}" aria-expanded="${ab}">${o.m0 ? `<span class="rt-mj">${icoModo(o.m0)}</span>` : ""}<b class="rt-dur">${dura(o.seg)}</b><span class="rt-det">${o.sellos && o.sellos.length ? `<span class="rt-sellos">${o.sellos.map((s, q) => `<i class="${s === "Te conviene" ? "si" : ""}">${s}</i>`).join("")}</span>` : ""}<span class="rt-res">${cab}</span><small>Llegas a las ${reloj(fin)}${o.precio ? " · <b>" + (o.precio.aparte && !o.precio.total ? "tren a Rancagua: se paga por tramo" : plata(o.precio.total) + (o.precio.aparte ? " + el tren a Rancagua" : "")) + "</b>" : ""}${o.pie > 60 ? " · caminas " + largo(o.pie) : ""}${o.modo === "pie" ? " · unos " + pasosDe(o.m) + " pasos" : ""}${o.privada ? " · pasa por una calle privada" : ""}</small></span>${j.nivel === "mal" ? '<i class="rt-camina mal" title="No tiene mucho sentido, pero puedes">Incoherente</i>' : o.aPie ? '<i class="rt-camina" title="A pie llegas antes">Mejor caminando</i>' : ""}</button>
+      ${act ? luces(o, i, r, j) : ""}
       ${ab ? `<div class="rt-pasos">${o.tramos ? o.tramos.map((t, k) => pasoMicro(t, k)).join("") : o.pasos.map(p => `<button type="button" data-paso="${p.i}">${flecha(p.que)}<span>${esc(p.parada ? "Llegaste a tu parada: " + p.parada : decir(p))}</span><small>${p.m ? largo(p.m) : ""}</small></button>`).join("") || '<p class="rt-ayuda">Sigue la línea del mapa.</p>'}</div>` : ""}
-      ${act ? `<p class="rt-vivo" hidden></p><div class="rt-bts"><button type="button" class="btn-aero" data-l="partir">▶ Partir</button><button type="button" class="btn" data-l="mandar">${glifo("g-enviar", "")} Avisar que voy</button></div>` : ""}</article>`;
+      ${act ? `<p class="rt-vivo" hidden></p><div class="rt-bts">${conGps() ? '<button type="button" class="btn-aero" data-l="partir">▶ Partir</button>' : '<button type="button" class="btn-aero" data-l="ensayo" title="El viaje entero, con la voz de Aló!, sin moverte">▶ Ver y escuchar el viaje</button>'}<button type="button" class="btn" data-l="mandar">${glifo("g-enviar", "")} Avisar que voy</button>${conGps() ? '<button type="button" class="btn" data-l="ensayo" title="El viaje entero, con la voz de Aló!, sin moverte">Ensayar</button>' : '<button type="button" class="btn" data-l="partir">Partir</button>'}</div>${j.nivel === "bien" && j.frases.length || rv ? `<div class="rt-pie2">${j.nivel === "bien" && j.frases.length ? `<button type="button" class="rt-link" data-porque aria-expanded="${E.porque === i}">ⓘ ¿Por qué conviene?</button>` : ""}${rv ? `<button type="button" class="rt-link" data-comparar aria-expanded="${E.comparo === i}">⇄ Compara con ${esc(Juicio.queEs(rv))}</button>` : ""}</div>` : ""}${rv && E.comparo === i ? comparacion(o, rv) : ""}` : ""}</article>`;
   }
   function pasoMicro(t, k) {
     if (t.tipo === "parada") return `<div class="rt-paradita">📍 <b>${esc(t.nom)}</b> · tu parada</div>`;
     if (t.tipo === "pie") return `<button type="button" data-tr="${k}">${icoModo("pie")}<span>${t.dentro ? "Cambia de andén" : "Camina hasta " + esc(t.hasta || "tu destino")}</span><small>${largo(t.m)} · ${dura(t.seg)}</small></button>`;
     if (t.tipo === "espera") return `<button type="button" data-tr="${k}"><span class="rt-esp">◷</span><span>Espera</span><small>${dura(t.seg)}</small></button>`;
-    return `<button type="button" data-tr="${k}"><em class="rt-linea" style="background:${t.color};color:${t.texto}">${esc(t.ruta)}</em><span><b>${esc(t.desde)}</b> ${t.hacia ? "hacia " + esc(t.hacia) : ""}<br>Bájate en <b>${esc(t.hasta)}</b></span><small>${reloj(t.sube)} → ${reloj(t.baja)}<br>${t.paradas} ${t.tipo === "bus" || t.tipo === "colectivo" ? "paraderos" : "estaciones"}${t.cada ? "<br>cada " + dura(t.cada) : ""}</small></button>${t.tambien || t.tipo === "bus" ? `<div class="rt-tb">${t.tambien ? "También te sirve" + (t.tambien.length > 1 ? "n" : "") + ": " + t.tambien.map(x => `<b>${esc(x)}</b>`).join(", ") + " · " : ""}<button type="button" class="rt-link" data-sin="${esc(t.ruta)}">Sin la ${esc(t.ruta)}</button></div>` : ""}`;
+    return `<button type="button" data-tr="${k}"><em class="rt-linea" style="background:${t.color};color:${t.texto}">${esc(t.ruta)}</em><span><b>${esc(t.desde)}</b> ${t.hacia ? "hacia " + esc(t.hacia) : ""}<br>Bájate en <b>${esc(t.hasta)}</b></span><small>${reloj(t.sube)} → ${reloj(t.baja)}<br>${t.paradas} ${t.tipo === "bus" || t.tipo === "colectivo" ? "paradero" + (t.paradas === 1 ? "" : "s") : t.paradas === 1 ? "estación" : "estaciones"}${t.cada ? "<br>cada " + dura(t.cada) : ""}</small></button>${t.tambien || t.tipo === "bus" ? `<div class="rt-tb">${t.tambien ? "También te sirve" + (t.tambien.length > 1 ? "n" : "") + ": " + t.tambien.map(x => `<b>${esc(x)}</b>`).join(", ") + " · " : ""}<button type="button" class="rt-link" data-sin="${esc(t.ruta)}">Sin la ${esc(t.ruta)}</button></div>` : ""}`;
   }
 
   /* ---------- partir: te va diciendo qué hacer, con voz ---------- */
   const DX = 111320 * Math.cos(-33.45 * Math.PI / 180), DY = 110540;
-  function empezarViaje() {
+  function empezarViaje(ensayo) {
     const op = opActual(); if (!op) return;
     const lin = [], hitos = [];
     if (op.tramos) op.tramos.filter(t => t.tipo !== "parada").forEach(t => { const i = Math.max(0, lin.length - 1); t.linea.forEach(p => lin.push(p)); if (t.tipo === "pie") hitos.push({ i, f: lin.length - 1, que: "seguir", pie: true, texto: "Camina hasta " + (t.hasta || E.B.nom) }); else if (t.ruta) { hitos.push({ i, f: lin.length - 1, que: "entrar", tramo: t, texto: "Súbete a " + (t.tipo === "metro" ? "la " + t.ruta : t.tipo === "colectivo" ? t.ruta : "la " + t.ruta) + (t.hacia ? " hacia " + t.hacia : "") }); hitos.push({ i: lin.length - 1, f: lin.length - 1, que: "llegar", baja: true, texto: "Bájate en " + t.hasta }); } });
@@ -626,16 +646,32 @@ const Rutas = (() => {
     if (op.tramos || !op.pasos.length) hitos.push({ i: lin.length - 1, que: "llegar", texto: "Llegaste a " + E.B.nom });
     const ac = [0]; for (let i = 1; i < lin.length; i++) ac.push(ac[i - 1] + Math.hypot((lin[i][0] - lin[i - 1][0]) * DX, (lin[i][1] - lin[i - 1][1]) * DY));
     E.viaje = { op, lin, ac, hitos, en: 0, dicho: new Set(), fuera: 0, voz: mio.get("voz", true), rec: 0 };
-    E.turno++; /* las otras rutas que se estaban calculando ya no hacen falta: el hilo queda libre para las micros en vivo */ Copiloto.voz(E.viaje.voz); Copiloto.partir(); gpsDelCelu(true);
+    E.turno++; /* las otras rutas que se estaban calculando ya no hacen falta: el hilo queda libre para las micros en vivo */ Copiloto.voz(E.viaje.voz); Copiloto.partir(ensayo); if (!ensayo) gpsDelCelu(true); E.viaje.ensayo = !!ensayo;
     caja.classList.add("viajando"); quitarGlobo(); $r(".rt-guia").hidden = false; $r(".rt-centrar").hidden = true; E.norte = false; vivoDelViaje(0); brujulaDelCelu(); E.brujula(); guia({ d: ac[hitos[1] ? hitos[1].i : 0], h: hitos[1] || hitos[0], falta: op.seg });
     /* una caminata dice a dónde: el paradero, la estación o tu destino */
     hitos.forEach((h, k) => { const s = hitos[k + 1]; h.clave = h.pie ? (s && s.tramo ? (s.tramo.tipo === "metro" || s.tramo.tipo === "tren" ? "camina-estacion" : "camina-paradero") : "camina-destino") : h.tramo ? (h.tramo.tipo === "metro" || h.tramo.tipo === "tren" ? "sube-metro" : h.tramo.tipo === "colectivo" ? "sube-cole" : "sube-micro") : h.baja ? "baja" : h.que === "rotonda" ? "rot" + Math.max(1, Math.min(5, h.salida || 1)) : h.que === "llegar" ? (h.parada ? "parada" : "llegar") : h.que; });
-    hablar([hitos[0].clave], hitos[0].calle); seguirme(true); queLaCuide(true);
+    hablar([hitos[0].clave], hitos[0].calle); if (ensayo) { E.sigo = true; return; } seguirme(true); queLaCuide(true);
     if (navigator.wakeLock) navigator.wakeLock.request("screen").then(w => { if (E.viaje) E.viaje.luz = w; else w.release(); }).catch(() => {});
+  }
+  /* 0.9.13 · el ensayo: el viaje entero, con la voz y el mapa andando solo. Vicente partió uno en el PC, que no tiene GPS: la voz dijo una frase y se calló. Va rápido entre una indicación y
+     otra, y cerca de cada una espera a que la voz termine, como cuando alguien te explica el camino con el dedo */
+  const conGps = () => !!window.AloAndroid || esMovil() || !!(E.yo && E.yo.margen < 120);
+  function ensayar() {
+    empezarViaje(true); const v = E.viaje; if (!v) return; const total = v.ac[v.ac.length - 1], punta = Math.max(60, total / 26); let m = 0, antes = performance.now(), dijo = 0, i = 0; v.ensayo = true; v.pausa = false;
+    const paso = t => {
+      if (E.viaje !== v || !caja) return; requestAnimationFrame(paso); const dt = Math.min(.25, (t - antes) / 1000); if (dt < .045) return; antes = t; if (v.pausa) return;
+      const h = v.hitos.find((q, k) => k > 0 && v.ac[q.i] > m + 2), d = h ? v.ac[h.i] - m : 1e9, tr = v.hitos.slice().reverse().find(q => q.f != null && v.ac[q.i] <= m + 1), enRuedas = v.op.modo === "auto" || v.op.modo === "bici" || !!(tr && tr.tramo);
+      if (Copiloto.hablando() && d < (enRuedas ? 170 : 45)) return; /* que alcance a decirlo */ m = Math.min(total, m + Math.max(enRuedas ? 22 : 9, Math.min(punta, d * .75)) * dt);
+      while (i < v.ac.length - 2 && v.ac[i + 1] < m) i++; const a = v.lin[i], b = v.lin[i + 1] || a, u = Math.max(0, Math.min(1, (m - v.ac[i]) / (v.ac[i + 1] - v.ac[i] || 1))), y = { lon: a[0] + (b[0] - a[0]) * u, lat: a[1] + (b[1] - a[1]) * u, vel: enRuedas ? 9 : 1.4, rumbo: (Math.atan2((b[0] - a[0]) * DX, (b[1] - a[1]) * DY) * 180 / Math.PI + 360) % 360, margen: 5, t: Date.now() };
+      if (t - dijo > 180) { dijo = t; avanzar(y); }
+    };
+    if (!marcas.yo) { v.puse = true; marcas.yo = new maplibregl.Marker({ element: nodo('<span class="rt-marca yo"><u></u><i></i></span>'), rotationAlignment: "map", pitchAlignment: "map" }).setLngLat(v.lin[0]).addTo(E.mapa); }
+    requestAnimationFrame(paso);
   }
   function parar() {
     if (!E.viaje) return;
     if (E.viaje.luz) E.viaje.luz.release().catch(() => {});
+    if (E.viaje.puse && marcas.yo) { marcas.yo.remove(); delete marcas.yo; } /* el puntito del ensayo no eres tú */
     E.viaje = null; E.visto = null; E.sigo = false; Copiloto.parar(); queLaCuide(false); bajarse(); fuiste = null; verMicros(true);
     if (caja) { caja.classList.remove("viajando"); $r(".rt-guia").hidden = true; $r(".rt-centrar").hidden = true; if (E.mapa) { E.mapa.easeTo({ bearing: 0, pitch: 0, duration: 400 }); E.brujula(); } }
   }
@@ -650,7 +686,7 @@ const Rutas = (() => {
   }
   /* la micro que te toca ahora: se ve venir en el mapa y dice cuánto le falta. Las demás que pasen cerca también se ven (mirarMicros) */
   function vivoDelViaje(mm) {
-    const v = E.viaje; if (!v || !E.vivo) return; const q = v.op.tramos && v.hitos.find(h => h.tramo && h.tramo.tipo === "bus" && h.tramo.cod && v.ac[h.f] > mm + 60);
+    const v = E.viaje; if (!v || !E.vivo || v.ensayo) return; const q = v.op.tramos && v.hitos.find(h => h.tramo && h.tramo.tipo === "bus" && h.tramo.cod && v.ac[h.f] > mm + 60);
     const t = q && q.tramo, antes = !!q && !E.arriba && v.ac[q.i] > mm - 90; /* parado en el paradero también la estás esperando */ const k = q ? t.cod + antes : "nada"; if (v.mira === k) return; v.mira = k; v.espera = q ? { t, antes } : null; v.vivo = "";
     verMicros(true); /* esperándola, se pregunta en tu paradero; ya arriba, en el que te bajas: si no, la micro desaparece apenas pasa el tuyo */
   }
@@ -830,5 +866,5 @@ const Rutas = (() => {
   /* buscar un lugar desde otra parte de la app (mandar una ubicación): mismos datos, sin abrir el mapa grande */
   let base = null;
   const buscarSolo = async (q, cerca) => { if (!E.listo) await (base = base || pedir("base", { base: BASE }).catch(e => { base = null; throw e; })); return (await pedir("buscar", { q, cerca })).filter(x => x.lat).map(arreglada); };
-  return { abrir, atras, buscar: buscarSolo, misLugares: () => misLugares().map(deMio), cubre, ir: vuelve(l => abrir({ a: { lat: l.lat, lon: l.lon, nom: l.nombre || "La ubicación", sub: l.dir || "" } })), _: E, _pedir: pedir, _refrescar: refrescar };
+  return { abrir, atras, buscar: buscarSolo, misLugares: () => misLugares().map(deMio), cubre, ir: vuelve(l => abrir({ a: { lat: l.lat, lon: l.lon, nom: l.nombre || "La ubicación", sub: l.dir || "" } })), _: E, _pedir: pedir, _refrescar: refrescar, probar: () => buscarRutas() };
 })();

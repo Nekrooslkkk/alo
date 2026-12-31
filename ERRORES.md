@@ -32,6 +32,11 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.13 · 31 dic 2026 · Claude (reportado por Vicente: «¿le pusiste la voz, cierto? No la escuché, lo usé en PC»)
+- **En el PC la voz decía una sola frase.** Hablaba al avanzar con el GPS, y un PC no tiene. La prueba movía un GPS de mentira, así que nunca lo notó. → «Ver y escuchar el viaje» (`rutas.js ▸ ensayar`), con prueba sin GPS.
+- **La primera búsqueda de «Metro Vicente Valdés» caía en otro punto con ese nombre.** `hilo.js ▸ buscar` contestaba antes de que cargara la red del Metro. → Si nombras el Metro, una estación o una línea, la espera.
+- **«1 estaciones»** → «1 estación».
+
 ### 0.9.12.4 · 31 dic 2026 · Claude (reportado por Vicente: «se quedó pegado en la ventana Conecta tus apps, cierro la app y vuelve a aparecer»)
 **Crítico: lo dejó sin poder usar Aló! en el celu.** Con el registro de su PC a la vista, eran varias cosas juntas:
 - **La ventana quedaba vacía y con la ✕ muerta.** `motor.js` usaba `red(…)`, que solo existe adentro de `app.js`. El error cortaba `Ventanas.abrir` justo antes de conectar sus botones. Y se

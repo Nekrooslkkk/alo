@@ -20,18 +20,20 @@
     const u = new SpeechSynthesisUtterance(t), v = speechSynthesis.getVoices(), es = v.find(x => /es[-_](CL|419|US|MX|AR)/i.test(x.lang)) || v.find(x => /^es/i.test(x.lang)); if (es) u.voice = es; u.lang = es ? es.lang : "es-CL"; speechSynthesis.speak(u);
   }
   /* claves: las piezas a juntar · nombre: la calle, solo si la persona quiere oírla */
-  async function decir(claves, nombre) { if (!conVoz || !claves.length) return; callar(); const n = turno; for (const k of claves) if (!(await suena(k, n))) return; if (n === turno && nombre && Almacen.leer("rutas.calles", false)) equipo(nombre); }
+  let habla = 0;
+  async function decir(claves, nombre) { if (!conVoz || !claves.length) return; callar(); const n = turno; habla++; try { for (const k of claves) if (!(await suena(k, n))) return; if (n === turno && nombre && Almacen.leer("rutas.calles", false)) equipo(nombre); } finally { habla--; } }
   /* fuera de Aló!: {titulo, texto, que: ícono, alerta} */
-  let ultimo = "";
+  let ultimo = "", ensayo = false; /* en un ensayo no se avisa nada afuera: no estás en camino */
   function avisar(o) {
+    if (ensayo) return;
     const clave = JSON.stringify([o.titulo, o.texto]); if (A() && A().viaje) { if (clave !== ultimo || o.alerta) A().viaje(JSON.stringify(Object.assign({ si: true }, o))); ultimo = clave; return; }
     ultimo = clave; if (!o.alerta || document.visibilityState === "visible" && document.hasFocus()) return;
     if (raiz.aloAvisoAfuera) return raiz.aloAvisoAfuera({ titulo: o.titulo, texto: o.texto });
     try { if (raiz.Notification && Notification.permission === "granted") { const f = r => r.showNotification(o.titulo, { body: o.texto, tag: "alo-viaje", renotify: true, icon: "img/iconos/alo-192.png" }); if (navigator.serviceWorker) navigator.serviceWorker.ready.then(f).catch(() => {}); else new Notification(o.titulo, { body: o.texto, tag: "alo-viaje" }); } } catch (e) { /* sin avisos */ }
   }
   raiz.Copiloto = {
-    LISTA, decir, callar, metros, avisar, calentar, voz(si) { conVoz = si; if (!si) callar(); },
-    partir() { ultimo = ""; calentar(); if (!A() && raiz.Notification && Notification.permission === "default") try { Notification.requestPermission(); } catch (e) { /* no se puede */ } },
-    parar() { callar(); ultimo = ""; if (A() && A().viaje) A().viaje('{"si":false}'); }
+    LISTA, decir, hablando: () => habla > 0, callar, metros, avisar, calentar, voz(si) { conVoz = si; if (!si) callar(); },
+    partir(solo) { ensayo = !!solo; ultimo = ""; calentar(); if (!solo && !A() && raiz.Notification && Notification.permission === "default") try { Notification.requestPermission(); } catch (e) { /* no se puede */ } },
+    parar() { callar(); ultimo = ""; if (!ensayo && A() && A().viaje) A().viaje('{"si":false}'); ensayo = false; }
   };
 })(window);

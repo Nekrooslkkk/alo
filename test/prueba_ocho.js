@@ -61,7 +61,7 @@ let cuadritos = 0;
   await uno.evaluate(() => Ventanas.cerrarTodas());
 
   /* ---------- candado ---------- */
-  const opciones = async p => { await p.click('#orbe'); await p.click('.inicio [data-m="opciones"]'); await hasta(p, () => !!document.querySelector('#opCandado .cd-tipos')); };
+  const opciones = async p => { await p.click('#orbe'); await p.click('.inicio [data-m="privacidad"]'); await hasta(p, () => !!document.querySelector('#opCandado .cd-tipos')); };
   const patron = async (p, sel, claves) => {
     /* que la ventana termine de abrirse: hasta que los cubos dejen de moverse (con el PC cargado se demora más) */
     for (let i = 0, antes = null, quieto = 0; i < 60 && quieto < 3; i++) { const b = await p.locator(sel + ' .cd-patron').boundingBox().catch(() => null); quieto = b && antes && Math.abs(b.x - antes.x) + Math.abs(b.y - antes.y) + Math.abs(b.width - antes.width) < .5 ? quieto + 1 : 0; antes = b; await espera(80); }
@@ -71,7 +71,7 @@ let cuadritos = 0;
     await p.mouse.up();
   };
   await opciones(uno);
-  revisar(await uno.evaluate(() => /no la puede mostrar/.test(document.querySelector('#opCandado').textContent) && document.querySelectorAll('.cd-equipos .cc-fila').length >= 1), 'Opciones ▸ Seguridad: candado, contraseña y equipos');
+  revisar(await uno.evaluate(() => /no la puede mostrar/.test(document.querySelector('#opCandado').textContent) && document.querySelectorAll('.cd-equipos .cc-fila').length >= 1), 'Privacidad (menú de Aló!): candado, contraseña y equipos');
   await uno.click('[data-poner="patron"]'); await uno.waitForSelector('.cd-ventana .cd-patron');
   await patron(uno, '.cd-ventana', [1, 2, 3]);
   revisar(await hasta(uno, () => /Muy corto/.test((document.querySelector('.cd-ventana .le-error') || {}).textContent || '')), 'un patrón de 3 no vale');
@@ -97,6 +97,19 @@ let cuadritos = 0;
   for (const k of '14789') await uno.keyboard.press(k);
   await uno.keyboard.press('Enter');
   revisar(await hasta(uno, () => !Candado.puesto()), 'también se puede con el teclado');
+
+  /* 0.9.13 · «desde cada vez que se abre hasta cada 30 días, o tantas horas acumuladas» */
+  await hasta(uno, () => Matrix.listo()); await uno.evaluate(() => Ventanas.cerrarTodas()); await opciones(uno);
+  revisar(await uno.evaluate(() => { const l = [...document.querySelectorAll('[data-cada] option')].map(x => x.value); return ['m0', 'd30', 'h24'].every(x => l.includes(x)) && document.querySelector('[data-cada]').value === 'm5'; }), 'cada cuánto lo pide: desde cada vez que lo abres hasta 30 días, o por horas de uso');
+  await uno.selectOption('[data-cada]', 'd30'); revisar(await uno.evaluate(() => /Te lo pide de nuevo el /.test(document.querySelector('[data-falta]').textContent)), 'y dice cuándo toca: ' + await uno.textContent('[data-falta]')); await espera(500); await uno.screenshot({ path: OUT + 'o2b-privacidad.png' });
+  const cambiar = f => uno.evaluate(f), abre = async () => { await uno.waitForSelector('#candado .cd-patron'); await uno.evaluate(() => document.querySelector('#candado .cd-patron').focus()); for (const k of '14789') await uno.keyboard.press(k); await uno.keyboard.press('Enter'); return hasta(uno, () => !Candado.puesto()); };
+  await uno.reload(); await hasta(uno, () => Matrix.listo()); await espera(500); revisar(await cambiar(() => !Candado.puesto()), 'cada 30 días: al reabrir no lo pide');
+  await cambiar(() => { const x = Almacen.leer('candado', null); x.abierto = Date.now() - 31 * 864e5; Almacen.escribir('candado', x); }); await uno.reload(); revisar(await hasta(uno, () => Candado.puesto()), 'pasaron los 30 días: lo pide'); await abre();
+  revisar(await cambiar(() => Date.now() - Candado.local().abierto < 60000), 'y al abrirlo vuelve a contar desde cero');
+  await cambiar(() => { const x = Almacen.leer('candado', null); x.cada = 'h2'; x.usado = 36e5; Almacen.escribir('candado', x); }); await uno.reload(); await hasta(uno, () => Matrix.listo()); await espera(400); revisar(await cambiar(() => !Candado.puesto()), 'por horas: con 1 de 2 horas de uso no lo pide');
+  await cambiar(() => { const x = Almacen.leer('candado', null); x.usado = 2.01 * 36e5; Almacen.escribir('candado', x); }); await uno.reload(); revisar(await hasta(uno, () => Candado.puesto()), 'juntaste las 2 horas: lo pide'); await abre();
+  await cambiar(() => { const x = Almacen.leer('candado', null); x.cada = 'd30'; x.abierto = Date.now() + 3 * 864e5; Almacen.escribir('candado', x); }); await uno.reload(); revisar(await hasta(uno, () => Candado.puesto()), 'atrasarle el reloj al equipo no lo engaña'); await abre();
+  await cambiar(() => { const x = Almacen.leer('candado', null); x.cada = ''; x.minutos = 5; Almacen.escribir('candado', x); });
 
   /* en el PC del servidor: el clic no basta */
   const pc = await abrir({ viewport: { width: 1280, height: 800 } }, { nativo: 'windows', servidor: SRV, servidorLocal: true }, 'PC');
@@ -131,6 +144,13 @@ let cuadritos = 0;
   await cel.screenshot({ path: OUT + 'o4-melodia.png' });
   for (let v = 0; v < 2; v++) { for (const n of '13578') await cel.click(`.cd-notas [data-k="${n}"]`); await cel.click('.cd-ventana [data-k="listo"]'); await espera(500); }
   revisar(await hasta(cel, () => (Candado.local() || {}).tipo === 'melodia'), 'candado con una melodía inventada');
+  /* 0.9.13 · una contraseña común y corriente */
+  await hasta(cel, () => !document.querySelector('.ventana[data-id="candado-poner"]')); await cel.waitForSelector('[data-poner="clave"]'); await cel.click('[data-poner="clave"]'); await cel.waitForSelector('.cd-ventana .cd-notas'); for (const n of '13578') await cel.click(`.cd-notas [data-k="${n}"]`); await cel.click('.cd-ventana [data-k="listo"]');
+  await cel.waitForSelector('.cd-ventana .cd-clave input'); await cel.fill('.cd-clave input', 'qwerty'); await cel.click('.cd-clave [type=submit]'); revisar(await hasta(cel, () => /primeros que prueban/.test(document.querySelector('.cd-ventana .le-error').textContent)), '«qwerty» no vale'); await espera(1700);
+  await cel.fill('.cd-clave input', 'mi perro Ñoño 7'); await cel.screenshot({ path: OUT + 'o4b-clave.png' }); await cel.click('.cd-clave [type=submit]'); await hasta(cel, () => /Otra vez/.test(document.querySelector('.cd-ventana').textContent)); await cel.fill('.cd-clave input', 'mi perro Ñoño 7'); await cel.click('.cd-clave [type=submit]');
+  revisar(await hasta(cel, () => (Candado.local() || {}).tipo === 'clave'), 'candado con una contraseña'); revisar(await cel.evaluate(() => !JSON.stringify(localStorage).includes('Ñoño')), 'y no queda escrita en ninguna parte'); await hasta(cel, () => !document.querySelector('.ventana[data-id="candado-poner"]'));
+  await cel.evaluate(() => Candado.poner()); await cel.waitForSelector('#candado .cd-clave input'); await cel.screenshot({ path: OUT + 'o4c-clave.png' }); await cel.fill('#candado input', 'mi perro'); await cel.click('#candado [type=submit]'); revisar(await hasta(cel, () => /No es es/.test(document.querySelector('#candado .le-error').textContent)), 'una mala no abre');
+  await cel.fill('#candado input', 'mi perro Ñoño 7'); await cel.click('#candado [type=submit]'); revisar(await hasta(cel, () => !Candado.puesto()), 'la buena abre');
   await cel.waitForSelector('[data-cerrar-todos]'); cel.on('dialog', d => d.accept()); await cel.click('[data-cerrar-todos]');
   revisar(await hasta(uno, () => !document.querySelector('#login').hidden && document.querySelector('#app').hidden, null, 4000), 'cerrar tu cuenta en los demás equipos: el otro queda afuera al tiro');
   await cel.evaluate(() => Ventanas.cerrarTodas());
@@ -197,7 +217,7 @@ let cuadritos = 0;
   revisar(await cel.evaluate(() => window.marca === 1), 'mientras escribes no te interrumpe');
   revisar(await hasta(cel, () => window.marca === undefined && typeof Matrix !== 'undefined' && Matrix.listo(), null, 20000), 'dejas de escribir y se actualiza sola, sin botón');
   revisar(await hasta(cel, () => Candado.puesto()), 'y sigue pidiendo el candado');
-  for (const n of '13578') await cel.click(`#candado [data-k="${n}"]`); await cel.click('#candado [data-k="listo"]'); await hasta(cel, () => !Candado.puesto());
+  await cel.fill('#candado input', 'mi perro Ñoño 7'); await cel.click('#candado [type=submit]'); await hasta(cel, () => !Candado.puesto());
   revisar(await hasta(cel, id => App._S.actual === id && document.querySelector('.p-chat textarea').value === 'hola cami, te cuento', CHAT), 'vuelve al mismo chat, con lo que estabas escribiendo');
   /* si no puede (música, llamada…): botón grande arriba */
   await cel.evaluate(() => { Reproductor._E.sonando = true; Actualizar.hay('app', '99.0.0'); Actualizar.pendiente().desde = 0; Actualizar.boton(); });

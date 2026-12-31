@@ -60,6 +60,12 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 31 dic 2026 · Claude · v0.9.13: rutas con opinión, la voz en el PC y Privacidad
+- `js/mapa/juicio.js` (nuevo, sin navegador): `mirar` (bien, ojo, mal), `rival` y `comparar`. Los límites son números a la vista: si una ruta normal sale en rojo, se ajustan ahí. En `rutas.js`: `luces`, `comparacion`, `laBase`.
+- `rutas.js ▸ ensayar`: el viaje sin GPS. Usa el mismo `avanzar` que el viaje de verdad, así que lo que se oye en el PC es lo que se oye en la calle.
+- `js/candado.js`: tipo `clave` (el servidor también lo conoce: `candado.go`), `CADA` y `vencio`. La ventana se abre con `Candado.privacidad()`.
+- Prueba nueva: `juicio`. `ocho` prueba la contraseña y cada cuánto se pide.
+
 ### 31 dic 2026 · Claude · v0.9.12.4: el celu bloqueado (urgente)
 - Mirado en el PC de Vicente (solo lo de Aló!: registro del servidor, tamaños y errores). Causas en `ERRORES.md`. Prueba nueva: `mudanza` (dos servidores de verdad y un puente que no alcanza a entregar).
 - Servidor: `gestor.go` (avance de 0 a 1, de a una, `preparar`), `vigia.go ▸ verVacio`, `enlace.go ▸ reparar`, `copia.go` (`?solo=`, `faltan`, `GET /_alo/copia`), `actualizar.go ▸ puedeCambiarse`.

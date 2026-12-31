@@ -208,6 +208,8 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
     await nombres();
     const t = norm(q), c0 = cerca || { lat: -33.4417, lon: -70.6541 }; let o = [];
     if (t.length < 2) return o;
+    /* 0.9.13 · si nombra el Metro, una estación o una línea, se espera la red: recién abierto el mapa, «Metro Vicente Valdés» caía en otro punto con ese nombre */
+    if (!red && /^(metro|estacion|linea|micro|bus|recorrido|l\s?\d|p[a-j]\s?\d|[a-z]?\d{2,3}[a-z]?$)/.test(t)) await micros().catch(() => {});
     /* unas coordenadas, o un enlace de mapas que las traiga */
     const g = /(-?\d{1,2}\.\d{3,})\s*(?:,|%2C)\s*(-?\d{1,3}\.\d{3,})/i.exec(q);
     if (g) return [{ tipo: "punto", nom: "Ese punto del mapa", sub: g[1] + ", " + g[2], lat: +g[1], lon: +g[2] }];
@@ -303,9 +305,10 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
   }
   /* las otras líneas que te llevan del mismo paradero al mismo paradero: la que pase primero */
   function tambienSirven(t) {
-    const a = t.desde.stop, b = t.hasta.stop, v = new Set(); if (a == null || b == null || t.tipo !== "bus") return [];
-    for (let e = red.spIni[a]; e < red.spIni[a + 1]; e++) { const p = red.pat[red.spPat[e]], n = red.ruta(p)[0]; if (n === t.ruta || red.ruta(p)[4] || !p.f[Motor.hora(t.t0)]) continue; const k = p.p.indexOf(b, red.spPos[e] + 1); if (k > 0 && k - red.spPos[e] <= t.paradas * 1.5 + 2) v.add(n); }
-    return [...v].slice(0, 6);
+    const a = t.desde.stop, b = t.hasta.stop, v = new Map(), hr = Motor.hora(t.t0); if (a == null || b == null || t.tipo !== "bus") return { n: [] };
+    for (let e = red.spIni[a]; e < red.spIni[a + 1]; e++) { const p = red.pat[red.spPat[e]], n = red.ruta(p)[0]; if (n === t.ruta || red.ruta(p)[4] || !p.f[hr]) continue; const k = p.p.indexOf(b, red.spPos[e] + 1); if (k > 0 && k - red.spPos[e] <= t.paradas * 1.5 + 2) v.set(n, Math.min(v.get(n) || 1e9, p.f[hr])); }
+    /* juntas: cada cuánto pasa ALGUNA de las que te sirven (js/mapa/juicio.js lo explica) */
+    const n = [...v.keys()].slice(0, 6); return { n, juntas: n.length && t.intervalo ? Math.round(1 / (1 / t.intervalo + n.reduce((s, x) => s + 1 / v.get(x), 0))) : 0 };
   }
   const MEDIO = { bus: 0, colectivo: 0, metro: 1, tren: 2 };
   /* 0.9.12.1 · las etiquetas que dicen en qué gana cada forma de ir */
@@ -326,7 +329,7 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
       const tipos = new Set((medios && medios.length ? medios : ["bus", "metro", "tren"]).map(x => MEDIO[x]));
       const l = Motor.formas(red, A, B, min * 60, { tipos, prohibidas, mas: mas ? 1 + mas * 2 : 1 }).slice(0, mas ? 7 + mas * 5 : 7);
       for (const x of l) for (const t of x.tramos) if (t.tipo === "pie") await calles.asegurarEntre(t.desde, t.hasta).catch(() => {});
-      const r = l.map(x => { const v = vestir(x); v.precio = cobrar(v, quien, dia); v.tramos.forEach((t, i) => { const y = tambienSirven(x.tramos[i]); if (y.length) t.tambien = y; }); return v; });
+      const r = l.map(x => { const v = vestir(x); v.precio = cobrar(v, quien, dia); v.tramos.forEach((t, i) => { const y = tambienSirven(x.tramos[i]); if (y.n.length) { t.tambien = y.n; if (y.juntas) t.juntas = y.juntas; } }); return v; });
       etiquetas(r); const m = red.aPie(A, B, 4200), pie = m < 1e8 ? Math.round(m / 1.25) : 0; /* si a pie llegas antes, se dice; igual eliges tú */
       return r.length ? { ops: r.map(x => (pie && pie <= x.seg ? Object.assign(x, { aPie: pie }) : x)) } : { error: metros(A, B) < 450 ? "al-lado" : "no-hay" };
     }

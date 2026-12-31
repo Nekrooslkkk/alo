@@ -1,4 +1,4 @@
-// Servidor de Aló! · candado.go — el candado de tu cuenta (patrón, PIN o melodía) y los equipos que tienes conectados (0.8).
+// Servidor de Aló! · candado.go — el candado de tu cuenta (patrón, contraseña, PIN o melodía) y los equipos que tienes conectados (0.8).
 //
 // Entrar sin contraseña es cómodo, pero quien se sienta en tu PC no eres necesariamente tú. Con el candado puesto:
 //   - en el PC del servidor hay que ponerlo para entrar con un clic, para cambiar la contraseña y para dejar entrar un celu;
@@ -20,7 +20,7 @@ import (
 )
 
 type Candado struct {
-	Tipo   string `json:"tipo"`   // patron | pin | melodia
+	Tipo   string `json:"tipo"`   // patron | clave | pin | melodia
 	Huella string `json:"huella"` // bcrypt
 	Puesto int64  `json:"puesto"` // cuándo: los otros equipos notan que cambió
 }
@@ -29,6 +29,7 @@ var formaCandado = map[string]*regexp.Regexp{
 	"patron":  regexp.MustCompile(`^[1-9]{4,9}$`),
 	"pin":     regexp.MustCompile(`^[0-9]{4,12}$`),
 	"melodia": regexp.MustCompile(`^[1-8]{5,16}$`),
+	"clave":   regexp.MustCompile(`^.{4,40}$`), // 0.9.13: una contraseña común y corriente
 }
 
 /* los intentos fallidos de cada cuenta: 5 gratis y después 30 s, 1 min, 2 min… hasta 30 min */
@@ -133,7 +134,7 @@ func (s *Servidor) rutasCandado(m *http.ServeMux) {
 	/* poner, cambiar o sacar (tipo ""): si ya hay uno, primero hay que abrirlo */
 	m.HandleFunc("POST /_alo/candado", persona(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		var c struct{ Tipo, Clave, Actual string }
-		if leerJSON(r, &c) != nil || (c.Tipo != "" && (formaCandado[c.Tipo] == nil || !formaCandado[c.Tipo].MatchString(c.Clave))) {
+		if leerJSON(r, &c) != nil || (c.Tipo != "" && (formaCandado[c.Tipo] == nil || !formaCandado[c.Tipo].MatchString(c.Clave) || len(c.Clave) > 72)) { // bcrypt no mira más allá de 72 bytes
 			fallo(w, 400, "M_INVALID_PARAM", "Ese candado es muy corto o no sirve")
 			return
 		}
