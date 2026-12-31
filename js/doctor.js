@@ -6,13 +6,16 @@ const Doctor = (() => {
   const GB = 1073741824, plazo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("no contestó")), ms))]);
   const bien = t => ({ nivel: "bien", t }), ojo = (t, b) => ({ nivel: "ojo", t, b }), mal = (t, b) => ({ nivel: "mal", t, b });
   const pedir = (r, ms = 8000) => plazo(Matrix.alo("GET", r), ms);
+  /* lo último publicado. El servidor solo cambia de versión cuando cambia su programa (en un parche de pantalla, no): «nativo» dice en cuál fue (0.9.14.3) */
+  const ficha = () => plazo(fetch("https://nekrooslkkk.github.io/alo/descargas/version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()), 5000).catch(() => null);
   let dueno = false, corriendo = 0, ultimo = [];
   const LISTA = [
     { id: "servidor", n: "Tu servidor", f: async () => {
       if (!Matrix.sesion()) return ojo("Estás viendo los chats de muestra: todavía no entras a un servidor de Aló!.");
       const z = performance.now(); let e; try { e = await pedir("/_alo/estado"); } catch (x) { return mal("No contesta. Mira que el PC esté prendido y con internet.", ["Probar de nuevo", () => revisar()]); }
       const ms = Math.round(performance.now() - z); try { dueno = !!(await pedir("/_alo/yo")).dueno; } catch (x) { dueno = false; }
-      if (e.version !== VERSION) return ojo(`El servidor va en la ${e.version} y la app en la ${VERSION}. Se ponen al día solos.`, dueno && ["Hacerlo ahora", () => Matrix.alo("POST", "/_alo/actualizar", {})]);
+      const s = e.version !== VERSION && ((await ficha()) || {}).servidor, va = s && (s.nativo || s.version);
+      if (va && Actualizar.mayor(va, e.version)) return ojo(`El servidor va en la ${e.version}, y ya salió la ${va}. Se pone al día solo.`, dueno && ["Hacerlo ahora", () => Matrix.alo("POST", "/_alo/actualizar", {})]);
       return ms > 1500 ? ojo(`Contesta, pero lento (${(ms / 1000).toFixed(1)} s). Puede ser el WiFi.`) : bien(`Contesta en ${ms} ms, al día (${VERSION}).`); } },
     { id: "version", n: "Actualizaciones", f: async () => (Actualizar.pendiente() ? ojo("Hay una versión nueva lista.", ["Ponerla", () => Actualizar.aplicar()]) : null) },
     { id: "apps", n: "Tus apps", varios: true, f: async () => {

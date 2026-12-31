@@ -19,6 +19,7 @@
 > Los pedidos de Vicente, con su estado: `PEDIDOS.md`. Pruebas: `bash scripts/suites.sh`. Publicar: `bash scripts/publicar.sh`.
 > **Un parche (0.9.14.**2**) sube solo lo que cambió; una versión de tres números (0.9.15), todo.** Lo decide `scripts/nativo.py`, y `python3 test/prueba_ficha.py` lo revisa. El repo guarda cada
 > versión para siempre y ya va en 1,9 GB (GitHub pide no pasar de 5): no subas programas que no cambiaron.
+> Si tocas cómo se guarda algo (`cofre*.go`, `disco.go`, `alo_llave.go`): `test/ensayo_salto.py`, con `CORTES=12 GRANDE=1`. Es la gente con meses de mensajes adentro la que se actualiza.
 
 ## Lo primero de cada sesión (sin que Vicente lo pida)
 **`bash scripts/rutina.sh`** (menos de un minuto): los lemas, quién anda y si hay avances de Gemini sin juntar, seguridad (llaves

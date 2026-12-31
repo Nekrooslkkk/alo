@@ -1,5 +1,5 @@
 {
-  "version": "0.9.14.2",
+  "version": "0.9.14.3",
   "fecha": "2026-12-31",
   "windows": {
     "archivo": "Alo-Instalador.exe",
@@ -14,11 +14,11 @@
     "sha256": "175a3a330dd4c3ece91acedb48748cb07d4bb2d2ab7fcffe895888d8690dbabc"
   },
   "app": {
-    "version": "0.9.14.2",
+    "version": "0.9.14.3",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 9724518,
-    "sha256": "24de3275526b12cb38b93ca270b1e5379230ba42d95f273ccccc6580024ba5c4"
+    "bytes": 9724871,
+    "sha256": "cc3e6f1ebef1f8a036cbceb6748a4493a9cde25af6479413462527dcfd95f8b8"
   },
   "servidor": {
     "version": "0.9.14.1",

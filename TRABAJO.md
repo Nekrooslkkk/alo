@@ -60,6 +60,12 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 31 dic 2026 · Claude · v0.9.14.3: ensayo general y la rutina del mapa
+- **`test/ensayo_salto.py`:** el programa de Windows de una versión anterior, con datos y sus cuatro puentes de verdad, se actualiza solo a la publicada. Con `CORTES=12 GRANDE=1` se le corta la luz
+  doce veces en pleno cambio, con 250.000 mensajes y 3.000 fotos: no se perdió nada (0.9.12.3 → 0.9.14.1, el salto que da el PC de Vicente). **Córrelo antes de publicar algo que cambie cómo se guarda.**
+- `scripts/rutina.sh` avisa si vencieron los pasajes o si salió un horario de micros más nuevo.
+- La pantalla nueva con el servidor de antes (lo que se vive unos minutos al actualizarse) se probó en PC y celu: sin errores.
+
 ### 31 dic 2026 · Claude · v0.9.14.2: el mapa sabe qué día es
 - `scripts/mapa/red.py` hace `mapa/red-2612.json.gz` desde el GTFS oficial: `f/v` de lunes a jueves, `fv/vv` viernes, `fs/vs` sábado, `fd/vd` domingo y feriado (si falta, es igual; si es 0, no pasa).
   Compara lo de lunes a jueves con lo que había, y no escribe nada si cambió más del 1 % o si una estación queda sin trenes un día.

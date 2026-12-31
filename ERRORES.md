@@ -32,6 +32,10 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.14.3 · 31 dic 2026 · Claude
+- **El doctor decía «el servidor va atrasado» cuando no había nada que cambiarle.** Comparaba el número del servidor con el de la pantalla, y en un parche de pantalla el servidor no cambia. Ya pasaba
+  antes, y con los parches livianos iba a pasar siempre. → Mira la ficha publicada (`servidor.nativo`). **El número de la app y el del servidor no tienen por qué ser iguales.**
+
 ### 0.9.14.2 · 31 dic 2026 · Claude (encontrado la víspera de un feriado)
 - **El mapa solo sabía de lunes a jueves.** Domingos y feriados daba micros que no pasan y un Metro cerrado. → Horario por tipo de día, y los feriados calculados.
 - **El archivo oficial deja a San Pablo y Neptuno (Línea 1) sin trenes los domingos** desde la versión V158 (28 feb 2026). El planificador del Metro dice lo contrario. → Corregido en `red.py`, con la

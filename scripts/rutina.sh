@@ -58,6 +58,19 @@ print("  ✘ huellas que no calzan: " + ", ".join(mal) if mal else "  ✔ las hu
 PY
 else ojo "no se pudo mirar el sitio publicado"; fi
 
+echo "── EL MAPA, ¿SIGUE AL DÍA? ──"
+python3 -I - <<'PY'
+# lo que se vence solo: los pasajes (mapa/precios.json ▸ vale_hasta) y el horario oficial de las micros (0.9.14.2)
+import datetime, glob, gzip, json, re, urllib.request
+hoy = datetime.date.today().isoformat(); p = json.load(open("mapa/precios.json", encoding="utf-8")); v = p.get("vale_hasta", "")
+print(f"  ⚠ los pasajes valían hasta el {v}: mira si cambiaron ({p['fuente']}) y actualiza mapa/precios.json" if v and hoy > v else f"  ✔ pasajes al día (hasta el {v or 'próximo anuncio'})")
+feed = json.load(gzip.open(sorted(glob.glob("mapa/red-*.json.gz"))[-1]))["feed"]; mio = (re.findall(r"20\d{6}", feed) or ["0"])[-1]
+try:
+    q = urllib.request.Request("https://www.dtpm.cl/index.php/gtfs-vigente", headers={"User-Agent": "Mozilla/5.0"}); h = urllib.request.urlopen(q, timeout=20).read().decode("utf-8", "replace")
+    n = max(re.findall(r"GTFS_(20\d{6})\.zip", h) or ["0"]); print(f"  ⚠ hay un horario de micros más nuevo (GTFS_{n}.zip; el mapa usa {feed}): scripts/mapa/red.py dice cómo" if n > mio else f"  ✔ horario de micros al día ({feed})")
+except OSError as e: print("  ⚠ no se pudo mirar si hay un horario de micros más nuevo:", e)
+PY
+
 echo "── LO QUE SIGUE (TRABAJO.md ▸ Próximo) ──"
 sed -n '/^## Próximo/,/^## Bitácora/p' TRABAJO.md | grep -E '^[0-9]+[a-z]*\.' | cut -c1-110 | sed 's/^/  /'
 rm -r "$T"
