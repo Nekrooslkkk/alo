@@ -54,30 +54,26 @@ appzip() {
 # descargas/version.json (la "ficha"): qué versión hay de cada pieza, dónde está y su huella (sha256).
 # Los servidores, el .exe y la APK la leen cada tanto y se actualizan solos con lo que calce.
 ficha() {
+  # 0.9.14.2: lo que no cambió se queda como está publicado (con ALO_TODO=1 va todo)
+  local cambio; cambio=" $(python3 scripts/nativo.py) "
   # el .exe del servidor (con su ícono) va a descargas/servidor: de ahí se actualizan solos los ya instalados
-  if [ -f dist/AloServidor.exe ]; then mkdir -p descargas/servidor && cp dist/AloServidor.exe descargas/servidor/AloServidor-windows-amd64.exe; fi
-  if [ -f dist/AloServidor-android-arm64 ]; then cp dist/AloServidor-android-arm64 descargas/servidor/; fi
+  if [[ $cambio == *" servidor "* ]] && [ -f dist/AloServidor.exe ]; then mkdir -p descargas/servidor && cp dist/AloServidor.exe descargas/servidor/AloServidor-windows-amd64.exe; fi
+  if [[ $cambio == *" servidor "* ]] && [ -f dist/AloServidor-android-arm64 ]; then cp dist/AloServidor-android-arm64 descargas/servidor/; fi
   # Aló!.exe solo: los .exe instalados (0.7.1 o más nuevos) se cambian solos por este, sin instalador
-  if [ -f dist/Alo.exe ]; then mkdir -p descargas/escritorio && cp dist/Alo.exe descargas/escritorio/Alo-windows-amd64.exe; fi
-  python3 - "$VERSION" "$NATIVO_MINIMO" <<'PY'
-import hashlib, json, os, sys, datetime
-v, minimo = sys.argv[1], sys.argv[2]
+  if [[ $cambio == *" escritorio "* ]] && [ -f dist/Alo.exe ]; then mkdir -p descargas/escritorio && cp dist/Alo.exe descargas/escritorio/Alo-windows-amd64.exe; fi
+  python3 - "$VERSION" "$NATIVO_MINIMO" $cambio <<'PY'
+import hashlib, json, os, subprocess, sys, datetime
+v, minimo, cambio = sys.argv[1], sys.argv[2], sys.argv[3:]
+sys.path.insert(0, "scripts")
+import nativo as N
 def f(n):
     p = os.path.join("descargas", n)
     return {"archivo": n, "bytes": os.path.getsize(p), "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()}
 # ¿en qué versión cambió de verdad cada programa? Si solo cambió la app web, ni el servidor se reinicia, ni la ventana se
 # reabre, ni Android pregunta por una APK nueva. Se sabe por la huella de su código (descargas/nativo.json)
-import glob, re
-CODIGO = {"servidor": ["servidor/*.go", "servidor/go.mod", "comun/*.go"], "escritorio": ["escritorio/*.go", "escritorio/go.mod", "comun/*.go"],
-          "android": ["android/src/**/*.java", "android/res/**/*", "android/AndroidManifest.xml", "scripts/apk.sh"]}
-nativo = json.load(open("descargas/nativo.json")) if os.path.exists("descargas/nativo.json") else {}
-for que, patrones in CODIGO.items():
-    h = hashlib.sha256()
-    for a in sorted({a for p in patrones for a in glob.glob(p, recursive=True) if os.path.isfile(a) and not a.endswith("_test.go")}):
-        t = re.sub(rb'VERSION = "[0-9.]+"', b"VERSION", open(a, "rb").read())  # subir el número de versión no cuenta como cambio
-        h.update(a.encode() + b"\0" + t + b"\0")
-    if nativo.get(que, {}).get("huella") != h.hexdigest():
-        nativo[que] = {"version": v, "huella": h.hexdigest()}
+nativo = N.publicado()
+for que, h in N.huellas().items():
+    if nativo.get(que, {}).get("huella") != h: nativo[que] = {"version": v, "huella": h}
 json.dump(nativo, open("descargas/nativo.json", "w"), indent=2)
 ficha = {"version": v, "fecha": datetime.date.today().isoformat(), "windows": f("Alo-Instalador.exe"), "android": dict(version=v, nativo=nativo["android"]["version"], **f("Alo.apk")),
          "app": dict(version=v, nativo_minimo=minimo, **f("app.zip"))}
@@ -97,8 +93,16 @@ for prog in ("mautrix-whatsapp", "mautrix-instagram", "mautrix-meta", "mautrix-t
             puentes[prog]["archivos"]["android-arm64"] = f(f"puentes/{prog}-android-arm64.zip")
 if puentes:
     ficha["puentes"] = puentes
+# lo que no cambió: el mismo archivo y la misma línea de la ficha que ya están publicados. Si alguien lo armó de nuevo aquí, se deja el publicado
+r = subprocess.run(["git", "show", "HEAD:descargas/version.json"], capture_output=True, text=True); antes = json.loads(r.stdout) if r.returncode == 0 else {}
+for clave, que in (("windows", "instalador"), ("android", "android"), ("servidor", "servidor"), ("escritorio", "escritorio")):
+    if que in cambio or clave not in antes: continue
+    for a in (antes[clave].get("archivos") or {"": antes[clave]}).values():
+        if f(a["archivo"])["sha256"] != a["sha256"]: subprocess.run(["git", "checkout", "-q", "HEAD", "--", "descargas/" + a["archivo"]], check=True)
+        if f(a["archivo"])["sha256"] != a["sha256"]: sys.exit("no calza lo publicado: " + a["archivo"])
+    ficha[clave] = antes[clave]
 json.dump(ficha, open("descargas/version.json", "w"), indent=2)
-print("descargas/version.json listo:", ", ".join(k for k in ficha if k not in ("version", "fecha")))
+print("descargas/version.json listo. Se sube de nuevo:", ", ".join(["app"] + cambio))
 PY
 }
 

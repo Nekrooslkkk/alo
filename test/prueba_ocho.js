@@ -63,13 +63,22 @@ let cuadritos = 0;
   /* ---------- candado ---------- */
   const opciones = async p => { await p.click('#orbe'); await p.click('.inicio [data-m="privacidad"]'); await hasta(p, () => !!document.querySelector('#opCandado .cd-tipos')); };
   const patron = async (p, sel, claves) => {
-    /* que la ventana termine de abrirse: hasta que los cubos dejen de moverse (con el PC cargado se demora más) */
+    /* que la ventana termine de abrirse: hasta que acabe su animación y los cubos dejen de moverse (con el PC cargado se demora más) */
+    await p.waitForFunction(s => { const v = document.querySelector(s); return v && v.querySelector('.cd-patron') && !v.getAnimations({ subtree: true }).some(a => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity); }, sel, { timeout: 15000 }).catch(() => {});
     for (let i = 0, antes = null, quieto = 0; i < 60 && quieto < 3; i++) { const b = await p.locator(sel + ' .cd-patron').boundingBox().catch(() => null); quieto = b && antes && Math.abs(b.x - antes.x) + Math.abs(b.y - antes.y) + Math.abs(b.width - antes.width) < .5 ? quieto + 1 : 0; antes = b; await espera(80); }
     const c = await p.locator(sel + ' .cd-patron').boundingBox(), xy = n => [c.x + c.width * (((n - 1) % 3) * 100 + 50) / 300, c.y + c.height * (Math.floor((n - 1) / 3) * 100 + 50) / 300];
     await p.mouse.move(...xy(claves[0])); await p.mouse.down();
     for (const n of claves.slice(1)) await p.mouse.move(...xy(n), { steps: 6 });
     await p.mouse.up();
   };
+  /* 0.9.14.2 · un equipo lento avisa el movimiento a saltos: por donde pasaste, cuenta igual; y por donde no, no */
+  const saltos = await uno.evaluate(async () => {
+    const caja = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:60px;top:60px;width:300px;z-index:99999' })), dibuja = async pts => {
+      const v = Candado.pedir(caja, 'patron', ''), s = caja.querySelector('.cd-patron'), r = s.getBoundingClientRect(), ev = (q, [x, y]) => s.dispatchEvent(new PointerEvent(q, { bubbles: true, pointerId: 1, clientX: r.left + x * r.width / 300, clientY: r.top + y * r.height / 300 }));
+      ev('pointerdown', pts[0]); pts.slice(1).forEach(q => ev('pointermove', q)); ev('pointerup', pts[pts.length - 1]); return (await v).clave;
+    }; const l = [await dibuja([[50, 50], [50, 100], [50, 200], [50, 299], [150, 250]]), await dibuja([[50, 50], [150, 250]])]; caja.remove(); return l;
+  });
+  revisar(saltos[0] === '1478' && saltos[1] === '18', 'el patrón, con el movimiento a saltos: ' + saltos.join(' y '));
   await opciones(uno);
   revisar(await uno.evaluate(() => /no la puede mostrar/.test(document.querySelector('#opCandado').textContent) && document.querySelectorAll('.cd-equipos .cc-fila').length >= 1), 'Privacidad (menú de Aló!): candado, contraseña y equipos');
   await uno.click('[data-poner="patron"]'); await uno.waitForSelector('.cd-ventana .cd-patron');
@@ -140,7 +149,7 @@ let cuadritos = 0;
   const tok = await cel.evaluate(() => Matrix.sesion().token);
   revisar((await api(tok, 'POST', '/_alo/candado', { tipo: 'pin', clave: '1234567' })).errcode === 'ALO_CANDADO', 'cambiar el candado pide el de ahora');
   await opciones(cel); await cel.click('[data-poner="melodia"]'); await cel.waitForSelector('.cd-ventana .cd-patron');
-  await patron(cel, '.cd-ventana', [1, 4, 7, 8, 9]); await cel.waitForSelector('.cd-ventana .cd-notas');
+  await patron(cel, '.cd-ventana', [1, 4, 7, 8, 9]); await cel.waitForSelector('.cd-ventana .cd-notas', { timeout: 20000 });
   await cel.screenshot({ path: OUT + 'o4-melodia.png' });
   for (let v = 0; v < 2; v++) { for (const n of '13578') await cel.click(`.cd-notas [data-k="${n}"]`); await cel.click('.cd-ventana [data-k="listo"]'); await espera(500); }
   revisar(await hasta(cel, () => (Candado.local() || {}).tipo === 'melodia'), 'candado con una melodía inventada');

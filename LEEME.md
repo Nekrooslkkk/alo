@@ -48,6 +48,16 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.14.2: el mapa sabe qué día es
+
+- **Viernes, sábado, domingo y feriados, cada uno con su horario oficial.** Hasta ahora el mapa creía que todos los días eran de lunes a jueves: un domingo a las 6:15 te mandaba a un Metro
+  cerrado. De lunes a jueves salen unas 62 mil micros al día; el domingo, 37 mil.
+- **Los feriados de Chile, calculados con sus leyes** (también los que se corren al lunes), para cualquier año. El mapa te avisa «Hoy es feriado: Año Nuevo», y en los irrenunciables te dice que
+  casi todo el comercio cierra.
+- **El Metro abre a su hora:** 6:00 en la semana, 6:30 el sábado, 7:30 domingos y feriados. Si llegas antes, la ruta cuenta la espera, o te manda en micro si conviene.
+- **Los pasajes estaban congelados hasta el 31 de diciembre de 2026.** Pasada esa fecha salen con «≈» y el enlace a red.cl, hasta que haya un precio oficial nuevo.
+- **«Tu año en Aló!» en enero cuenta el año que terminó.** El 1 de enero iba a amanecer vacío. Si hay música o chats en los dos años, eliges cuál ver.
+
 ## Lo nuevo de la 0.9.14.1: tus apps vuelven al tiro, y sus sesiones con llave
 
 - **El PC despierta, o cambias de WiFi, y tus apps se reconectan al tiro.** Antes, WhatsApp demoraba hasta 3 minutos en darse cuenta de que su conexión estaba muerta, y
@@ -243,7 +253,7 @@ información ▸ Ejecutar de todas formas*. Android pide permitir «instalar app
 - **Mapa de Aló!** (Región Metropolitana completa): micro, Metro, trenes, auto, bici y a pie. Respeta sentidos, giros prohibidos, calles privadas y
   las que cambian según la hora; dice cuánto cuesta y te va guiando con voz. Y lo que otros no traen: **juntarse a la mitad**, **hasta dónde
   llego**, **paseo al azar**, **tus colectivos** y **calles cerradas por ti**. Se calcula en tu equipo: nadie sabe adónde vas.
-  *No sabe* el taco de este minuto ni dónde viene la micro: usa los horarios oficiales.
+  *No sabe* el taco de este minuto: usa los horarios oficiales de cada tipo de día, y las micros en vivo cuando hay internet.
 - **Estudio del reproductor:** quita la voz de una canción, cambia el tono sin cambiar la velocidad (y al revés), repite un pedazo, ecualizador,
   mide el pulso y la tonalidad, letra que avanza sola, y te grabas cantando encima.
 - **Tu año en Aló!**: lo que escuchaste y con quién hablaste, con luces y tu música de fondo. También por semana y por mes. Se manda como afiche.

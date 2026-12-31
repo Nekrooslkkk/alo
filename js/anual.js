@@ -10,10 +10,18 @@ const Anual = (() => {
 
   /* 0.9.6 (pedido de Vicente): por ahora solo el año. El de la semana y el del mes vuelven cuando él diga cómo los quiere */
   const SOLO_ANIO = true;
+  const deChats = p => (window.aloResumenChats ? window.aloResumenChats(p[1], p[2]) : null);
+  /* 0.9.14.2 · en enero se cuenta el año que acaba de terminar: el 1 de enero uno quiere ver el que pasó, no uno vacío. Si hay más de un año con algo, se elige en la portada */
+  const unAnio = a => { const y = periodos().anio; return a === new Date().getFullYear() ? y : ["Mi " + a, new Date(a, 0, 1).getTime(), new Date(a + 1, 0, 1).getTime(), "en " + a]; };
+  function conAlgo(d) {
+    const este = new Date().getFullYear(), l = new Set(d.reproducciones.filter(r => d.canciones[r.id]).map(r => new Date(r.t).getFullYear()).filter(a => a > 2000 && a <= este)); [este - 1, este].forEach(a => { const c = l.has(a) ? null : deChats(unAnio(a)); if (c && c.total) l.add(a); });
+    return [...l].sort((a, b) => a - b);
+  }
   async function abrir(cual = "anio") {
-    if (SOLO_ANIO) cual = "anio";
-    const d = await Reproductor.datos(), p = periodos()[cual], r = Musica.resumen(d.reproducciones, d.canciones, p[1], p[2]);
-    S = { cual, p, r, chats: window.aloResumenChats ? window.aloResumenChats(p[1], p[2]) : null, titulo: p[0], pers: r.escuchadas >= 8 ? Musica.personalidad(r) : null };
+    const d = await Reproductor.datos(), h = new Date(), anios = conAlgo(d), pedido = /^\d{4}$/.test(cual) ? +cual : 0;
+    if (SOLO_ANIO || pedido) cual = "anio";
+    const anio = pedido || (h.getMonth() === 0 && anios.includes(h.getFullYear() - 1) ? h.getFullYear() - 1 : h.getFullYear()), p = cual === "anio" ? unAnio(anio) : periodos()[cual], r = Musica.resumen(d.reproducciones, d.canciones, p[1], p[2]);
+    S = { cual, anio, anios, p, r, chats: deChats(p), titulo: p[0], pers: r.escuchadas >= 8 ? Musica.personalidad(r) : null };
     S.fotos = {}; await Promise.all(r.artistas.slice(0, 3).map(a => a.id).concat(r.canciones.map(c => c.id)).map(async id => { S.fotos[id] = await Reproductor.caratulaDe(id).catch(() => ""); }));
     if (!el) {
       el = nodo(`<div class="an" role="dialog" aria-modal="true" aria-label="Tu año en Aló!"><div class="an-fondo" aria-hidden="true"><i class="an-luz a"></i><i class="an-luz b"></i><i class="an-luz c"></i>${Array.from({ length: 16 }, (_, k) => `<i class="an-burbuja" style="--x:${(k * 61) % 100};--s:${16 + (k * 37) % 74}px;--d:${9 + (k * 7) % 11}s;--r:${-(k * 13) % 19}s"></i>`).join("")}</div>
@@ -49,8 +57,8 @@ const Anual = (() => {
   /* ---------- las láminas ---------- */
   function armar() {
     const { r, chats: c, p } = S, l = [], hay = r.escuchadas > 0, cual = p[3];
-    const anio = S.cual === "anio" ? String(new Date().getFullYear()) : S.titulo;
-    l.push({ id: "portada", color: "noche", suena: hay ? r.canciones[0].id : null, html: `<img class="an-logo" src="img/logo.webp" alt=""><p class="an-pre">Tu año en Aló!</p><h2 class="an-cromo${anio.length > 5 ? " largo" : ""}" data-t="${esc(anio)}">${esc(anio)}</h2><p>${hay || (c && c.total) ? "Esto fue lo que sonó y con quién hablaste. Sube el volumen." : "Todavía no hay nada que contar: pon música en el Reproductor y conversa, que yo voy anotando."}</p>${SOLO_ANIO ? "" : `<div class="an-per">${Object.entries(periodos()).map(([k, x]) => `<button type="button" data-per="${k}" aria-pressed="${k === S.cual}">${k === "anio" ? x[0].slice(3) : { semana: "Semana", mes: "Mes", siempre: "Siempre" }[k]}</button>`).join("")}</div>`}${hay || (c && c.total) ? '<button type="button" class="an-dale" data-dale>▶ Dale</button>' : ""}`, al: x => { x.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.per) abrir(b.dataset.per); else if ("dale" in b.dataset) ir(1); }; } });
+    const anio = S.cual === "anio" ? String(S.anio) : S.titulo;
+    l.push({ id: "portada", color: "noche", suena: hay ? r.canciones[0].id : null, html: `<img class="an-logo" src="img/logo.webp" alt=""><p class="an-pre">Tu año en Aló!</p><h2 class="an-cromo${anio.length > 5 ? " largo" : ""}" data-t="${esc(anio)}">${esc(anio)}</h2><p>${hay || (c && c.total) ? "Esto fue lo que sonó y con quién hablaste. Sube el volumen." : "Todavía no hay nada que contar: pon música en el Reproductor y conversa, que yo voy anotando."}</p>${SOLO_ANIO ? (S.anios.length > 1 ? `<div class="an-per" role="group" aria-label="Qué año">${S.anios.slice(-5).map(a => `<button type="button" data-per="${a}" aria-pressed="${a === S.anio}">${a}</button>`).join("")}</div>` : "") : `<div class="an-per">${Object.entries(periodos()).map(([k, x]) => `<button type="button" data-per="${k}" aria-pressed="${k === S.cual}">${k === "anio" ? x[0].slice(3) : { semana: "Semana", mes: "Mes", siempre: "Siempre" }[k]}</button>`).join("")}</div>`}${hay || (c && c.total) ? '<button type="button" class="an-dale" data-dale>▶ Dale</button>' : ""}`, al: x => { x.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.per) abrir(b.dataset.per); else if ("dale" in b.dataset) ir(1); }; } });
     if (hay) {
       const partidos = Math.round(r.minutos / 90);
       l.push({ id: "minutos", color: "rubi", html: `<p class="an-pre">Escuchaste</p><h2 class="an-cromo" data-cuenta="${r.minutos}">0</h2><p class="an-gr">minutos de música ${cual}</p><div class="an-vu" aria-hidden="true">${Array.from({ length: 22 }, (_, k) => `<i style="--k:${k}"></i>`).join("")}</div><p>${partidos > 1 ? `Son <b>${num(partidos)} partidos completos</b>, sin el entretiempo.` : "Recién calentando motores."} ${num(r.escuchadas)} canciones puestas, ${num(r.distintas)} distintas.</p>` });
@@ -67,8 +75,8 @@ const Anual = (() => {
     return l;
   }
   function calendario(r, p) {
-    const hoy = Date.now(), ini = p[1] || r.primeraT || hoy, n = Math.min(371, Math.max(7, Math.ceil((Math.min(p[2], hoy + DIA) - ini) / DIA))), d0 = new Date(Math.max(ini, hoy - (n - 1) * DIA)), mx = Math.max(1, ...Object.values(r.porDia)), o = [];
-    for (let k = 0; k < n; k++) { const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k); if (d > hoy) break; const v = r.porDia[d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()] || 0; o.push(`<i style="--v:${v ? (.28 + .72 * Math.sqrt(v / mx)).toFixed(2) : 0}"></i>`); }
+    const hoy = Date.now(), ini = p[1] || r.primeraT || hoy, fin = Math.min(p[2], hoy + DIA), n = Math.min(371, Math.max(7, Math.round((fin - ini) / DIA))), d0 = new Date(Math.max(ini, fin - n * DIA)), mx = Math.max(1, ...Object.values(r.porDia)), o = [];
+    for (let k = 0; k < n; k++) { const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k); if (+d >= fin) break; const v = r.porDia[d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()] || 0; o.push(`<i style="--v:${v ? (.28 + .72 * Math.sqrt(v / mx)).toFixed(2) : 0}"></i>`); }
     return `<div class="an-cal${n < 40 ? " chico" : ""}" aria-hidden="true">${o.join("")}</div>`;
   }
   async function final(x) {

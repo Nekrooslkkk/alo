@@ -80,3 +80,4 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 69 | **WhatsApp en Opciones:** ajustes que cambian en la app de verdad, y copia de seguridad que sirva al reinstalar WhatsApp | 👀 0.9.13.1: los ajustes, hechos. La copia la hace y la recupera solo WhatsApp (su cuenta de Google o su archivo): Aló! guarda sus chats aparte y explica los pasos |
 | 70 | **Copia de seguridad de Instagram** con la cara de Aló! | 👀 0.9.13.1. Falta probarla con la suya de verdad |
 | 71 | **Observatorio de micros:** estadística voluntaria de movimientos raros y salidas de ruta | 👀 0.9.13.1 |
+| 72 | «Todo lo que hagas espero que sea todo» (31 dic, se fue a dormir): seguir con lo que quede sin pedirle permiso | 👀 0.9.14.1 y 0.9.14.2 (el mapa con fines de semana y feriados; «Tu año» en enero) |

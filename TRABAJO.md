@@ -38,8 +38,8 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
    mucho al anterior). Próxima pasada de diseño, junto con más animación Dark Aero y mensajes más lindos.
 8. **Llamadas:** ✅ WhatsApp (0.8.1: con la sesión del puente, sin QR), ✅ Telegram, ✅ Aló!↔Aló!, ✅ Instagram (ventana de instagram.com).
    Falta: **de grupo** (el motor de WhatsApp las trae experimentales: `GroupCallByID`), **reflectores de Telegram**, y Telegram sin otro QR.
-9. ✅ **Mapa de Aló!** (0.9). Falta: la micro en vivo, el taco en vivo, horarios de fin de semana (hoy usa el de día laboral), y las **tarifas de 2027**
-   (`mapa/precios.json` vence el 31 dic 2026).
+9. ✅ **Mapa de Aló!** (0.9). ✅ micro en vivo, ✅ horarios de viernes, sábado, domingo y feriados (0.9.14.2). Falta: el taco en vivo, y las **tarifas de 2027**
+   (`mapa/precios.json ▸ vale_hasta`: al 31 dic 2026 no había anuncio. Al actualizarlas, la app deja sola de decir «≈»).
 9b. **Tu PC es tu tienda** (`ANDROID-LIBRE.md ▸ 2`): que «Conectar mi celu» instale y actualice la APK por el WiFi (depuración inalámbrica).
 9c. **Web Push** desde el servidor propio (`ANDROID-LIBRE.md ▸ 3`): avisos con la app cerrada, también en iPhone. Resuelve la mitad del ítem 2.
 10. **«Aló! edición sistema operativo»** con teclado numérico (Vicente, 22 dic: «para más adelante»; visión a largo plazo de Vicente): el escritorio de Aló! como shell completo.
@@ -60,6 +60,16 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 31 dic 2026 · Claude · v0.9.14.2: el mapa sabe qué día es
+- `scripts/mapa/red.py` hace `mapa/red-2612.json.gz` desde el GTFS oficial: `f/v` de lunes a jueves, `fv/vv` viernes, `fs/vs` sábado, `fd/vd` domingo y feriado (si falta, es igual; si es 0, no pasa).
+  Compara lo de lunes a jueves con lo que había, y no escribe nada si cambió más del 1 % o si una estación queda sin trenes un día.
+- `js/mapa/feriados.js` (`Feriados`): los feriados por ley, para la ventana y el hilo. Uno que se decrete por una vez (elecciones, duelo) va en `EXTRA`.
+- `motor.js ▸ ponerDia` cambia el horario de toda la red; `hilo.js ▸ conDia` lo pone para un viaje y lo devuelve. Todo lo que calcule para otro día pasa por ahí.
+- `test/reloj.js`: `CUANDO=2027-01-01T11:30:00-03:00 bash scripts/suites.sh …` corre las pruebas como si fuera otro día. Las 25 que no usan servidor pasan el 1 de enero.
+- **Publicar pesa 10 MB en vez de 130** cuando solo cambia la pantalla: `scripts/nativo.py` + `publicar.sh`. Mejor todavía sería que lo pesado viva en los *Releases* de GitHub (la ficha ya sabe
+  apuntar a otra dirección con `url`, y la entienden todos los Aló! desde la 0.6), pero desde estas sesiones no se pueden crear: tendría que hacerlo Vicente, o darle permiso.
+- **Sigue:** rehacer `red.py` con cada GTFS nuevo (cambia la red, no solo el horario: ahí hay que rehacer también los trazados), y los pasajes de 2027.
+
 ### 31 dic 2026 · Claude · v0.9.14.1: puentes que vuelven al tiro, y con llave
 - Puentes **26.12.10** (los cuatro). Lo nuestro de la base: `scripts/puentes-alo/mautrix-go/` (`alo_llave.go`: cifrar la base; `alo_copia.go`: la copia para el celu; `alo.go`: la puerta) y
   `scripts/puentes-alo/sqlite/con_llave.py` (cambia el SQLite de mattn/go-sqlite3 por el mismo con cifrado). `ALO_PROBAR_BASE=1 bash scripts/puente-prueba.sh` corre sus pruebas.

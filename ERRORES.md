@@ -32,6 +32,13 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.14.2 · 31 dic 2026 · Claude (encontrado la víspera de un feriado)
+- **El mapa solo sabía de lunes a jueves.** Domingos y feriados daba micros que no pasan y un Metro cerrado. → Horario por tipo de día, y los feriados calculados.
+- **El archivo oficial deja a San Pablo y Neptuno (Línea 1) sin trenes los domingos** desde la versión V158 (28 feb 2026). El planificador del Metro dice lo contrario. → Corregido en `red.py`, con la
+  fuente, y una revisión: ninguna estación se puede quedar muda un día. Un dato oficial también se revisa.
+- **«Tu año en Aló!» iba a amanecer vacío el 1 de enero:** contaba el año en curso. → En enero cuenta el que terminó. Lo encontró `test/reloj.js`.
+- **Los pasajes vencían el 31 de diciembre y la app los iba a seguir dando por buenos.** → «≈» y por qué, desde el día siguiente a `vale_hasta`.
+
 ### 0.9.14.1 · 31 dic 2026 · Claude (encontrado al revisar qué pasa cuando el PC de Vicente duerme)
 - **Publicar un estado con una foto de verdad fallaba.** mautrix corta en 64 KB todo lo que llega a su puerta, y las pruebas usaban una foto que pesaba menos, o un puente simulado. Lo mismo con la foto de
   perfil de WhatsApp, que además se cortaba en nuestro servidor. → Las fotos pasan con su propio límite (`alo.go`), y las pruebas mandan una de 1,4 MB por todo el camino.

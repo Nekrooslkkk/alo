@@ -31,22 +31,27 @@
   const DIA = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"], NOM = ["el lunes", "el martes", "el miércoles", "el jueves", "el viernes", "el sábado", "el domingo"];
   function semana(t) {
     if (!t) return null; if (/^24\/7$/.test(t.trim())) return DIA.map(() => [[0, 1440]]);
-    const s = DIA.map(() => []);
+    const s = DIA.map(() => []), horas = x => [...x.matchAll(/(\d{1,2}):(\d\d)\s*-\s*(\d{1,2}):(\d\d)/g)].map(h => [h[1] * 60 + +h[2], h[3] * 60 + +h[4]]);
     for (const r of t.split(/\s*;\s*/)) {
-      if (!r || /^(PH|SH)\b/.test(r)) continue; const m = /^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?(?:,\s*(?=[MTWFS]))?)*)(?:,?\s*PH)?\s*(.*)$/.exec(r); if (!m) return null;
+      if (/^PH\b/.test(r)) { s.ph = /\b(off|closed)\b/.test(r) ? [] : horas(r); continue; } /* 0.9.14.2: lo que hace en los feriados, si lo dice */
+      if (!r || /^SH\b/.test(r)) continue; const m = /^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?(?:,\s*(?=[MTWFS]))?)*)(?:,?\s*PH)?\s*(.*)$/.exec(r); if (!m) return null;
       const dias = new Set(); (m[1] || "Mo-Su").split(/,\s*/).forEach(x => { const [a, b] = x.split("-"), i = DIA.indexOf(a), j = b ? DIA.indexOf(b) : i; if (i < 0 || j < 0) return; for (let k = i; ; k = (k + 1) % 7) { dias.add(k); if (k === j) break; } });
       if (/^(off|closed)$/.test(m[2])) { dias.forEach(d => { s[d] = []; }); continue; }
-      const hs = [...m[2].matchAll(/(\d{1,2}):(\d\d)\s*-\s*(\d{1,2}):(\d\d)/g)].map(h => [h[1] * 60 + +h[2], h[3] * 60 + +h[4]]); if (!hs.length) return null; dias.forEach(d => { s[d] = hs; });
+      const hs = horas(m[2]); if (!hs.length) return null; dias.forEach(d => { s[d] = hs; }); if (/^[^\d]*\bPH\b/.test(r)) s.ph = hs;
     }
     return s;
   }
   const hora = m => String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  /* duda: es feriado y el lugar no dice qué hace ese día */
   function abierto(t, cuando = new Date()) {
-    const s = semana(t); if (!s) return null; const d = (cuando.getDay() + 6) % 7, m = cuando.getHours() * 60 + cuando.getMinutes(), ayer = (d + 6) % 7;
+    const s = semana(t); if (!s) return null; const d = (cuando.getDay() + 6) % 7, m = cuando.getHours() * 60 + cuando.getMinutes(), feriado = k => { const f = new Date(cuando); f.setDate(f.getDate() + k); return !!(raiz.Feriados && raiz.Feriados.es(f)); };
+    const el = k => (s.ph && feriado(k) ? s.ph : s[(d + k + 7) % 7]), r = elEstado(s, el, d, m); if (r && !r.siempre && !s.ph && feriado(0)) r.duda = true; return r;
+  }
+  function elEstado(s, el, d, m) {
     if (s.every(x => x.length === 1 && x[0][0] === 0 && x[0][1] === 1440)) return { ab: true, siempre: true };
-    for (const [a, b] of s[ayer]) if (b <= a && m < b) return { ab: true, a: hora(b) };
-    for (const [a, b] of s[d]) if (m >= a && (m < b || b <= a)) return { ab: true, a: hora(b), pronto: b > a && b - m <= 45 };
-    for (let k = 0; k < 8; k++) { const h = s[(d + k) % 7].map(x => x[0]).filter(a => k || a > m).sort((x, y) => x - y)[0]; if (h != null) return { ab: false, a: hora(h), dia: k === 0 ? "" : k === 1 ? "mañana" : NOM[(d + k) % 7] }; }
+    for (const [a, b] of el(-1)) if (b <= a && m < b) return { ab: true, a: hora(b) };
+    for (const [a, b] of el(0)) if (m >= a && (m < b || b <= a)) return { ab: true, a: hora(b), pronto: b > a && b - m <= 45 };
+    for (let k = 0; k < 8; k++) { const h = el(k).map(x => x[0]).filter(a => k || a > m).sort((x, y) => x - y)[0]; if (h != null) return { ab: false, a: hora(h), dia: k === 0 ? "" : k === 1 ? "mañana" : NOM[(d + k) % 7] }; }
     return { ab: false };
   }
   raiz.LugaresMapa = { capa, abierto, D };

@@ -8,10 +8,10 @@ const revisar = (ok, q) => { console.log((ok ? 'OK   ' : 'FALLA') + ' ' + q); if
 const CASA = { nom: 'El Ulmo 1180', lat: -33.5171, lon: -70.5928 };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
-  const nueva = async o => {
+  const nueva = async (o, cuando = '2026-12-30T10:00:00-03:00') => {
     const c = await b.newContext(Object.assign({ serviceWorkers: 'block', timezoneId: 'America/Santiago' }, o)), p = await c.newPage(); p.on('pageerror', e => errores.push(e.message));
     /* un miércoles a las 10: la hora corre, pero la prueba da lo mismo cualquier día */
-    await p.addInitScript(() => { const D = Date, off = new D('2026-12-30T10:00:00-03:00').getTime() - D.now(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; });
+    await p.addInitScript(q => { const D = Date, off = new D(q).getTime() - D.now(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; }, cuando);
     await p.addInitScript(u => { window.ALO_MAPA = u + 'mapa/'; window.oido = []; const t = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.oido.push(this.src.split('/').pop()); return t.call(this); }; }, U);
     await p.goto(U); await p.fill('#lgNombre', 'Vicente'); await p.fill('#lgClave', 'clave123'); await p.click('.flecha'); await p.waitForSelector('#app .fila', { timeout: 60000 });
     await p.evaluate(() => { Rutas.abrir(); }); await p.waitForFunction(() => window.Juicio && Rutas._.mapa, null, { timeout: 60000 });
@@ -23,6 +23,14 @@ const CASA = { nom: 'El Ulmo 1180', lat: -33.5171, lon: -70.5928 };
     await p.waitForFunction(() => { const r = Rutas._.res.micro; return r && r.ops && document.querySelector('.rt-op.act'); }, null, { timeout: 60000 }); await p.waitForTimeout(700);
   };
   const tarjetas = p => p.evaluate(() => [...document.querySelectorAll('.rt-op')].map(x => ({ t: x.innerText.replace(/\s+/g, ' '), mal: !!x.querySelector('.rt-camina.mal') })));
+  /* 0.9.14.2 · el 1 de enero a las 6:40: el Metro todavía no abre, y los supermercados no abren en todo el día */
+  const feriado = async () => {
+    const p = await nueva({ viewport: { width: 1280, height: 820 } }, '2027-01-01T06:40:00-03:00'); await viaje(p, 'Metro Tobalaba', null);
+    const f = await p.evaluate(() => ({ dice: (document.querySelector('.rt-fer') || {}).textContent, pie: document.querySelector('.rt-pie').textContent, sube: Rutas._.res.micro.ops.map(o => o.tramos.filter(t => t.tipo === 'metro').map(t => t.sube)).flat() }));
+    revisar(f.dice === 'Hoy es feriado: Año Nuevo' && /de un feriado/.test(f.pie), 'el 1 de enero lo dice: ' + f.dice); const q = await p.evaluate(() => ({ t: document.querySelector('.rt-op.act').innerText, pie: document.querySelector('.rt-pie').innerText, url: (document.querySelector('.rt-pie a') || {}).href, hasta: Rutas._.info.precios.vale_hasta })); if (q.hasta && q.hasta < '2027-01-01') revisar(/≈ \$\d/.test(q.t) && /valían hasta el 31-12-2026 y pueden haber subido/.test(q.pie) && /^https:\/\/www\.red\.cl\//.test(q.url), 'los pasajes estaban congelados hasta el 31 de diciembre: ahora dice ≈ y por qué'); else revisar(!/≈ \$/.test(q.t), 'los pasajes están al día'); revisar(f.sube.every(t => t >= 27000), 'y nadie te sube al Metro antes de las 7:30 (' + f.sube.length + ' formas con Metro)'); await p.screenshot({ path: OUT + 'feriado.png' });
+    await p.evaluate(() => { Rutas._.hora = 300; Rutas.probar(); }); await p.waitForFunction(() => Rutas._.res.micro && /Volver a ahora/.test(document.querySelector('.rt-cuando').textContent)); const m = await p.evaluate(() => document.querySelector('.rt-cuando').textContent); revisar(/mañana/.test(m) && !/feriado/.test(m), 'una hora que ya pasó es de mañana (sábado 2, que no es feriado)');
+    await p.fill('.rt-buscar input[type=search]', 'Unimarc'); await p.locator('.rt-fila').filter({ hasText: 'Unimarc' }).first().click({ timeout: 20000 }); await p.waitForSelector('.rt-abre', { timeout: 15000 }); const s = await p.textContent('.rt-abre'); revisar(/irrenunciable \(Año Nuevo\): casi todo el comercio cierra/.test(s), 'un supermercado: ' + s); await p.screenshot({ path: OUT + 'feriado-super.png' });
+  };
   const uno = async () => {
     const p = await nueva({ viewport: { width: 1280, height: 820 } });
     /* de noche: solo quedan las raras */
@@ -60,6 +68,6 @@ const CASA = { nom: 'El Ulmo 1180', lat: -33.5171, lon: -70.5928 };
     revisar(await p.evaluate(() => { const x = document.querySelector('.rt-ojo.mal').getBoundingClientRect(); return x.right <= innerWidth + 1 && x.left >= 0 && x.height < 90; }), 'celu: el aviso rojo cabe'); revisar(/^▶ Partir$/.test((await p.textContent('.rt-op.act .rt-bts .btn-aero')).trim()), 'en el celu el botón grande sigue siendo «Partir»');
     await p.screenshot({ path: OUT + 'juicio_celu.png' }); await viaje(p, 'Metro Vicente Valdes', 600); await p.click('.rt-op:nth-of-type(2) .rt-cab'); await p.waitForSelector('.rt-op.act [data-comparar]'); await p.click('.rt-op.act [data-comparar]'); await p.waitForSelector('.rt-cmp'); await p.waitForTimeout(400);
     revisar(await p.evaluate(() => { const x = document.querySelector('.rt-cmp').getBoundingClientRect(); return x.right <= innerWidth + 1 && document.querySelector('.rt-cmp').scrollWidth <= x.width + 1; }), 'celu: la comparación cabe entera'); await p.evaluate(() => document.querySelector('.rt-cmp').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await p.screenshot({ path: OUT + 'juicio_celu2.png' }); await p.context().close(); };
-  await Promise.all([uno(), dos(), tres()].map(x => x.catch(e => revisar(false, 'la prueba se cayó: ' + e.message.split('\n').slice(0, 3).join(' ')))));
+  await Promise.all([uno(), dos(), tres(), feriado()].map(x => x.catch(e => revisar(false, 'la prueba se cayó: ' + e.message.split('\n').slice(0, 3).join(' ')))));
   revisar(!errores.length, 'sin errores' + (errores.length ? ': ' + errores[0] : '')); await b.close(); console.log(fallas.length ? '\nFALLAS: ' + fallas.length : '\nTODO BIEN'); process.exit(fallas.length ? 1 : 0);
 })();

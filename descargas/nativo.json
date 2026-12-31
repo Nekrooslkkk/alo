@@ -10,5 +10,9 @@
   "android": {
     "version": "0.9.12.3",
     "huella": "a84d62d7f64ec3d2af11be12291905249a97cb0f3766f5488cbff089595c6761"
+  },
+  "instalador": {
+    "version": "0.9.14.1",
+    "huella": "55aed19c2b0ac9785e093ff1b344cd0ab98575fd4ab770ebbf9e01046ba6629f"
   }
 }

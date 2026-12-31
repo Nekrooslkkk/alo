@@ -100,6 +100,8 @@ button.rt-fila:hover,button.rt-fila:focus-visible{background:var(--hover)}
 .rt-cuando input,.rt-cuando select{height:28px;padding:0 6px;font-size:13px;background:var(--campo);border:1px solid var(--campo-borde);border-radius:3px}
 .rt-cuando select{margin-left:auto;max-width:150px}
 .rt-cuando .rt-link{margin:0}
+.rt-ojop{font-weight:600;color:var(--ink)}
+.rt-fer{font-style:normal;font-weight:600;color:#f0a020;order:9;flex-basis:100%}:root[data-tema="claro"] .rt-fer{color:#8a5200}
 .rt-calcula{padding:16px 14px;display:grid;gap:7px;color:var(--ink2)}
 /* las opciones */
 .rt-op{border-bottom:1px solid var(--linea)}

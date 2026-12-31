@@ -17,6 +17,8 @@
 
 > **Cómo trabajar aquí** (orden, estándar y errores que no se repiten): `.claude/skills/alo/SKILL.md`. Léela siempre, y súmale lo que aprendas.
 > Los pedidos de Vicente, con su estado: `PEDIDOS.md`. Pruebas: `bash scripts/suites.sh`. Publicar: `bash scripts/publicar.sh`.
+> **Un parche (0.9.14.**2**) sube solo lo que cambió; una versión de tres números (0.9.15), todo.** Lo decide `scripts/nativo.py`, y `python3 test/prueba_ficha.py` lo revisa. El repo guarda cada
+> versión para siempre y ya va en 1,9 GB (GitHub pide no pasar de 5): no subas programas que no cambiaron.
 
 ## Lo primero de cada sesión (sin que Vicente lo pida)
 **`bash scripts/rutina.sh`** (menos de un minuto): los lemas, quién anda y si hay avances de Gemini sin juntar, seguridad (llaves
@@ -202,6 +204,8 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
   `MicrosRed.java`; en el PC y el iPhone, `servidor/micros.go` (12 s de memoria, ocho por pedido). A lo más un paradero por segundo. No es una API con documentación: si cambia, el mapa sigue con
   las frecuencias oficiales. red.cl nombra las que VIENEN a un paradero: para ver la que pasa por aquí, se pregunta más adelante. Y no mide igual que el horario oficial
   (`vivo.js ▸ Regla`): no compares metros de dos paraderos sin pasar por ahí. Si tocas algo de esto: `node test/prueba_rastro.js` y `pasa`.
+- **Qué día es (0.9.14.2):** nada en el mapa usa `getDay()` a secas: pasa por `Feriados.dia(fecha)` (un feriado es domingo). El horario sale de `mapa/red-AAMM.json.gz`, que arma
+  `scripts/mapa/red.py`. Si tocas algo de esto: `node test/prueba_feriados.js`, y `CUANDO=<un domingo> bash scripts/suites.sh vivo juicio mapa`.
 - **Pantallas del mapa:** la que muestre algo nuevo llama a `entrar(clave, cómo mostrarla)` al partir, y pinta con `cuerpo(html, vivo)`. Las marcas de MapLibre no llevan `position` en el CSS.
 - **La cámara es de la persona:** solo `seguirCamara` la mueve andando, y solo si `E.sigo`.
 

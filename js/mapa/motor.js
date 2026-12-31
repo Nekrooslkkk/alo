@@ -16,6 +16,9 @@ const R_ACCESO = 1500;     // m caminando (por calle) al primer paradero / desde
 const KX = 111320 * Math.cos(-33.45 * Math.PI / 180), KY = 110540;
 const BUS = 0;
 const MAX_ESPERA = 1200;   // si pasa cada 1 h, igual uno mira la app: espera esperada tope 20 min
+/* 0.9.14.2 · a qué hora abren y cierran las estaciones del Metro (metro.cl ▸ Horarios): l de lunes a jueves, v viernes, s sábado, d domingo y feriados.
+   El primer tren sale del terminal antes de que abran las puertas: no te puedes subir a ese */
+const METRO = { l: [21600, 82800], v: [21600, 82800], s: [23400, 82800], d: [27000, 82800] };
 
 function hora(t) { return Math.floor(t / 3600) % 24; }
 function caminata(m) { return m / VEL; }        // m = metros caminados de verdad
@@ -50,7 +53,7 @@ function decodificar(str) {
 class Red {
   /* d: data/red.json · pies: data/pies.json (transbordos por calle real; opcional) */
   constructor(d, pies) {
-    this.feed = d.feed; this.dia = d.dia;
+    this.feed = d.feed; this.dia = d.dia; /* de qué días trae horarios */
     this.comunas = d.comunas; this.rutas = d.rutas;
     const P = d.paraderos, n = P.id.length;
     this.n = n;
@@ -62,12 +65,13 @@ class Red {
       this.lat[i] = P.lat[i] / 1e5; this.lon[i] = P.lon[i] / 1e5;
       this.x[i] = this.lon[i] * KX; this.y[i] = this.lat[i] * KY;
     }
-    this.pat = d.patrones.map((p, k) => ({
-      k, r: p.r, h: p.h, x: p.x, d: p.d,
-      p: Int32Array.from(p.p), t: Float64Array.from(p.t), m: Float64Array.from(p.m),
-      f: Int32Array.from(p.f), v: Float64Array.from(p.v.map(x => x / 100)),
-      s: p.s, i: p.i, _geo: null,
-    }));
+    this.pat = d.patrones.map((p, k) => {
+      const F = { l: Int32Array.from(p.f) }, V = { l: Float64Array.from(p.v, x => x / 100) };
+      /* cada día con su horario (scripts/mapa/red.py): si no viene, es igual al de lunes a jueves; si viene en 0, ese día no pasa */
+      for (const d of ["v", "s", "d"]) { const f = p["f" + d], v = p["v" + d]; F[d] = f === undefined ? F.l : f ? Int32Array.from(f) : new Int32Array(24); V[d] = v ? Float64Array.from(v, x => x / 100) : V.l; }
+      return { k, r: p.r, h: p.h, x: p.x, d: p.d, p: Int32Array.from(p.p), t: Float64Array.from(p.t), m: Float64Array.from(p.m), F, V, f: F.l, v: V.l, s: p.s, i: p.i, _geo: null };
+    });
+    this.tipoDia = "l";
     this.linea = this.id.map(id => { const m = /_(L\d+A?)_/.exec(id); return m ? m[1] : ""; });
     this.calles = null;
     this._eng = new Map(); this._engV = -1;
@@ -153,8 +157,18 @@ class Red {
     return c;
   }
 
+  /* con qué horario se calcula de aquí en adelante: l | v | s | d */
+  ponerDia(d) { if (d === this.tipoDia || !METRO[d]) return; this.tipoDia = d; for (const p of this.pat) { p.f = p.F[d]; p.v = p.V[d]; } }
+
   // ---- utilidades de patrón ----
   espera(p, t) {
+    if (this.rutas[p.r][4] !== 1) return this._espera(p, t);
+    const [abre, cierra] = METRO[this.tipoDia], s = t % 86400;
+    if (s >= cierra || s < abre - 3 * 3600) return null;
+    if (s >= abre) return this._espera(p, t);
+    const w = this._espera(p, t - s + abre); return w === null ? null : abre - s + w;
+  }
+  _espera(p, t) {
     const h = hora(t), f = p.f[h];
     if (f > 0) return Math.min(f / 2, MAX_ESPERA);
     for (let k = 1; k <= 3; k++) {

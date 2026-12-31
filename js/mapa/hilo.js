@@ -1,19 +1,19 @@
 "use strict";
 /* ALÓ! · js/mapa/hilo.js — el cerebro del mapa, en un hilo aparte para que la app no se trabe nunca. Todo se calcula AQUÍ, en tu
    equipo: ningún servidor sabe adónde vas. Habla con js/rutas.js por mensajes { n, que, d } → { n, r } o { n, error }. */
-if (typeof importScripts === "function") importScripts(...["guardado.js", "autos.js", "calles.js", "motor.js", "direcciones.js"].map(f => f + location.search)); /* con su ?v=: al actualizar no se mezclan versiones */
+if (typeof importScripts === "function") importScripts(...["guardado.js", "feriados.js", "autos.js", "calles.js", "motor.js", "direcciones.js"].map(f => f + location.search)); /* con su ?v=: al actualizar no se mezclan versiones */
 (function (raiz) {
-  const { Guardado, Autos, Motor, Calles } = raiz, KX = Motor.KX, KY = Motor.KY;
+  const { Guardado, Autos, Motor, Calles, Feriados } = raiz, KX = Motor.KX, KY = Motor.KY;
   let base = "", autos = null, red = null, crudo = null, pies = null, calles = null, lugares = null, precios = null, cole = [], cerradas = [], cerradasT = new Set(), avisar = () => {};
   const listo = {};
   const una = (k, f) => listo[k] || (listo[k] = f().catch(e => { delete listo[k]; throw e; }));
   const metros = (a, b) => Math.hypot((a.lon - b.lon) * KX, (a.lat - b.lat) * KY);
 
   /* ---------- traer los datos (con su avance de verdad) ---------- */
-  const PESOS = { "red.json.gz": 832498, "pies.json.gz": 515417, "autos.bin.gz": 7214641, "direcciones.json.gz": 1920803, "lugares-2612.json.gz": 1209000 }, van = {};
+  const RED = "red-2612.json.gz", PESOS = { [RED]: 884583, "pies.json.gz": 515417, "autos.bin.gz": 7214641, "direcciones.json.gz": 1920803, "lugares-2612.json.gz": 1209000 }, van = {};
   const traer = (f, json) => Guardado[json ? "traerJson" : "traerGz"](base + f, n => { van[f] = n; avisar({ carga: { hecho: Object.values(van).reduce((a, b) => a + b, 0), total: Object.keys(van).reduce((a, k) => a + PESOS[k], 0) } }); });
   const micros = () => una("micros", async () => {
-    [crudo, pies, precios] = await Promise.all([traer("red.json.gz", true), traer("pies.json.gz", true), fetch(base + "precios.json").then(r => r.json()).catch(() => null)]);
+    [crudo, pies, precios] = await Promise.all([traer(RED, true), traer("pies.json.gz", true), fetch(base + "precios.json").then(r => r.json()).catch(() => null)]);
     crudo.patrones.forEach(p => { p.h = p.h.replace(/^©\s*/, "").replace(/\s+/g, " "); }); /* así vienen 125 del GTFS */
     calles = new Calles.Calles(await Guardado.traerJson(base + "calles/indice.json"), n => Guardado.traerJson(base + "calles/" + n));
     rehacer();
@@ -158,7 +158,7 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
     const d = cole.length ? Object.assign({}, crudo, { rutas: crudo.rutas.slice(), patrones: crudo.patrones.slice() }) : crudo;
     cole.forEach(c => { const p = patronDe(c); if (p) { d.rutas.push([c.nombre, c.nombre, "111111", "FFD21F", 0, "COL"]); p.r = d.rutas.length - 1; d.patrones.push(p); } });
     red = new Motor.Red(d, pies); red.usarCalles(calles);
-    red.precioCole = new Map(cole.map(c => [c.nombre, c.precio]));
+    red.precioCole = new Map(cole.map(c => [c.nombre, c.precio])); hoy();
   }
   /* un colectivo se sube en cualquier parte: se le ponen como «paraderos» los que hay al lado de su recorrido */
   function patronDe(c) {
@@ -263,13 +263,19 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
   }
 
   /* ---------- rutas ---------- */
-  /* cuánto taco hay a cada hora: se saca de cuánto se demoran de verdad las micros a esa hora (GTFS) */
+  /* 0.9.14.2 · cada día con su horario. Lo normal es el de hoy; para un viaje de otro día se pone ese, se calcula de una vez y se devuelve */
+  const hoy = () => { if (red) red.ponerDia(Feriados.tipo(Feriados.dia())); };
+  function conDia(dia, f) { red.ponerDia(Feriados.tipo(dia == null ? Feriados.dia() : dia)); try { return f(); } finally { hoy(); } }
+  /* cuánto taco hay a cada hora: se saca de cuánto se demoran de verdad las micros a esa hora y ese día (GTFS). La vara es la misma para todos los días: la noche
+     más suelta y la hora más brava de la semana, que demora un 75 % más */
   let tacos = null;
   function taco(min, dia) {
     if (!red) return 1.15;
-    if (!tacos) { const s = new Float64Array(24), n = new Float64Array(24); red.pat.forEach(p => { if (red.modo(p) === 0) for (let h = 0; h < 24; h++) if (p.f[h]) { s[h] += p.v[h]; n[h]++; } }); tacos = [...s].map((x, h) => (n[h] ? x / n[h] : 1)); const m = Math.min(...tacos), M = Math.max(...tacos); tacos = tacos.map(x => 1 + (x - m) / (M - m || 1) * .75); /* la hora más brava demora un 75 % más que la noche */ }
-    const h = Math.floor(min / 60) % 24, f = tacos[h] + (tacos[(h + 1) % 24] - tacos[h]) * (min % 60) / 60;
-    return 1 + (f - 1) * (dia >= 5 ? .4 : 1);
+    if (!tacos) {
+      tacos = {}; ["l", "v", "s", "d"].forEach(d => { const s = new Float64Array(24), n = new Float64Array(24); red.pat.forEach(p => { if (red.modo(p) === 0) for (let h = 0; h < 24; h++) if (p.F[d][h]) { s[h] += p.V[d][h]; n[h]++; } }); tacos[d] = [...s].map((x, h) => (n[h] ? x / n[h] : 1)); });
+      const m = Math.min(...tacos.l), M = Math.max(...tacos.l); Object.keys(tacos).forEach(d => { tacos[d] = tacos[d].map(x => Math.max(1, 1 + (x - m) / (M - m || 1) * .75)); });
+    }
+    const t = tacos[Feriados.tipo(dia == null ? Feriados.dia() : dia)], h = Math.floor(min / 60) % 24; return t[h] + (t[(h + 1) % 24] - t[h]) * (min % 60) / 60;
   }
   const andar = (tr) => { /* el dibujo de una caminata, por la calle de verdad */
     const l = [];
@@ -327,9 +333,9 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
       await Promise.all([calles.asegurarCerca(A.lat, A.lon, 1900), calles.asegurarCerca(B.lat, B.lon, 1900)]).catch(() => {});
       const quita = new Set((sinEstas || []).map(x => String(x).toLowerCase())), prohibidas = new Set(); if (quita.size) red.rutas.forEach((r, i) => { if (quita.has(String(r[0]).toLowerCase())) prohibidas.add(i); });
       const tipos = new Set((medios && medios.length ? medios : ["bus", "metro", "tren"]).map(x => MEDIO[x]));
-      const l = Motor.formas(red, A, B, min * 60, { tipos, prohibidas, mas: mas ? 1 + mas * 2 : 1 }).slice(0, mas ? 7 + mas * 5 : 7);
+      const l = conDia(dia, () => Motor.formas(red, A, B, min * 60, { tipos, prohibidas, mas: mas ? 1 + mas * 2 : 1 })).slice(0, mas ? 7 + mas * 5 : 7);
       for (const x of l) for (const t of x.tramos) if (t.tipo === "pie") await calles.asegurarEntre(t.desde, t.hasta).catch(() => {});
-      const r = l.map(x => { const v = vestir(x); v.precio = cobrar(v, quien, dia); v.tramos.forEach((t, i) => { const y = tambienSirven(x.tramos[i]); if (y.n.length) { t.tambien = y.n; if (y.juntas) t.juntas = y.juntas; } }); return v; });
+      const r = conDia(dia, () => l.map(x => { const v = vestir(x); v.precio = cobrar(v, quien, dia); v.tramos.forEach((t, i) => { const y = tambienSirven(x.tramos[i]); if (y.n.length) { t.tambien = y.n; if (y.juntas) t.juntas = y.juntas; } }); return v; }));
       etiquetas(r); const m = red.aPie(A, B, 4200), pie = m < 1e8 ? Math.round(m / 1.25) : 0; /* si a pie llegas antes, se dice; igual eliges tú */
       return r.length ? { ops: r.map(x => (pie && pie <= x.seg ? Object.assign(x, { aPie: pie }) : x)) } : { error: metros(A, B) < 450 ? "al-lado" : "no-hay" };
     }
@@ -355,10 +361,10 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
 
   /* ---------- lo que otros mapas no tienen ---------- */
   /* juntarse a la mitad: el lugar donde nadie se demora mucho más que los demás */
-  async function mitad({ puntos, min }) {
+  async function mitad({ puntos, min, dia }) {
     await Promise.all([micros(), nombres()]);
     await Promise.all(puntos.map(p => calles.asegurarCerca(p.lat, p.lon, 1900).catch(() => {})));
-    const T = puntos.map(p => { const r = Motor.raptor(red, p, min * 60, { rondas: 4 }), m = new Float64Array(red.n).fill(1e9); r.R.forEach(x => { for (let s = 0; s < red.n; s++) if (x.any[s] < m[s]) m[s] = x.any[s]; }); return m; });
+    const T = conDia(dia, () => puntos.map(p => { const r = Motor.raptor(red, p, min * 60, { rondas: 4 }), m = new Float64Array(red.n).fill(1e9); r.R.forEach(x => { for (let s = 0; s < red.n; s++) if (x.any[s] < m[s]) m[s] = x.any[s]; }); return m; }));
     const l = [];
     for (let s = 0; s < red.n; s++) { let mx = 0, su = 0; for (const t of T) { const x = t[s] - min * 60; mx = Math.max(mx, x); su += x; } if (mx < 3 * 3600) l.push([mx + su / T.length * .5 - (red.tipo[s] === 1 ? 420 : 0), s, mx]); }
     l.sort((a, b) => a[0] - b[0]);
@@ -373,9 +379,9 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
     return o;
   }
   /* hasta dónde llego en tantos minutos, en micro + Metro + a pie: una mancha de colores */
-  async function alcance({ A, min, tope }) {
+  async function alcance({ A, min, tope, dia }) {
     await micros(); await calles.asegurarCerca(A.lat, A.lon, 1900).catch(() => {});
-    const r = Motor.raptor(red, A, min * 60, { rondas: 5 }), m = new Float64Array(red.n).fill(1e9);
+    const r = conDia(dia, () => Motor.raptor(red, A, min * 60, { rondas: 5 })), m = new Float64Array(red.n).fill(1e9);
     r.R.forEach(x => { for (let s = 0; s < red.n; s++) if (x.any[s] < m[s]) m[s] = x.any[s]; });
     const L = 160, seg = tope * 60, fu = [[A.lon * KX, A.lat * KY, 0]];
     for (let s = 0; s < red.n; s++) { const t = m[s] - min * 60; if (t < seg) fu.push([red.x[s], red.y[s], t]); }
@@ -391,7 +397,7 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
   /* un paseo al azar */
   async function paseo({ A, B, min, dia, horas, estilo, semilla, quien }) {
     await micros(); await calles.asegurarCerca(A.lat, A.lon, 1900).catch(() => {});
-    const s = Motor.trollear(red, A, B || A, min * 60, horas * 3600, estilo, semilla);
+    const s = conDia(dia, () => Motor.trollear(red, A, B || A, min * 60, horas * 3600, estilo, semilla));
     if (!s) return { error: "no-hay" };
     for (const t of s.tramos) if (t.tipo === "pie") await calles.asegurarEntre(t.desde, t.hasta).catch(() => {});
     const v = vestir(s); v.precio = cobrar(v, quien, dia); v.paseo = true;
@@ -430,6 +436,6 @@ if (typeof importScripts === "function") importScripts(...["guardado.js", "autos
   raiz.HiloMapa = { HACE, poner: d => { if (d.traer) Guardado.traer = d.traer; } };
   if (typeof importScripts === "function") {
     avisar = x => raiz.postMessage(x);
-    raiz.onmessage = async e => { const { n, que, d } = e.data; try { raiz.postMessage({ n, r: await HACE[que](d || {}) }); } catch (er) { raiz.postMessage({ n, error: String(er && er.message || er) }); } };
+    raiz.onmessage = async e => { const { n, que, d } = e.data; hoy(); /* puede haber pasado la medianoche */ try { raiz.postMessage({ n, r: await HACE[que](d || {}) }); } catch (er) { raiz.postMessage({ n, error: String(er && er.message || er) }); } };
   }
 })(self);

@@ -74,7 +74,7 @@ const Candado = (() => {
     caja.innerHTML = `<svg class="cd-patron" viewBox="0 0 300 300" tabindex="0" role="application" aria-label="Dibuja tu patrón uniendo los cubos, o escribe sus números del 1 al 9 y Enter">
       <polyline class="cd-cinta"></polyline>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => { const [x, y] = xy(n); return `<g class="cd-cubo" data-n="${n}" transform="translate(${x} ${y})"><path class="t" d="M0-24 21-12 0 0-21-12Z"/><path class="i" d="M-21-12 0 0V24L-21 12Z"/><path class="d" d="M21-12 0 0V24L21 12Z"/></g>`; }).join("")}</svg>`;
     const svg = $("svg", caja), cinta = $(".cd-cinta", svg);
-    let camino = [], dibujando = false;
+    let camino = [], dibujando = false, ultimo = null;
     const punto = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) * 300 / r.width, (e.clientY - r.top) * 300 / r.height]; };
     const pintar = p => { cinta.setAttribute("points", camino.map(n => xy(n).join(",")).concat(p ? [p.join(",")] : []).join(" ")); $$(".cd-cubo", svg).forEach(g => g.classList.toggle("on", camino.includes(+g.dataset.n))); };
     const sumar = n => {
@@ -85,10 +85,12 @@ const Candado = (() => {
       if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) { /* sin vibrar */ }
     };
     const mirar = p => { for (let n = 1; n <= 9; n++) { const [x, y] = xy(n); if (Math.hypot(p[0] - x, p[1] - y) < 32) sumar(n); } };
-    const limpiar = () => { camino = []; svg.classList.remove("mal"); pintar(); };
+    /* 0.9.14.2 · entre un movimiento y otro se mira todo el pedazo: en un equipo lento llegan salteados, y un cubo por el que pasaste no contaba */
+    const hasta = p => { const a = ultimo || p, n = Math.max(1, Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / 10)); for (let k = 1; k <= n; k++) mirar([a[0] + (p[0] - a[0]) * k / n, a[1] + (p[1] - a[1]) * k / n]); ultimo = p; };
+    const limpiar = () => { camino = []; ultimo = null; svg.classList.remove("mal"); pintar(); };
     const soltar = () => { if (!dibujando) return; dibujando = false; pintar(); const c = camino.join(""); if (c) listo(c); };
-    svg.addEventListener("pointerdown", e => { e.preventDefault(); limpiar(); dibujando = true; try { svg.setPointerCapture(e.pointerId); } catch (er) { /* igual sirve */ } const p = punto(e); mirar(p); pintar(p); });
-    svg.addEventListener("pointermove", e => { if (!dibujando) return; (e.getCoalescedEvents ? e.getCoalescedEvents() : [e]).concat(e).forEach(x => mirar(punto(x))); pintar(punto(e)); });
+    svg.addEventListener("pointerdown", e => { e.preventDefault(); limpiar(); dibujando = true; try { svg.setPointerCapture(e.pointerId); } catch (er) { /* igual sirve */ } const p = punto(e); hasta(p); pintar(p); });
+    svg.addEventListener("pointermove", e => { if (!dibujando) return; (e.getCoalescedEvents ? e.getCoalescedEvents() : [e]).concat(e).forEach(x => hasta(punto(x))); pintar(punto(e)); });
     ["pointerup", "pointercancel"].forEach(t => svg.addEventListener(t, soltar));
     svg.addEventListener("keydown", e => { if (/^[1-9]$/.test(e.key)) { sumar(+e.key); pintar(); } else if (e.key === "Backspace") limpiar(); else if (e.key === "Enter" && camino.length) listo(camino.join("")); });
     if (!esMovil()) svg.focus();

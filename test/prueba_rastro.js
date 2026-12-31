@@ -4,7 +4,7 @@
 const fs = require("fs"), path = require("path"), vm = require("vm"), zlib = require("zlib"), R = path.join(__dirname, "..");
 const leer = u => { const b = fs.readFileSync(path.join(R, "mapa", u.replace("x:/", ""))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 globalThis.self = globalThis; globalThis.fetch = async u => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => JSON.parse(new TextDecoder().decode(leer(u))), body: new Blob([leer(u)]).stream() });
-["guardado", "autos", "calles", "motor", "direcciones", "hilo", "vivo"].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(R, "js/mapa", f + ".js"), "utf8"), f));
+["guardado", "feriados", "autos", "calles", "motor", "direcciones", "hilo", "vivo"].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(R, "js/mapa", f + ".js"), "utf8"), f));
 let mal = 0; const ok = (c, t) => { console.log((c ? "  ✓ " : "  ✗ ") + t); if (!c) mal++; }, H = HiloMapa.HACE, { Rastro, Regla, demoraDe } = MicrosVivo, KX = 93000, KY = 111000, DEMORA = 15;
 const medio = l => { const x = l.slice().sort((a, b) => a - b); return x.length ? Math.round(x[x.length >> 1]) : 0; };
 /* a qué metro de una línea queda un punto → [a cuánto le queda, metro] */

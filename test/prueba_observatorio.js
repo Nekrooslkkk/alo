@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), vm = require("vm"), zlib = req
 let mal = 0; const ok = (c, t) => { console.log((c ? "OK   " : "FALLA") + " " + t); if (!c) mal++; };
 const leer = u => { const b = fs.readFileSync(path.join(R, "mapa", u.replace("x:/", ""))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, deVerdad = globalThis.fetch;
 globalThis.self = globalThis; globalThis.fetch = async (u, o) => (/^x:/.test(u) ? { ok: true, status: 200, headers: { get: () => null }, json: async () => JSON.parse(new TextDecoder().decode(leer(u))), body: new Blob([leer(u)]).stream() } : deVerdad(u, o));
-["guardado", "autos", "calles", "motor", "direcciones", "hilo", "vivo", "observatorio"].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(R, "js/mapa", f + ".js"), "utf8"), f));
+["guardado", "feriados", "autos", "calles", "motor", "direcciones", "hilo", "vivo", "observatorio"].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(R, "js/mapa", f + ".js"), "utf8"), f));
 const { Cuaderno, juntar, limpio, cuadro, frase } = Observatorio, MIN = 60000, T0 = new Date(2026, 11, 30, 18, 0).getTime(), L = 20000;
 const micro = (pat, s, m, o) => Object.assign({ pat, n: "507", hacia: "Av. Grecia", k: 1, s, m, c: "PA1", nom: "PA1-Grecia / esq. Vespucio" }, o), raras = (C, q) => C.raras.filter(r => r.q === q);
 

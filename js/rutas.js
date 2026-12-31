@@ -68,7 +68,7 @@ const Rutas = (() => {
   let glifos = null, trozos = null;
   async function partir(c, o) {
     hoja("js/mapa/lib/maplibre-gl.css");
-    await Promise.all(["js/mapa/lib/maplibre-gl.js", "js/mapa/lib/pmtiles.js", "js/mapa/lib/basemaps.js", "js/mapa/guardado.js"].map(guion)); await Promise.all(["js/mapa/estilo.js", "js/mapa/iconos.js", "js/mapa/vivo.js", "js/mapa/copiloto.js", "js/mapa/juicio.js", "js/mapa/observatorio.js", "js/mapa/micro3d.js"].map(guion));
+    await Promise.all(["js/mapa/lib/maplibre-gl.js", "js/mapa/lib/pmtiles.js", "js/mapa/lib/basemaps.js", "js/mapa/guardado.js", "js/mapa/feriados.js"].map(guion)); await Promise.all(["js/mapa/estilo.js", "js/mapa/iconos.js", "js/mapa/vivo.js", "js/mapa/copiloto.js", "js/mapa/juicio.js", "js/mapa/observatorio.js", "js/mapa/micro3d.js"].map(guion));
     const cerebro = pedir("empezar", { base: BASE, cole: mio.get("colectivos", []), cerradas: mio.get("cerradas", []), corregidos: mio.get("corregidos", {}) });
     if (!glifos) {
       glifos = await Guardado.traerJson(BASE + "glifos.json.gz");
@@ -443,7 +443,11 @@ const Rutas = (() => {
     pintar(ya); if (!ya) pedir("queHay", { lat: l.lat, lon: l.lon, t: ahora().min * 60 }).then(x => { if (E.lugar === l && E.vista === "lugar") pintar(x); }).catch(() => {});
   }
   /* abierto o cerrado a esta hora, si se sabe */
-  function horario(l) { const h = l.abre && LugaresMapa.abierto(l.abre); if (!h) return ""; return `<p class="rt-abre ${h.ab ? (h.pronto ? "luego" : "si") : "no"}">${h.siempre ? "Abierto las 24 horas" : h.ab ? (h.pronto ? "Cierra luego, a las " : "Abierto · cierra a las ") + h.a : "Cerrado" + (h.a ? " · abre " + (h.dia ? h.dia + " " : "") + "a las " + h.a : "")}</p>`; }
+  const CIERRA = { super: 1, tienda: 1, mall: 1, belleza: 1, auto: 1 }; /* ley 19.973: el comercio cierra en los irrenunciables. Restaurantes, cines, bencineras y farmacias de turno, no */
+  function horario(l) {
+    const fer = Feriados.es(), h = l.abre && LugaresMapa.abierto(l.abre), hoy = fer && `Hoy es feriado${Feriados.irrenunciable() ? " irrenunciable" : ""} (${esc(fer)})`;
+    if (fer && Feriados.irrenunciable() && (CIERRA[l.cl] || l.cl === "farmacia")) return `<p class="rt-abre no">${hoy}: ${l.cl === "farmacia" ? "solo abren las farmacias de turno" : "casi todo el comercio cierra"}.</p>`;
+    if (!h) return ""; return `<p class="rt-abre ${h.ab ? (h.pronto || h.duda ? "luego" : "si") : "no"}">${h.siempre ? "Abierto las 24 horas" : h.ab ? (h.pronto ? "Cierra luego, a las " : "Abierto · cierra a las ") + h.a : "Cerrado" + (h.a ? " · abre " + (h.dia ? h.dia + " " : "") + "a las " + h.a : "")}${h.duda ? "<br>" + hoy + ": puede cambiar." : ""}</p>`; }
   const deDonde = l => (l.fu === 3 ? "Lo corregiste tú." : l.fu === 1 ? "Está en la lista de locales de la misma cadena (dic. 2026)." : l.fu === 2 ? "Sin confirmar: puede haber cerrado o cambiado." : l.viejo ? `Dato de ${l.anio}, y nadie más lo confirma.` : `OpenStreetMap, revisado en ${l.anio}.`);
   /* lo que tú sabes manda: si un lugar cerró o cambió de nombre, se arregla aquí mismo y queda en tu equipo */
   function corregir(l, b) {
@@ -483,8 +487,10 @@ const Rutas = (() => {
   }
 
   /* ---------- cómo llegar ---------- */
-  function ahora() { const d = new Date(); return { min: d.getHours() * 60 + d.getMinutes(), dia: (d.getDay() + 6) % 7 }; }
-  const cuando = () => { const a = ahora(); return E.hora == null ? a : { min: E.hora, dia: E.hora < a.min - 5 ? (a.dia + 1) % 7 : a.dia }; };
+  /* 0.9.14.2 · qué día es para el transporte: un feriado anda como domingo. mas: 1 es mañana (elegiste una hora que hoy ya pasó) */
+  const elDia = mas => { const d = new Date(); d.setDate(d.getDate() + mas); return { dia: Feriados.dia(d), feriado: Feriados.es(d), mas }; };
+  function ahora() { const d = new Date(); return Object.assign({ min: d.getHours() * 60 + d.getMinutes() }, elDia(0)); }
+  const cuando = () => { const a = ahora(); return E.hora == null ? a : Object.assign({ min: E.hora }, elDia(E.hora < a.min - 5 ? 1 : 0)); };
   const COLOR = { auto: "#1e88ff", bici: "#29a634", pie: "#1565c0" };
   async function buscarRutas(quieto) {
     if (!E.B) return;
@@ -514,11 +520,11 @@ const Rutas = (() => {
   const guardarBase = r => { if (r && r.ops && r.ops[0] && r.ops[0].tramos && sinSacar() && !E.paradas.length) E.base = { k: esteViaje(), o: r.ops[0] }; }, laBase = () => (E.base && E.base.k === esteViaje() && !sinSacar() ? E.base.o : null);
   /* de la partida al destino pasando por las paradas: un pedazo después del otro, contando la hora a la que llegas a cada una */
   async function rutaCon(m, k, quien) {
-    const l = [E.A].concat(E.paradas, [E.B]), partes = []; let min = k.min, dia = k.dia;
+    const l = [E.A].concat(E.paradas, [E.B]), partes = []; let min = k.min, dia = k.dia, mas = k.mas || 0;
     for (let i = 0; i < l.length - 1; i++) {
       const p = x => ({ lat: x.lat, lon: x.lon, nom: x.nom }), r = await pedir("ruta", { A: p(l[i]), B: p(l[i + 1]), modo: m, min, dia, quien, sinTag: mio.get("sinTag", false), medios: misMedios(), sinEstas: E.sinEstas || [], mas: E.mas || 0 });
       if (l.length === 2 || r.error) return r;
-      const o = r.ops[0]; partes.push(o); min += Math.ceil((o.t1 ? o.t1 - min * 60 : o.seg) / 60); if (min >= 1440) { min -= 1440; dia = (dia + 1) % 7; }
+      const o = r.ops[0]; partes.push(o); min += Math.ceil((o.t1 ? o.t1 - min * 60 : o.seg) / 60); if (min >= 1440) { min -= 1440; dia = elDia(++mas).dia; }
     }
     return { ops: [juntarPartes(partes, l)] };
   }
@@ -576,11 +582,11 @@ const Rutas = (() => {
     const c = cuerpo(`<div class="rt-ab">${punto("A", '<i class="rt-pa"></i>', E.A ? E.A.nom : "¿Desde dónde?", "Cambiar de dónde sales")}${E.paradas.map((p, i) => punto("P" + i, `<i class="rt-pp">${i + 1}</i>`, p.nom, "Cambiar esta parada")).join("")}${punto("B", '<i class="rt-pb"></i>', E.B.nom, "Cambiar a dónde vas")}<button type="button" class="rt-dar" data-l="vuelta" aria-label="Dar vuelta el viaje" title="Dar vuelta el viaje">⇅</button>
         <p class="rt-tip">${E.paradas.length < 3 ? '<button type="button" class="rt-link" data-l="parada">＋ Agregar parada</button> · ' : ""}También puedes arrastrar las marcas del mapa.</p></div>
       <div class="rt-modos" role="tablist">${["mejor"].concat(Object.keys(MODOS)).map(m => `<button type="button" role="tab" aria-selected="${m === E.modo}" data-modo="${m}" title="${m === "mejor" ? "La mejor forma de ir" : MODOS[m][0]}">${icoModo(m)}<b>${minimo(m)}</b></button>`).join("")}</div>
-      <div class="rt-cuando"><label>Salir <input type="time" value="${reloj(inicio)}" aria-label="Hora de salida"></label>${E.hora == null ? "<span>ahora</span>" : '<button type="button" class="rt-link" data-l="ahora">Volver a ahora</button>'}${E.modo === "micro" || mj ? `<select aria-label="Cómo pagas">${Object.entries(QUIEN).map(([v, t]) => `<option value="${v}"${v === mio.get("quien", "adulto") ? " selected" : ""}>${t}</option>`).join("")}</select>` : ""}</div>
+      <div class="rt-cuando"><label>Salir <input type="time" value="${reloj(inicio)}" aria-label="Hora de salida"></label>${E.hora == null ? "<span>ahora</span>" : (k.mas ? "<span>mañana</span>" : "") + '<button type="button" class="rt-link" data-l="ahora">Volver a ahora</button>'}${k.feriado ? `<em class="rt-fer">${k.mas ? "Mañana" : "Hoy"} es feriado: ${esc(k.feriado)}</em>` : ""}${E.modo === "micro" || mj ? `<select aria-label="Cómo pagas">${Object.entries(QUIEN).map(([v, t]) => `<option value="${v}"${v === mio.get("quien", "adulto") ? " selected" : ""}>${t}</option>`).join("")}</select>` : ""}</div>
       ${E.A && (E.modo === "micro" || mj) ? `<div class="rt-medios" role="group" aria-label="En qué quieres ir">${MEDIOS.map(([m, t]) => `<button type="button" data-medio="${m}" aria-pressed="${misMedios().includes(m)}">${t}</button>`).join("")}${(E.sinEstas || []).map(x => `<button type="button" class="sin" data-con="${esc(x)}" title="Volver a considerarla">Sin la ${esc(x)} ✕</button>`).join("")}</div>` : ""}
       ${!E.A ? '<p class="rt-ayuda">No sé dónde estás. Toca «¿Desde dónde?» y escribe una dirección, o toca el punto en el mapa.</p>' : !r ? '<div class="rt-calcula"><span class="vista-progreso lenta"><i></i></span><small>Buscando el mejor camino…</small></div>' : r.error ? `<p class="rt-ayuda">${E.cerca < 160 ? "Ya estás ahí: queda a unos " + Math.max(10, Math.round(E.cerca / 10) * 10) + " metros." : r.error === "al-lado" ? "Está tan cerca que para tomar la micro caminarías más que yendo a pie." : r.error === "no-hay" ? (misMedios().length < 3 || (E.sinEstas || []).length ? "Con lo que elegiste arriba no hay forma de llegar a esa hora. Prende otro medio." : "No hay forma de llegar así a esa hora.") : r.error === "origen" || r.error === "destino" ? "No hay una calle cerca del " + r.error + "." : "No se pudo calcular: " + esc(r.error)}</p>` : r.ops.map((o, i) => tarjeta(o, i, inicio, r)).join("")}
       ${r && r.ops && E.modo === "micro" ? '<div class="rt-bts rt-masf"><button type="button" class="btn" data-l="mas">Más formas de ir</button></div>' : mj && E.res.micro && (E.res.micro.ops || []).length > 1 ? `<div class="rt-bts rt-masf"><button type="button" class="btn" data-modo="micro">Ver las ${E.res.micro.ops.length} formas en micro y Metro</button></div>` : ""}
-      ${r && r.ops ? `<p class="rt-pie">${E.modo === "micro" ? "Horarios y frecuencias oficiales de un día laboral (Red, " + esc((E.info.feed || "").split(".")[0]) + ")" + (k.dia >= 5 ? ": el fin de semana pasan menos" : "") + ". " + (E.info.precios ? "Precios revisados el " + E.info.precios.revisado.split("-").reverse().join("-") + "." : "") : E.modo === "auto" ? "El tiempo cuenta el taco normal de esa hora, no el de este minuto. Respeta sentidos, giros prohibidos, calles privadas y las que cierran por horario." : ""}</p>` : ""}`);
+      ${r && r.ops ? `<p class="rt-pie">${E.modo === "micro" ? "Horarios y frecuencias oficiales " + Feriados.nombre(k.dia, k.feriado) + " (Red, " + esc((E.info.feed || "").split(".")[0]) + "). " + (E.info.precios && !vencidos() ? "Precios revisados el " + dma(E.info.precios.revisado) + "." : "") : E.modo === "auto" ? "El tiempo cuenta el taco normal de esa hora, no el de este minuto. Respeta sentidos, giros prohibidos, calles privadas y las que cierran por horario." : ""}${vencidos() && r.ops.some(o => o.precio) ? ` <b class="rt-ojop">Los pasajes son los que valían hasta el ${dma(E.info.precios.vale_hasta)} y pueden haber subido:</b> <a href="${esc(E.info.precios.fuente)}" target="_blank" rel="noopener">míralos en red.cl</a>.` : ""}</p>` : ""}`);
     if (!c) return; verMicros(true);
     c.onclick = e => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
@@ -621,10 +627,13 @@ const Rutas = (() => {
     const c = Juicio.comparar(o, rv), n = Juicio.queEs(rv), N = n.charAt(0).toUpperCase() + n.slice(1);
     return `<div class="rt-cmp"><table><thead><tr><td></td><th>Esta</th><th>${esc(N)}</th></tr></thead><tbody>${c.filas.map(([q, a, b, g]) => `<tr><td>${q}</td><td${g === "a" ? ' class="gana"' : ""}>${esc(a)}</td><td${g === "b" ? ' class="gana"' : ""}>${esc(b)}</td></tr>`).join("")}</tbody></table><p>${esc(c.frase)}</p><button type="button" class="btn-aero" data-elegir>Elegir ${esc(n)}</button></div>`;
   }
+  /* 0.9.14.2 · los pasajes valen hasta una fecha (mapa/precios.json ▸ vale_hasta). Pasado ese día se dice, en vez de darlos por buenos */
+  const dma = f => f.split("-").reverse().join("-");
+  function vencidos() { const p = E.info && E.info.precios; if (!p || !p.vale_hasta) return false; const d = new Date(); d.setDate(d.getDate() + (cuando().mas || 0)); return Feriados.clave(d) > p.vale_hasta; }
   function tarjeta(o, i, inicio, r) {
     const ab = E.abierta === i, act = E.op === i, fin = o.t1 || inicio + o.seg, j = juicioDe(o, r.ops), rv = act ? rivalDe(o, r.ops, j) : null;
     const cab = o.tramos ? o.tramos.filter(t => t.tipo !== "espera" && t.tipo !== "parada" && !(t.tipo === "pie" && (t.m < 60 || t.dentro))).map(sello).join('<i class="rt-gt">›</i>') : `<span>${largo(o.m)}${o.sinTag ? " · sin TAG" : o.tag > 300 ? " · " + largo(o.tag) + " con TAG" : ""}${o.litros ? " · " + String(o.litros).replace(".", ",") + " L de bencina" : ""}</span>`;
-    return `<article class="rt-op${act ? " act" : ""}"><button type="button" class="rt-cab" data-op="${i}" aria-expanded="${ab}">${o.m0 ? `<span class="rt-mj">${icoModo(o.m0)}</span>` : ""}<b class="rt-dur">${dura(o.seg)}</b><span class="rt-det">${o.sellos && o.sellos.length ? `<span class="rt-sellos">${o.sellos.map((s, q) => `<i class="${s === "Te conviene" ? "si" : ""}">${s}</i>`).join("")}</span>` : ""}<span class="rt-res">${cab}</span><small>Llegas a las ${reloj(fin)}${o.precio ? " · <b>" + (o.precio.aparte && !o.precio.total ? "tren a Rancagua: se paga por tramo" : plata(o.precio.total) + (o.precio.aparte ? " + el tren a Rancagua" : "")) + "</b>" : ""}${o.pie > 60 ? " · caminas " + largo(o.pie) : ""}${o.modo === "pie" ? " · unos " + pasosDe(o.m) + " pasos" : ""}${o.privada ? " · pasa por una calle privada" : ""}</small></span>${j.nivel === "mal" ? '<i class="rt-camina mal" title="No tiene mucho sentido, pero puedes">Incoherente</i>' : o.aPie ? '<i class="rt-camina" title="A pie llegas antes">Mejor caminando</i>' : ""}</button>
+    return `<article class="rt-op${act ? " act" : ""}"><button type="button" class="rt-cab" data-op="${i}" aria-expanded="${ab}">${o.m0 ? `<span class="rt-mj">${icoModo(o.m0)}</span>` : ""}<b class="rt-dur">${dura(o.seg)}</b><span class="rt-det">${o.sellos && o.sellos.length ? `<span class="rt-sellos">${o.sellos.map((s, q) => `<i class="${s === "Te conviene" ? "si" : ""}">${s}</i>`).join("")}</span>` : ""}<span class="rt-res">${cab}</span><small>Llegas a las ${reloj(fin)}${o.precio ? " · <b>" + (o.precio.aparte && !o.precio.total ? "tren a Rancagua: se paga por tramo" : (vencidos() ? "≈ " : "") + plata(o.precio.total) + (o.precio.aparte ? " + el tren a Rancagua" : "")) + "</b>" : ""}${o.pie > 60 ? " · caminas " + largo(o.pie) : ""}${o.modo === "pie" ? " · unos " + pasosDe(o.m) + " pasos" : ""}${o.privada ? " · pasa por una calle privada" : ""}</small></span>${j.nivel === "mal" ? '<i class="rt-camina mal" title="No tiene mucho sentido, pero puedes">Incoherente</i>' : o.aPie ? '<i class="rt-camina" title="A pie llegas antes">Mejor caminando</i>' : ""}</button>
       ${act ? luces(o, i, r, j) : ""}
       ${ab ? `<div class="rt-pasos">${o.tramos ? o.tramos.map((t, k) => pasoMicro(t, k)).join("") : o.pasos.map(p => `<button type="button" data-paso="${p.i}">${flecha(p.que)}<span>${esc(p.parada ? "Llegaste a tu parada: " + p.parada : decir(p))}</span><small>${p.m ? largo(p.m) : ""}</small></button>`).join("") || '<p class="rt-ayuda">Sigue la línea del mapa.</p>'}</div>` : ""}
       ${act ? `<p class="rt-vivo" hidden></p><div class="rt-bts">${conGps() ? '<button type="button" class="btn-aero" data-l="partir">▶ Partir</button>' : '<button type="button" class="btn-aero" data-l="ensayo" title="El viaje entero, con la voz de Aló!, sin moverte">▶ Ver y escuchar el viaje</button>'}<button type="button" class="btn" data-l="mandar">${glifo("g-enviar", "")} Avisar que voy</button>${conGps() ? '<button type="button" class="btn" data-l="ensayo" title="El viaje entero, con la voz de Aló!, sin moverte">Ensayar</button>' : '<button type="button" class="btn" data-l="partir">Partir</button>'}</div>${j.nivel === "bien" && j.frases.length || rv ? `<div class="rt-pie2">${j.nivel === "bien" && j.frases.length ? `<button type="button" class="rt-link" data-porque aria-expanded="${E.porque === i}">ⓘ ¿Por qué conviene?</button>` : ""}${rv ? `<button type="button" class="rt-link" data-comparar aria-expanded="${E.comparo === i}">⇄ Compara con ${esc(Juicio.queEs(rv))}</button>` : ""}</div>` : ""}${rv && E.comparo === i ? comparacion(o, rv) : ""}` : ""}</article>`;
@@ -809,7 +818,7 @@ const Rutas = (() => {
       if (b.dataset.q) { E.juntar.splice(+b.dataset.q, 1); return verJuntar(); }
       if (b.dataset.l === "yo") { try { E.juntar.push(Object.assign({ nom: "Donde estoy" }, await dondeEstoy())); } catch (er) { aviso("No se pudo saber dónde estás: escribe la dirección."); } return verJuntar(); }
       if (b.dataset.l === "ya") {
-        E.pide = null; b.disabled = true; const r = await pedir("mitad", { puntos: E.juntar, min: cuando().min }), d = $(".rt-res-j", c);
+        E.pide = null; b.disabled = true; const r = await pedir("mitad", { puntos: E.juntar, min: cuando().min, dia: cuando().dia }), d = $(".rt-res-j", c);
         d.innerHTML = r.length ? r.map((x, i) => `<button type="button" class="rt-fila" data-r="${i}"><span class="rt-fi">${i ? glifo("g-lugar", "") : "🏆"}</span><span><b>${esc(x.nom)}</b><small>${esc(x.sub)} · ${x.tiempos.map((t, k) => (k + 1) + ": " + dura(t)).join(" · ")}</small>${x.cerca.length ? `<small>Cerca: ${esc(x.cerca.map(y => y.nom).join(", "))}</small>` : ""}</span></button>`).join("") : '<p class="rt-ayuda">No encontré un punto razonable a esta hora.</p>';
         b.disabled = false; if (r[0]) { marca("B", r[0], "B"); encuadrar(E.juntar.concat(r[0]).map(p => [p.lon, p.lat])); }
         d.onclick = ev => { const q = ev.target.closest("[data-r]"); if (q) { ev.stopPropagation(); Object.keys(marcas).filter(k => /^p\d/.test(k)).forEach(k => marca(k)); verLugar(r[+q.dataset.r]); } };
@@ -824,7 +833,7 @@ const Rutas = (() => {
     const pintar = async () => {
       const c = cuerpo(`<div class="rt-ficha"><h3>¿Hasta dónde llego en <output>${tope}</output> minutos?</h3><p>Desde <b>${esc(A.nom)}</b>, en micro, Metro y a pie, saliendo a las ${reloj(cuando().min * 60)}. Toca el mapa para cambiar el punto.</p><input type="range" min="10" max="90" step="5" value="${tope}" aria-label="Minutos"><p class="rt-esc"><i style="background:#46d63c"></i>cerca <i style="background:#face28"></i>a medio camino <i style="background:#f06e1e"></i>justo</p><p class="rt-km"></p></div>`), r = $("input[type=range]", c);
       r.oninput = () => { $("output", c).textContent = r.value; }; r.onchange = () => { tope = +r.value; mio.set("tope", tope); pintar(); };
-      marca("A", A, "A"); const x = await pedir("alcance", { A, min: cuando().min, tope }); if (E.vista !== "alcance" || !caja) return;
+      marca("A", A, "A"); const x = await pedir("alcance", { A, min: cuando().min, dia: cuando().dia, tope }); if (E.vista !== "alcance" || !caja) return;
       const cv = document.createElement("canvas"); cv.width = x.w; cv.height = x.h; cv.getContext("2d").putImageData(new ImageData(x.px, x.w, x.h), 0, 0);
       E.ultima = () => { quitarMancha(); E.mapa.addSource("mancha", { type: "image", url: cv.toDataURL(), coordinates: x.esquinas }); E.mapa.addLayer({ id: "mancha", type: "raster", source: "mancha", paint: { "raster-opacity": .8, "raster-fade-duration": 0 } }, E.mapa.getLayer("metro") ? "metro" : undefined); };
       E.ultima(); encuadrar(x.esquinas); $(".rt-km", c).innerHTML = `Son <b>${x.km2} km²</b> y ${x.paraderos.toLocaleString("es-CL")} paraderos.`;
