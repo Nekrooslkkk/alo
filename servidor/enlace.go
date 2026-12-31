@@ -60,7 +60,7 @@ type appEnlace struct {
 
 func nuevoEnlace(s *Servidor, carpeta string) *Enlace {
 	e := &Enlace{s: s, ruta: filepath.Join(carpeta, "enlace.json")}
-	b, err := os.ReadFile(e.ruta)
+	b, err := s.cofre.leerNota(e.ruta)
 	if err != nil || json.Unmarshal(b, &e.d) != nil || e.d.Token == "" || e.d.HS == "" {
 		return nil
 	}
@@ -81,7 +81,7 @@ func nuevoEnlace(s *Servidor, carpeta string) *Enlace {
 
 func (e *Enlace) guardar() {
 	b, _ := json.Marshal(e.d)
-	if os.WriteFile(e.ruta+".tmp", b, 0o600) == nil {
+	if os.WriteFile(e.ruta+".tmp", e.s.cofre.cerrar(b), 0o600) == nil {
 		_ = os.Rename(e.ruta+".tmp", e.ruta)
 	}
 }
@@ -574,17 +574,13 @@ func (e *Enlace) mandarMedios(l []*Evento) error {
 	for _, ev := range l {
 		for _, m := range reMxc.FindAllSubmatch(ev.Contenido, -1) {
 			id := string(m[1])
-			base := filepath.Join(e.s.carpeta, "medios", id)
-			f, err := os.Open(base)
+			f, _, _, _, err := e.s.cofre.abrirMedio(e.s.rutaMedio(id))
 			if err != nil {
 				continue
 			}
 			tipo := "application/octet-stream"
-			var meta struct {
-				Tipo string `json:"tipo"`
-			}
-			if b, err := os.ReadFile(base + ".json"); err == nil && json.Unmarshal(b, &meta) == nil && meta.Tipo != "" {
-				tipo = meta.Tipo
+			if x, _ := e.s.fichaMedio(id); x.Tipo != "" {
+				tipo = x.Tipo
 			}
 			resp, err := e.pedir("PUT", "/_alo/enlace/medio/"+id, f, tipo, 10*time.Minute)
 			f.Close()
@@ -630,21 +626,8 @@ func (e *Enlace) traerMedioHasta(id string, tope int64) error {
 	if tope > 0 && resp.ContentLength > tope {
 		return errPesado
 	}
-	f, err := os.OpenFile(base+".tmp", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(f, io.LimitReader(resp.Body, maxMedio+1))
-	if c := f.Close(); err == nil {
-		err = c
-	}
-	if err != nil {
-		os.Remove(base + ".tmp")
-		return err
-	}
-	meta, _ := json.Marshal(map[string]any{"tipo": resp.Header.Get("Content-Type")})
-	_ = os.WriteFile(base+".json", meta, 0o600)
-	return os.Rename(base+".tmp", base)
+	_, err = e.s.recibirMedio(id, io.LimitReader(resp.Body, maxMedio+1), fichaMedio{Tipo: resp.Header.Get("Content-Type")})
+	return err
 }
 
 /* de a poco y del más nuevo al más viejo, mientras el PC esté a mano. Primero que todo parta; y nunca llenando el celu */
@@ -937,24 +920,10 @@ func (s *Servidor) rutasEnlace(m *http.ServeMux) {
 			fallo(w, 409, "M_CONFLICT", "Ya está")
 			return
 		}
-		tmp := base + "." + aleatorio(6)
-		f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
-		if err != nil {
-			fallo(w, 500, "M_UNKNOWN", "No se pudo guardar")
-			return
-		}
-		_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, maxMedio))
-		if c := f.Close(); err == nil {
-			err = c
-		}
-		if err != nil {
-			os.Remove(tmp)
+		if _, err := s.recibirMedio(id, http.MaxBytesReader(w, r.Body, maxMedio), fichaMedio{Tipo: r.Header.Get("Content-Type"), De: ses.Usuario}); err != nil {
 			fallo(w, 413, "M_TOO_LARGE", "No llegó completo")
 			return
 		}
-		meta, _ := json.Marshal(map[string]any{"tipo": r.Header.Get("Content-Type"), "de": ses.Usuario})
-		_ = os.WriteFile(base+".json", meta, 0o600)
-		_ = os.Rename(tmp, base)
 		responder(w, 200, map[string]any{})
 	}))
 }

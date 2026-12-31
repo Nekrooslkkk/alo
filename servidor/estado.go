@@ -1,5 +1,5 @@
 // Servidor de Aló! · estado.go — lo que el servidor sabe (usuarios, sesiones, salas, mensajes, recibos, presencia)
-// y cómo lo guarda: un registro de solo-agregar (registro.jsonl). Al encender se vuelve a leer de punta a cabo.
+// y cómo lo guarda: un registro de solo-agregar (registro.alo, cifrado: cofre_registro.go). Al encender se vuelve a leer de punta a cabo.
 // Simple a propósito: un PC de la casa, unas decenas de personas, miles de mensajes.
 package main
 
@@ -131,11 +131,13 @@ type Servidor struct {
 	candados    map[string]*Candado // el candado de cada cuenta (candado.go)
 	vistoSesion map[string]int64    // cuándo pidió algo cada equipo (solo desde que se encendió)
 	aviso       chan struct{}
-	archivo     *os.File
+	archivo     io.Closer
 	escritor    io.Writer // el registro (en las pruebas, un disco que se llena)
 	pendiente   []byte    // lo que no cupo en el disco (disco.go)
 	sinDisco    bool
 	disco       *Disco
+	cofre       *Cofre // lo que cifra los mensajes y las fotos en el disco (cofre.go). nil: como antes de la 0.9.14
+	sueltos     int64  // cuánto del registro está sin comprimir (cofre_pasar.go)
 
 	eventos     map[string]*Evento                     // todos los eventos por id
 	appservices map[string]*Appservice                 // los puentes (puentes.go)
@@ -177,16 +179,14 @@ func nuevoServidorCon(cfg Config, carpeta string, p *puerta) (*Servidor, error) 
 	if err := os.MkdirAll(filepath.Join(carpeta, "medios"), 0o755); err != nil {
 		return nil, err
 	}
-	ruta := filepath.Join(carpeta, "registro.jsonl")
-	if err := s.leerRegistro(ruta, p); err != nil {
-		return nil, err // el disco falló a la mitad: mejor no partir que partir con la mitad de los chats
-	}
-	f, err := os.OpenFile(ruta, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	c, err := abrirCofre(carpeta)
 	if err != nil {
 		return nil, err
 	}
-	cerrarUltimaLinea(f, ruta)
-	s.archivo, s.escritor = f, f
+	s.cofre = c
+	if err := s.abrirRegistro(p); err != nil {
+		return nil, err // el disco falló a la mitad: mejor no partir que partir con la mitad de los chats
+	}
 	for u, p := range s.presencia {
 		p.Ahora = "offline" // al encender nadie está conectado todavía
 		_ = u

@@ -130,32 +130,51 @@ func nuevoCorreo(s *Servidor, carpeta string) *Correo {
 		}
 	}
 	c := &Correo{s: s, carpeta: carpeta, cache: map[string][]correoMsj{}, estado: map[string]*estadoCorreo{}, ya: make(chan string, 8)}
+	c.leer()
+	return c
+}
+
+/* las cuentas (con sus contraseñas) y lo último leído van cifrados (cofre.go) */
+func (c *Correo) cofre() *Cofre {
+	if c.s == nil {
+		return nil
+	}
+	return c.s.cofre
+}
+
+func (c *Correo) leer() {
+	carpeta := c.carpeta
 	var g struct {
 		Cuentas []*CuentaCorreo `json:"cuentas"`
 	}
-	if b, err := os.ReadFile(filepath.Join(carpeta, "correo.json")); err == nil {
+	if b, err := c.cofre().leerNota(filepath.Join(carpeta, "correo.json")); err == nil {
 		_ = json.Unmarshal(b, &g)
+	} else if !os.IsNotExist(err) {
+		log.Printf("correo: no se pudieron abrir tus cuentas: %v", err)
 	}
 	c.cuentas = g.Cuentas
+	if c.cofre() != nil && len(g.Cuentas) > 0 { // hasta la 0.9.13 quedaban sin cifrar, con sus contraseñas
+		c.guardar()
+	}
 	for _, k := range c.cuentas {
 		c.estado[k.ID] = &estadoCorreo{}
 		var l []correoMsj
-		if b, err := os.ReadFile(filepath.Join(carpeta, "correo", k.ID+".json")); err == nil && json.Unmarshal(b, &l) == nil {
+		if b, err := c.cofre().leerNota(filepath.Join(carpeta, "correo", k.ID+".json")); err == nil && json.Unmarshal(b, &l) == nil {
 			c.cache[k.ID] = l
+			c.guardarCache(k.ID, l)
 		}
 	}
-	return c
 }
 
 func (c *Correo) guardar() {
 	b, _ := json.MarshalIndent(map[string]any{"cuentas": c.cuentas}, "", "  ")
-	_ = os.WriteFile(filepath.Join(c.carpeta, "correo.json"), b, 0o600)
+	_ = c.cofre().escribirNota(filepath.Join(c.carpeta, "correo.json"), b)
 }
 
 func (c *Correo) guardarCache(id string, l []correoMsj) {
 	_ = os.MkdirAll(filepath.Join(c.carpeta, "correo"), 0o700)
 	b, _ := json.Marshal(l)
-	_ = os.WriteFile(filepath.Join(c.carpeta, "correo", id+".json"), b, 0o600)
+	_ = os.WriteFile(filepath.Join(c.carpeta, "correo", id+".json"), c.cofre().cerrar(b), 0o600)
 }
 
 func (c *Correo) cuenta(usuario, id string) *CuentaCorreo {

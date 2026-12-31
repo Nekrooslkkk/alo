@@ -164,6 +164,8 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 - **Lo que llega copiado de otro equipo no se le entrega a un puente** (`Evento.Afuera`): se lo mandaría de nuevo a la gente. Si tocas `puentes.go ▸ pendientes` o `enlace.go`: `go test -run Repara`.
 - **Nada pesado al partir.** Primero se conectan los chats; actualizar, copiar fotos y ordenar el disco esperan.
 - **Micros en vivo:** si cambias `MicrosRed.java` (Android), cambia también `servidor/micros.go` (PC y iPhone): contestan igual. Lo demás, en «Micros en vivo» más abajo.
+- **El cofre (0.9.14):** los mensajes y las fotos están cifrados en el disco. Nunca abras `medios/` ni el registro a mano: `s.recibirMedio`, `s.cofre.abrirMedio`, `s.fichaMedio`, `s.tamMedio`, `s.guardar`; los
+  JSON privados, con `leerNota / escribirNota`. **Nada se borra sin haber leído de vuelta la copia y compararla.** Si tocas `cofre*.go`: `go test -run Cofre`, `test/prueba_cofre.js` y `scripts/pruebas-windows.sh`.
 - **Lo que Aló! cambia en WhatsApp** pasa por `alo_ajustes.go`: si agregas un ajuste, agrega sus valores válidos en `aloPrivacidad` y su prueba. Nunca se prueba con la cuenta de Vicente algo que vean otros.
 - **Observatorio:** el cuaderno no sabe de la persona ni pregunta nada afuera. Lo que llega de otro cuaderno pasa SIEMPRE por `Observatorio.limpio`.
 - **Memoria del celu:** `js/memoria.js` guarda, `matrix.js ▸ recordar / anotarMemoria`, `app.js ▸ volvio / ponerEnCola`. Cerrar sesión la borra. No se usa si el servidor está en el mismo equipo.

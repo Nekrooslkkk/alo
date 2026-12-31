@@ -2,7 +2,6 @@
 package main
 
 import (
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -11,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -174,6 +172,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	s.rutasPush(m)
 	s.rutasDisco(m)
 	s.rutasObservatorio(m)
+	s.rutasCofre(m)
 	s.rutasBajador(m)
 	s.rutasMicros(m)
 	s.rutasInvitar(m)
@@ -1234,19 +1233,7 @@ func (s *Servidor) subir(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	if tipo == "" {
 		tipo = "application/octet-stream"
 	}
-	base := filepath.Join(s.carpeta, "medios", id)
-	f, err := os.OpenFile(base, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
-	if err != nil {
-		fallo(w, 500, "M_UNKNOWN", "No se pudo guardar el archivo")
-		return
-	}
-	h := sha256.New()
-	tam, err := io.Copy(io.MultiWriter(f, h), r.Body)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		os.Remove(base)
+	if _, err := s.recibirMedio(id, r.Body, fichaMedio{Tipo: tipo, Nombre: r.URL.Query().Get("filename"), De: ses.Usuario}); err != nil {
 		var grande *http.MaxBytesError
 		if errors.As(err, &grande) {
 			fallo(w, 413, "M_TOO_LARGE", "El archivo pesa más de 100 MB")
@@ -1255,9 +1242,6 @@ func (s *Servidor) subir(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		}
 		return
 	}
-	meta, _ := json.Marshal(map[string]any{"tipo": tipo, "nombre": r.URL.Query().Get("filename"), "de": ses.Usuario})
-	_ = os.WriteFile(base+".json", meta, 0o600)
-	s.unaVez(base, h.Sum(nil), tam) // si ese mismo archivo ya estaba, no ocupa de nuevo
 	responder(w, 200, map[string]string{"content_uri": "mxc://" + s.cfg.Nombre + "/" + id})
 }
 
@@ -1269,23 +1253,25 @@ func (s *Servidor) bajarSinToken(w http.ResponseWriter, r *http.Request) {
 		fallo(w, 404, "M_NOT_FOUND", "No existe ese archivo")
 		return
 	}
-	base := filepath.Join(s.carpeta, "medios", id)
-	var meta struct {
-		Tipo string `json:"tipo"`
+	base := s.rutaMedio(id)
+	if _, err := os.Stat(base); err != nil && s.enlace != nil {
+		_ = s.enlace.traerMedio(id) // quedó en el PC
 	}
-	if b, err := os.ReadFile(base + ".json"); err == nil {
-		_ = json.Unmarshal(b, &meta)
+	m, _, cuando, _, err := s.cofre.abrirMedio(base)
+	if err != nil {
+		if os.IsNotExist(err) {
+			fallo(w, 404, "M_NOT_FOUND", "No existe ese archivo")
+		} else {
+			fallo(w, 500, "M_UNKNOWN", "No se pudo abrir: "+err.Error())
+		}
+		return
 	}
-	if meta.Tipo != "" {
-		w.Header().Set("Content-Type", meta.Tipo)
+	defer m.Close()
+	if f, _ := s.fichaMedio(id); f.Tipo != "" {
+		w.Header().Set("Content-Type", f.Tipo)
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox")
-	if _, err := os.Stat(base); err != nil && s.enlace != nil && s.enlace.traerMedio(id) == nil { // quedó en el PC
-		if b, err := os.ReadFile(base + ".json"); err == nil && json.Unmarshal(b, &meta) == nil {
-			w.Header().Set("Content-Type", meta.Tipo)
-		}
-	}
-	http.ServeFile(w, r, base)
+	http.ServeContent(w, r, "", cuando, m) // con Range: un video se adelanta sin descifrarlo entero
 }

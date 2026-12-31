@@ -172,10 +172,48 @@ const Candado = (() => {
   /* al abrir la app con la sesión guardada */
   function alPartir() { const x = local(); if (x && x.tipo && !(/^[dh]/.test(x.cada || "") && !vencio(x))) poner(); if (Matrix.sesion()) setTimeout(() => alDia(), 4000); }
 
+  /* ---------- lo que queda guardado en el disco (servidor/cofre.go, 0.9.14) ---------- */
+  const QUIEN = { windows: "La llave la cuida tu cuenta de Windows: si alguien copia la carpeta de Aló!, o saca el disco, no puede leer nada. No protege de un virus que corra con tu usuario.", equipo: "La llave queda en la carpeta privada de Aló!, a la que las demás apps no pueden entrar." };
+  async function pintarCofre(c) {
+    let r; try { r = await Matrix.alo("GET", "/_alo/cofre"); } catch (e) { return; /* servidor de antes */ } if (!c.isConnected || !r.cifrado) return;
+    const listo = r.mensajes && r.medios >= 1, av = r.mensajes ? Math.max(.03, r.medios) : .01;
+    c.innerHTML = `<h2 class="sec">Lo que queda guardado</h2><div class="cf"><i class="cf-luz ${listo ? "si" : "va"}"></i><div><b>${listo ? "Tus mensajes y tus fotos están cifrados" : r.mensajes ? "Mensajes, listos. Cifrando tus fotos: " + Math.floor(av * 100) + " %" : "Cifrando tus mensajes…"}</b>
+      ${listo ? "" : `<span class="cf-barra"><i style="transform:scaleX(${av.toFixed(3)})"></i></span><small>Va de a poco, para no molestarte. Puedes seguir usando Aló! y apagar el PC: sigue donde quedó.</small>`}</div></div><p class="nota">${QUIEN[r.como] || ""}</p>${r.dueno ? '<button type="button" class="btn" data-rescate>Ver mi código de rescate</button><div class="cf-cod" aria-live="polite"></div>' : ""}`;
+    const b = $("[data-rescate]", c), q = $(".cf-cod", c);
+    if (b) b.onclick = async () => {
+      b.disabled = true; let clave = "", tipo = "";
+      for (;;) {
+        try {
+          const x = await Matrix.alo("POST", "/_alo/cofre/rescate", { clave }); q.innerHTML = `<code>${esc(x.codigo)}</code><p class="nota">Anótalo fuera de este equipo. Sirve si reinstalas Windows o se rompe tu cuenta: sin esta cuenta y sin este código, nadie puede abrir lo guardado. Ni tú, ni nosotros.</p><button type="button" class="btn" data-copia>Copiar</button>`;
+          $("[data-copia]", q).onclick = e => { try { navigator.clipboard.writeText(x.codigo); e.target.textContent = "¡Copiado!"; } catch (er) { prompt("Tu código de rescate:", x.codigo); } }; b.hidden = true; return;
+        } catch (e) {
+          if (!/^ALO_CANDADO/.test(e.codigo || "")) { q.innerHTML = `<p class="nota">${esc(e.message)}</p>`; b.disabled = false; return; }
+          tipo = (e.datos || {}).tipo || tipo || "pin"; const mal = e.codigo === "ALO_CANDADO_ESPERA" ? "Demasiados intentos. Espera " + e.datos.segundos + " s." : e.codigo === "ALO_CANDADO_MAL" ? "No es ese." : "";
+          const k = pedir(q, tipo, "Abre tu candado para verlo"); $(".le-error", q).textContent = mal; clave = (await k).clave; if (!c.isConnected) return;
+        }
+      }
+    };
+    if (!listo) setTimeout(() => { if (c.isConnected && !$(".cd-pedir, code", c)) pintarCofre(c); }, 5000);
+  }
+  /* este equipo perdió la llave (Windows reinstalado, o la carpeta vino de otro PC): se abre con el código. hs: el servidor de este mismo equipo */
+  function rescate(hs) {
+    Ventanas.abrir({ id: "rescate", titulo: "Tus chats están con llave", icono: glifo("g-candado", ""), ancho: 440, alto: 360, sinMax: true, contenido: c => {
+      c.innerHTML = `<form class="v-scroll cd-ventana"><p>Tus chats guardados están cifrados, y este equipo perdió la llave. Pasa si se reinstaló Windows o si copiaste la carpeta desde otro PC.</p><label class="campo">Tu código de rescate<input type="text" name="cod" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label><p class="nota">Está en el otro equipo, o donde lo anotaste: Privacidad ▸ Ver mi código de rescate.</p><div class="le-error" role="alert"></div><div class="le-botones"><button type="submit" class="btn-aero">Abrir mis chats</button></div></form>`;
+      const f = $("form", c), mal = $(".le-error", c);
+      f.onsubmit = async e => {
+        e.preventDefault(); const b = $("[type=submit]", f); b.disabled = true; mal.textContent = "";
+        try { const r = await fetch(hs.replace(/\/$/, "") + "/_alo/cofre/abrir", { method: "POST", body: JSON.stringify({ codigo: f.cod.value }) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "No se pudo abrir."); Ventanas.cerrar("rescate"); App.toast({ titulo: "Abiertos 🔓", texto: "Ese era. Tus chats ya vienen." }); }
+        catch (er) { mal.textContent = er instanceof TypeError ? "Tu servidor no contesta. Prueba en un momento." : er.message; b.disabled = false; }
+      }; setTimeout(() => f.cod.focus(), 80);
+    } });
+  }
+  /* se avisa sin tapar nada: un globito que se puede tocar */
+  let avisado = 0; function cerradoConLlave(hs) { if (Date.now() - avisado < 60000 || $('.ventana[data-id="rescate"]')) return; avisado = Date.now(); App.toast({ titulo: "Tus chats están con llave 🔒", texto: "Este equipo perdió la llave. Toca aquí para abrirlos con tu código de rescate.", dura: 55000, alClick: () => rescate(hs) }); }
+
   /* ---------- la ventana Privacidad (menú de Aló! ▸ Privacidad) ---------- */
   function privacidad() {
     Ventanas.abrir({ id: "privacidad", titulo: "Privacidad", icono: glifo("g-candado", ""), ancho: 480, alto: 640, contenido: cuerpo => {
-      cuerpo.innerHTML = `<div class="v-scroll"><h2 class="sec">Tu candado <small>(opcional)</small></h2><div id="opCandado"><p class="nota">${Matrix.sesion() ? "Un segundo…" : "El candado es de tu cuenta de Aló!: entra primero a ella."}</p></div></div>`; if (Matrix.sesion()) pintarOpciones($("#opCandado", cuerpo));
+      cuerpo.innerHTML = `<div class="v-scroll"><h2 class="sec">Tu candado <small>(opcional)</small></h2><div id="opCandado"><p class="nota">${Matrix.sesion() ? "Un segundo…" : "El candado es de tu cuenta de Aló!: entra primero a ella."}</p></div><div id="opCofre"></div></div>`; if (Matrix.sesion()) { pintarOpciones($("#opCandado", cuerpo)); pintarCofre($("#opCofre", cuerpo)); }
     } });
   }
   async function pintarOpciones(cont) {
@@ -257,5 +295,5 @@ const Candado = (() => {
       };
     } });
   }
-  return { iniciar, privacidad, alPartir, poner, sacar, puesto: () => puesto, pedir, pintarOpciones, probar, recordar, local, TIPOS, teclado };
+  return { iniciar, privacidad, rescate, cerradoConLlave, alPartir, poner, sacar, puesto: () => puesto, pedir, pintarOpciones, probar, recordar, local, TIPOS, teclado };
 })();

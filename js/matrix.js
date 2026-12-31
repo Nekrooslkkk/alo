@@ -283,6 +283,7 @@ const Matrix = (() => {
         const leyendo = e.codigo === "ALO_ENCENDIENDO", av = leyendo && e.datos && e.datos.avance > 0 ? " " + Math.round(e.datos.avance * 100) + " %" : "";
         App.entrada({ fase: leyendo ? "encendiendo" : !local && sinConexion >= 1 ? "nadie" : "buscando", hecho: leyendo ? Math.round((e.datos.avance || 0) * 100) : 0, total: leyendo ? 100 : 0 });
         App.conector(id, { ok: false, cargando: true, fallas: ++sinConexion, local, texto: leyendo ? "Tu servidor se está encendiendo" + (av ? ": leyendo tus chats," + av : "…") : local ? "Encendiendo el servidor de este PC…" : "Buscando tu servidor… (se reintenta solo)" });
+        if (leyendo && e.datos && e.datos.cofre === "cerrado") { App.conector(id, { ok: false, cargando: true, fallas: sinConexion, local, texto: "Tus chats están con llave: falta tu código de rescate" }); if (e.datos.aqui) Candado.cerradoConLlave(ses.hs); await new Promise(r => setTimeout(r, 3000)); continue; }
         if (leyendo) { await new Promise(r => setTimeout(r, 1200)); continue; }
         /* no contesta por esta dirección: ¿estará en otra? (saliste de la casa, volviste, o el router le cambió el número) */
         if (!local && e instanceof TypeError && ++fallas % 3 === 2 && await otraDireccion()) { espera = 1000; continue; }

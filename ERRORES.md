@@ -32,6 +32,13 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.14 · 31 dic 2026 · Claude (encontrado al cifrar el disco)
+- **Las contraseñas de los correos estaban en `correo.json` sin cifrar.** Solo las cuidaban los permisos del archivo. → Al cofre, con lo que ya estaba guardado.
+- **Una prueba que pasaba o fallaba según la hora.** La red.cl de mentira de `vivo` movía las micros según cuántas veces se le preguntaba. → Se mueven con el reloj, y la prueba espera lo que
+  corresponde al límite de una pregunta por segundo.
+- **Pasar las fotos en desorden habría llenado el disco** (por un rato, casi todo dos veces). Se vio pensando en un PC con 10 GB libres, antes de publicar. → Se pasan juntos todos los nombres de un
+  mismo archivo y se suelta altiro el de antes.
+
 ### 0.9.13 · 31 dic 2026 · Claude (reportado por Vicente: «¿le pusiste la voz, cierto? No la escuché, lo usé en PC»)
 - **En el PC la voz decía una sola frase.** Hablaba al avanzar con el GPS, y un PC no tiene. La prueba movía un GPS de mentira, así que nunca lo notó. → «Ver y escuchar el viaje» (`rutas.js ▸ ensayar`), con prueba sin GPS.
 - **La primera búsqueda de «Metro Vicente Valdés» caía en otro punto con ese nombre.** `hilo.js ▸ buscar` contestaba antes de que cargara la red del Metro. → Si nombras el Metro, una estación o una línea, la espera.

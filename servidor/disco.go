@@ -54,9 +54,14 @@ func (s *Servidor) unaVez(base string, h []byte, tam int64) {
 	if tam < 4096 { // no vale la pena
 		return
 	}
-	_ = os.MkdirAll(s.carpetaHuellas(), 0o755)
-	uno := filepath.Join(s.carpetaHuellas(), hex.EncodeToString(h))
-	if i, err := os.Stat(uno); err == nil && i.Size() == tam && unir(uno, base) {
+	uno, pesa := s.sello(h), int64(-1)
+	_ = os.MkdirAll(filepath.Dir(uno), 0o755)
+	if s.cofre != nil {
+		pesa = s.tamSello(uno)
+	} else if i, err := os.Stat(uno); err == nil {
+		pesa = i.Size()
+	}
+	if pesa == tam && unir(uno, base) {
 		if s.disco != nil {
 			s.disco.mu.Lock()
 			s.disco.Ahorrado += tam
@@ -76,7 +81,7 @@ func unir(modelo, repetido string) bool {
 	if os.Link(modelo, tmp) != nil { // discos y celulares que no saben de enlaces: se queda la copia
 		return false
 	}
-	err := os.Rename(tmp, repetido)
+	err := renombrar(tmp, repetido)
 	_ = os.Remove(tmp)
 	return err == nil
 }
@@ -97,7 +102,7 @@ func huellaDe(ruta string) ([]byte, error) {
 /* lo de antes: una vez, de fondo, trabajando la mitad del tiempo para que el PC ni se entere */
 func (d *Disco) juntar(respiro bool) int64 {
 	d.mu.Lock()
-	if d.Junto || d.juntando {
+	if d.Junto || d.juntando || d.s.cofre != nil { // con cofre, lo repetido se junta al cifrarlo (cofre_pasar.go)
 		d.mu.Unlock()
 		return 0
 	}

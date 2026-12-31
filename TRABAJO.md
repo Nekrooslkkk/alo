@@ -60,6 +60,14 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 31 dic 2026 · Claude · v0.9.14: el cofre
+- `servidor/cofre.go` (la llave, los archivos chicos, las fotos) · `cofre_registro.go` (los mensajes) · `cofre_pasar.go` (pasar lo de antes, ordenar, endpoints) · `cofre_windows.go` (DPAPI) ·
+  `cofre_otros.go`. La app: `candado.js ▸ pintarCofre / rescate`.
+- **El formato está escrito en la cabecera de `cofre_registro.go`. Si cambia, cambia la magia (`ALOREG1`) y se sigue leyendo el de antes.**
+- En lugar de `registro.jsonl` queda una carpeta con ese nombre: así un servidor viejo no parte vacío, no parte. No la borres.
+- `ALO_SIN_COFRE=1` guarda como antes (para pruebas). `scripts/pruebas-windows.sh` corre las pruebas de Go con el programa de Windows (Wine): ahí aparecen los problemas de archivos abiertos.
+- **Sigue:** las bases de los puentes (SQLite con cifrado, los cuatro a la vez).
+
 ### 31 dic 2026 · Claude · v0.9.13.1: WhatsApp desde Aló!, copias y observatorio
 - Puente de WhatsApp **26.12.9**: `scripts/puentes-alo/waconnector/alo_ajustes.go` (GET y POST `alo/ajustes`). La app: `js/whatsapp.js`. Solo se mandan valores que WhatsApp conoce (`aloPrivacidad`).
 - `js/copias.js`: `Zip` lee por partes con `File.slice` y `DecompressionStream`, sin bibliotecas y con Zip64. Instagram manda sus JSON con las tildes rotas (`sano`). Los de HTML no se abren: se dice.

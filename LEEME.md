@@ -48,6 +48,16 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.14: lo que guarda Aló!, con llave
+
+- **Tus mensajes, fotos, videos y archivos quedan cifrados en el disco,** y también tus cuentas de correo con sus contraseñas. Si alguien copia la carpeta de Aló!
+  o saca el disco, no puede leer nada. La llave la cuida tu cuenta de Windows.
+- **Y comprimidos:** el registro de mensajes pesa mucho menos. Abrir demora lo mismo que antes, y en un disco lento, menos.
+- **Lo que ya tenías se cifra solo,** de a poco, cuando tus chats ya están conectados. Puedes seguir usando Aló! y apagar el PC: sigue donde quedó.
+  Nada se borra hasta comprobar que la copia cifrada es igual.
+- **Tu código de rescate,** en Privacidad: anótalo fuera del PC. Sirve si reinstalas Windows. Sin tu cuenta de Windows y sin ese código, nadie puede abrir lo guardado.
+- **Lo que no protege:** un programa malo que corra con tu usuario. Todo, con detalle, en [SEGURIDAD.md](SEGURIDAD.md).
+
 ## Lo nuevo de la 0.9.13.1: tu WhatsApp desde Aló!, tus copias y el observatorio de micros
 
 - **WhatsApp, en Opciones** (y en Cuentas conectadas ▸ Ajustes): quién ve tu última vez, si estás en línea, tu foto y tu info; los checks azules; quién te mete a grupos; silenciar a desconocidos;

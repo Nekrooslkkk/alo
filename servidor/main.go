@@ -34,7 +34,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-var VERSION = "0.9.13.1"
+var VERSION = "0.9.14"
 
 type Config struct {
 	Nombre     string          `json:"nombre_servidor"`
@@ -53,6 +53,7 @@ type Config struct {
 	DireccionAfuera string          `json:"direccion_afuera,omitempty"` // la dirección para entrar desde internet (Tailscale Funnel)
 	ID              string          `json:"id,omitempty"`               // para que la app reconozca SU servidor cuando cambia de dirección
 	SoloAqui        bool            `json:"solo_aqui,omitempty"`        // en el celu: solo contesta a este mismo equipo
+	SoloLeer        bool            `json:"-"`                          // un comando suelto (-cuentas): mira y no toca nada
 	LlamadasDe      string          `json:"llamadas_de,omitempty"`      // quién activó las llamadas (las usa desde el PC y desde el celu)
 }
 
@@ -210,8 +211,29 @@ func main() {
 		srv.Handler = p
 		go func() { termino <- srv.Serve(ln) }()
 	}
+	if partes := strings.SplitN(*cambiar, ":", 2); len(partes) == 2 {
+		/* con el servidor encendido, el cambio lo hace él (si no, no lo vería hasta reiniciarse) */
+		var r map[string]any
+		err := adminLocal(cfg, "/_alo/admin/clave", map[string]string{"usuario": partes[0], "clave": partes[1]}, &r)
+		if err == nil {
+			fmt.Println("Listo: la cuenta", r["usuario"], "tiene contraseña nueva.")
+			esperarEnter()
+			return
+		}
+		if !errors.Is(err, errApagado) {
+			fmt.Println("No se pudo:", err)
+			esperarEnter()
+			os.Exit(1)
+		}
+	}
 	inicio := time.Now()
+	cfg.SoloLeer = *lista
 	s, err := nuevoServidorCon(cfg, *datos, p)
+	for servir && errors.Is(err, errCofreCerrado) { // Windows perdió la llave (o la carpeta viene de otro PC): se espera el código de rescate
+		log.Println(err)
+		p.esperarCodigo(*datos)
+		s, err = nuevoServidorCon(cfg, *datos, p)
+	}
 	if err != nil {
 		log.Println("no se pudo abrir el registro:", err)
 		fmt.Println("No se pudo abrir el registro del servidor:", err)
@@ -232,21 +254,6 @@ func main() {
 	}
 	if *cambiar != "" {
 		partes := strings.SplitN(*cambiar, ":", 2)
-		if len(partes) == 2 {
-			/* con el servidor encendido, el cambio lo hace él (si no, no lo vería hasta reiniciarse) */
-			var r map[string]any
-			err := adminLocal(cfg, "/_alo/admin/clave", map[string]string{"usuario": partes[0], "clave": partes[1]}, &r)
-			if err == nil {
-				fmt.Println("Listo: la cuenta", r["usuario"], "tiene contraseña nueva.")
-				esperarEnter()
-				return
-			}
-			if !errors.Is(err, errApagado) {
-				fmt.Println("No se pudo:", err)
-				esperarEnter()
-				os.Exit(1)
-			}
-		}
 		u := s.usuarioPorNombre(partes[0])
 		if u == nil || len(partes) < 2 || len(partes[1]) < 6 {
 			fmt.Println("Uso: -cambiar-clave usuario:claveNueva (la clave con 6 caracteres o más, y la cuenta tiene que existir)")
@@ -281,6 +288,7 @@ func main() {
 	s.tunel.andar()
 	go s.push.andar()
 	go func() { time.Sleep(45 * time.Second); s.disco.juntar(true) }() // con calma: primero que todo parta
+	go s.cuidarCofre()                                                 // cifra lo de antes, y mantiene ordenado el registro
 	p.abrir(rutas)
 	log.Printf("servidor %s listo en %s", VERSION, time.Since(inicio).Round(time.Millisecond))
 	var reiniciar func(ruta string)

@@ -15,11 +15,13 @@ import (
 
 /* lo repetido de antes se junta, lo nuevo no se repite, y todo se sigue bajando igual */
 func TestUnaSolaVez(t *testing.T) {
+	t.Setenv("ALO_SIN_COFRE", "1") // con cofre: TestCofrePasaLasFotos
 	dir := t.TempDir()
 	s, err := nuevoServidor(Config{Nombre: "alo", Puerto: 8174}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer cerrarServidor(s)
 	video, otro := bytes.Repeat([]byte("mismo video del grupo "), 9000), bytes.Repeat([]byte("otro video distinto!! "), 9000) // pesan lo mismo
 	for n, b := range map[string][]byte{"aaaaaaaa1": video, "aaaaaaaa2": video, "aaaaaaaa3": video, "bbbbbbbb1": otro, "cccccccc1": []byte("chico"), "cccccccc2": []byte("chico")} {
 		_ = os.WriteFile(filepath.Join(dir, "medios", n), b, 0o600)
@@ -77,16 +79,16 @@ func TestUnaSolaVez(t *testing.T) {
 }
 
 type discoLleno struct {
-	f     *os.File
+	archivoReg
 	lleno bool
 	medio int // alcanza a escribir esto antes de llenarse
 }
 
-func (d *discoLleno) Write(b []byte) (int, error) {
+func (d *discoLleno) WriteAt(b []byte, en int64) (int, error) {
 	if !d.lleno {
-		return d.f.Write(b)
+		return d.archivoReg.WriteAt(b, en)
 	}
-	n, _ := d.f.Write(b[:min(d.medio, len(b))])
+	n, _ := d.archivoReg.WriteAt(b[:min(d.medio, len(b))], en)
 	d.medio = 0
 	return n, errors.New("There is not enough space on the disk.")
 }
@@ -101,8 +103,9 @@ func TestDiscoLlenoNoPierdeMensajes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &discoLleno{f: s.archivo}
-	s.escritor = d
+	e := s.escritor.(*escritorReg)
+	d := &discoLleno{archivoReg: e.f}
+	e.f = d
 	pone := func(u string) {
 		s.mu.Lock()
 		s.guardar(&Registro{K: "usuario", U: &Usuario{ID: u, Nombre: u}})
@@ -129,10 +132,12 @@ func TestDiscoLlenoNoPierdeMensajes(t *testing.T) {
 	}
 	s.mu.Unlock()
 	pone("@e:alo")
+	cerrarServidor(s)
 	s2, err := nuevoServidor(Config{Nombre: "alo", Puerto: 8175}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer cerrarServidor(s2)
 	for _, u := range []string{"@a:alo", "@b:alo", "@c:alo", "@d:alo", "@e:alo"} {
 		if s2.usuarios[u] == nil {
 			t.Fatalf("se perdió %s", u)

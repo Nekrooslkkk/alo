@@ -71,7 +71,7 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 60 | **«Pasó una micro adelante mío y no se vio la micro»** (28 dic) | 👀 0.9.12.3: reproducido y medido con micros de verdad. Falta que lo vea en la calle |
 | 61 | **«Conecta tus apps» bloqueó la app en el celu** (31 dic, crítico) | 👀 0.9.12.4: reproducido, arreglado y con prueba. Falta que lo vea en su celu |
 | 62 | **Que se note sin palabras cómo va la carga y cuándo falla;** puentes seguros, rápidos y firmes; la ventana de carga que aparece y desaparece | 👀 0.9.12.4. Sigue: medir en su PC con todo puesto |
-| 63 | Mensajes y fotos **guardados cifrados y comprimidos,** sin hacer lenta la carga | pendiente (en el celu y el navegador ya van cifrados los últimos mensajes) |
+| 63 | Mensajes y fotos **guardados cifrados y comprimidos,** sin hacer lenta la carga | 👀 0.9.14. Falta cifrar las bases de los puentes (sesiones y nombres, no mensajes) |
 | 64 | **Patrón y contraseña dentro de Privacidad,** y cada cuánto se piden (de cada vez a cada 30 días, o por horas de uso) | 👀 0.9.13: menú de Aló! ▸ Privacidad |
 | 65 | **Micros en vivo en el celu:** no las ha visto (en el PC sí) | pendiente: la app estaba bloqueada; confirmar ahora |
 | 66 | Probar con sus cuentas de verdad, mandándose mensajes solo a él mismo | pendiente |

@@ -15,16 +15,30 @@ ajustes de afuera (`--ignore-config`), lo que escribe la persona no puede volver
 | Usuario y contraseña | Quien la sepa | Solo se guarda su huella (bcrypt): **ni Aló! ni Claude pueden decirte cuál es**. Espera tras varios errores |
 | Inicio ▸ Aló! ▸ Cambiar una contraseña | Quien esté en tu PC | Es el rescate: pone una nueva y **saca el candado**. Por eso el PC necesita clave de Windows |
 
-**El candado** (patrón, PIN o melodía): uno por cuenta, el mismo en el PC y el celu. En el servidor se guarda su huella (bcrypt) y en
+**El candado** (patrón, contraseña, PIN o melodía): uno por cuenta, el mismo en el PC y el celu. En el servidor se guarda su huella (bcrypt) y en
 cada equipo otra (PBKDF2, 210.000 vueltas). Cinco errores y a esperar: 30 s, 1 min, 2 min… hasta 30 min. Con el candado puesto,
 los avisos no dicen quién escribió ni qué. **Equipos con tu cuenta:** se ven y se cierran a distancia, al tiro.
 
 ## Lo que el candado NO protege
-- Tus archivos si alguien abre **tu Windows**: el registro de mensajes está en el disco sin cifrar. Para eso son la clave de Windows y BitLocker.
+- Tus archivos si alguien usa **tu Windows con tu cuenta abierta**, o si entra un programa malo que corre con tu usuario: ahí la llave abre. Para eso
+  son la clave de Windows y no instalar cualquier cosa. (Si solo se llevan el disco o copian la carpeta, ver abajo.)
 - El tráfico en un **WiFi ajeno**: en tu casa el celu le habla al PC por `http`, sin cifrar. Fuera de casa, usa la dirección `https` (Funnel).
 - A quien maneje el servidor: puede ver lo que pasa por él (`LEEME.md ▸ Riesgos`).
 
+## Lo que queda en el disco (0.9.14)
+- **Mensajes, fotos, videos, archivos, cuentas de correo con sus contraseñas y lo último leído de cada una:** cifrados con AES-256-GCM (`servidor/cofre*.go`).
+  Un byte cambiado se nota y no se entrega. Los mensajes van además comprimidos: abrir demora lo mismo que antes, y en un disco lento, menos.
+- **La llave** sale de un código de 28 letras al azar (140 bits). En Windows lo guarda la cuenta de la persona (DPAPI): copiar la carpeta a otro PC no sirve.
+  En el celu queda en la carpeta privada de Aló!, que las otras apps no pueden abrir. El **código de rescate** se ve en Privacidad (pide tu candado).
+- **Lo de antes se cifra solo** y nada se borra hasta leer de vuelta la copia cifrada y comprobar que es igual (`cofre_pasar.go`). Lo prueban `cofre_test.go`,
+  `test/prueba_cofre.js` y, con el programa de Windows de verdad, `scripts/pruebas-windows.sh`.
+- **Lo que todavía no:** las bases de los puentes (`puentes/*/puente.db`), que escribe mautrix: ahí están las sesiones de tus apps y los nombres de tus
+  contactos, no tus mensajes. Tampoco `config.json` ni `servidor.log`. Lo de antes borrado podría recuperarse del disco con herramientas forenses: pasa con
+  cualquier archivo borrado, y en un SSD no se puede evitar.
+
 ## Encontrado y arreglado en esta revisión
+- **(0.9.14) Las contraseñas de los correos estaban sin cifrar** en `correo.json` (solo con permisos del archivo), y lo último leído de cada cuenta también.
+  Ahora van en el cofre, y las que ya estaban se cifran la primera vez que parte.
 - **48 fallas conocidas en el servidor y 39 en Aló!.exe** (`govulncheck`): venían de Go 1.24, que ya no recibe parches. Se pasó a Go 1.26.12
   y a las últimas `golang.org/x/…`. Quedaron en **cero**, y la rutina avisa si aparece una nueva.
 - **Un clic en el PC abría cualquier cuenta** sin nada más: ahora pide el candado si lo hay.
@@ -59,5 +73,5 @@ los avisos no dicen quién escribió ni qué. **Equipos con tu cuenta:** se ven 
    baja se comprueba con su huella, pero la huella viene del mismo lugar que el archivo: quien entre a la cuenta de GitHub de Vicente podría
    publicar un Aló! falso y todos lo instalarían solos. **Mientras tanto: verificación en dos pasos en GitHub.** El arreglo de fondo es una
    llave que guarda Vicente (fuera de GitHub) y que Aló! comprueba antes de instalar. Cambiar la llave de la APK obliga a reinstalarla una vez.
-2. **Cifrar el registro en el disco** con una llave atada a tu usuario de Windows (DPAPI).
+2. **Las bases de los puentes, cifradas también.** Hay que cambiarles el SQLite a los cuatro puentes; es lo que queda por cifrar en el disco.
 3. **https también adentro de la casa** (certificado propio que el celu aprende al vincularse).

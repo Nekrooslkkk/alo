@@ -10,6 +10,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -27,6 +28,7 @@ import (
 type puerta struct {
 	listo        atomic.Pointer[http.Handler]
 	leido, total atomic.Int64
+	codigos      atomic.Pointer[chan string] // se está esperando el código de rescate (cofre.go)
 }
 
 func (p *puerta) abrir(h http.Handler) { p.listo.Store(&h) }
@@ -45,8 +47,47 @@ func (p *puerta) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	conCors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "1")
+		if ch := p.codigos.Load(); ch != nil {
+			p.atenderCodigo(w, r, *ch)
+			return
+		}
 		responder(w, 503, map[string]any{"errcode": "ALO_ENCENDIENDO", "error": "El servidor se está encendiendo", "avance": p.avance(), "version": VERSION})
 	})).ServeHTTP(w, r)
+}
+
+/* los chats están cifrados y la llave no abre. Solo desde este mismo PC se puede escribir el código de rescate */
+func (p *puerta) esperarCodigo(carpeta string) {
+	ch := make(chan string)
+	p.codigos.Store(&ch)
+	defer p.codigos.Store(nil)
+	for cod := range ch {
+		err := abrirConCodigo(carpeta, cod)
+		if err == nil {
+			ch <- ""
+			return
+		}
+		time.Sleep(time.Second) // son 140 bits: probar a la suerte no sirve, pero tampoco se regala
+		ch <- err.Error()
+	}
+}
+
+func (p *puerta) atenderCodigo(w http.ResponseWriter, r *http.Request, ch chan string) {
+	if r.Method != "POST" || r.URL.Path != "/_alo/cofre/abrir" {
+		/* el mismo código de «encendiendo»: así el Aló!.exe de antes espera, y no cree que otro programa le ocupó el puerto */
+		responder(w, 503, map[string]any{"errcode": "ALO_ENCENDIENDO", "cofre": "cerrado", "error": "Tus chats están cifrados y este equipo perdió la llave", "avance": 0, "aqui": desdeEstePC(r), "version": VERSION})
+		return
+	}
+	var c struct{ Codigo string }
+	if !desdeEstePC(r) || leerJSON(r, &c) != nil {
+		fallo(w, 403, "M_FORBIDDEN", "El código se escribe en el PC del servidor")
+		return
+	}
+	ch <- c.Codigo
+	if m := <-ch; m != "" {
+		fallo(w, 400, "ALO_CODIGO_MALO", m)
+		return
+	}
+	responder(w, 200, map[string]any{"abrio": true})
 }
 
 /* ¿hay un servidor de Aló! contestando en este puerto? (listo, o encendiéndose) */
@@ -134,21 +175,7 @@ func (s *Servidor) leerRegistro(ruta string, p *puerta) error {
 				if falla != nil && !errors.Is(falla, io.EOF) {
 					t.cambio = falla
 				}
-				for ini := 0; ini < len(b); {
-					finL := ini
-					for finL < len(b) && b[finL] != '\n' {
-						finL++
-					}
-					if finL > ini {
-						x := &Registro{}
-						if json.Unmarshal(b[ini:finL], x) != nil || !x.sirve() {
-							t.malos++ // un renglón a medio escribir (se cortó la luz): se ignora
-						} else {
-							t.regs = append(t.regs, x)
-						}
-					}
-					ini = finL + 1
-				}
+				t.regs, t.malos = interpretar(b)
 				res <- t
 			}()
 			if falla != nil {
@@ -175,6 +202,62 @@ func (s *Servidor) leerRegistro(ruta string, p *puerta) error {
 	}
 	log.Printf("registro leído: %d cambios, %d personas, %d salas", n, len(s.usuarios), len(s.salas))
 	return err
+}
+
+/* los renglones de un pedazo. Uno a medio escribir (se cortó la luz) se ignora */
+func interpretar(b []byte) (regs []*Registro, malos int) {
+	for len(b) > 0 {
+		l := b
+		if i := bytes.IndexByte(b, '\n'); i >= 0 {
+			l, b = b[:i], b[i+1:]
+		} else {
+			b = nil
+		}
+		if len(l) == 0 {
+			continue
+		}
+		x := &Registro{}
+		if json.Unmarshal(l, x) != nil || !x.sirve() {
+			malos++
+			continue
+		}
+		regs = append(regs, x)
+	}
+	return
+}
+
+/* lo mismo, del registro cifrado (cofre_registro.go). Deja listo dónde seguir escribiendo */
+func (s *Servidor) leerRegistroCofre(ruta string, p *puerta) (*escritorReg, error) {
+	if i, err := os.Stat(ruta); err == nil && p != nil {
+		p.total.Store(i.Size())
+	}
+	type trozo struct {
+		regs  []*Registro
+		malos int
+	}
+	n, malos := 0, 0
+	e, sueltos, err := s.cofre.recorrerRegistro(ruta, func(k int64) {
+		if p != nil {
+			p.leido.Add(k)
+		}
+	}, func(b []byte) any {
+		var t trozo
+		t.regs, t.malos = interpretar(b)
+		return t
+	}, func(x any) error {
+		t := x.(trozo)
+		for _, r := range t.regs {
+			s.aplicar(r)
+		}
+		n, malos = n+len(t.regs), malos+t.malos
+		return nil
+	})
+	if malos > 0 {
+		log.Printf("ojo: %d renglones dañados en el registro se ignoraron", malos)
+	}
+	s.sueltos = sueltos
+	log.Printf("registro leído: %d cambios, %d personas, %d salas (cifrado)", n, len(s.usuarios), len(s.salas))
+	return &e, err
 }
 
 /* un renglón cortado puede quedar como JSON válido pero sin lo que hace falta: ese también se ignora */

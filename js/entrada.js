@@ -94,6 +94,8 @@ const Entrada = (() => {
         if (r.cuentas && r.cuentas.length) { cuentas = r.cuentas; return pintarCuentas(); }
         if (r.cuentas) return o.modo("crear"); /* servidor nuevo: todavía no hay nadie */
         poner("sin-admin", cartel("Tu servidor está encendido", esc(r.error || ""), `<div class="le-enlaces">${otras}</div>`));
+      } else if (e.estado === "encendiendo" && e.puerto && await conLlave("http://localhost:" + e.puerto)) {
+        poner("llave", cartel("Tus chats están con llave 🔒", "Están cifrados, y este equipo perdió la llave. Se abren con tu código de rescate.", '<div class="le-botones"><button type="button" class="btn-aero" data-e="rescate">Escribir mi código</button></div>')); const b = $("[data-e=rescate]", p); if (b) b.onclick = ev => { ev.stopPropagation(); Candado.rescate("http://localhost:" + e.puerto); };
       } else if (e.estado === "encendiendo") {
         poner("va", cartel("Encendiendo tu servidor…", '<span class="le-av">Un momento.</span>', barra(e.avance > 0 ? e.avance : 0)));
         if (e.avance > 0) {
@@ -106,6 +108,8 @@ const Entrada = (() => {
       await espera(900);
     }
   }
+  /* ¿está encendido, pero con los chats cerrados? (servidor/cofre.go) */
+  const conLlave = hs => fetch(hs + "/_matrix/client/versions").then(r => r.json()).then(j => j.cofre === "cerrado", () => false);
   /* el candado de la cuenta (servidor/candado.go): se pide las veces que haga falta. null = se arrepintió */
   const esCandado = r => !!r && /^ALO_CANDADO/.test(r.errcode || "");
   async function abrirCandado(p, r, probar, volver) {

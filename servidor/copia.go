@@ -237,8 +237,8 @@ func (s *Servidor) armarCopia(ses *Sesion, dueno bool, solo string) (*fichaCopia
 	s.mu.Unlock()
 	sort.SliceStable(medios, func(i, j int) bool { return medios[i].ts > medios[j].ts })
 	for _, m := range medios {
-		if i, err := os.Stat(filepath.Join(s.carpeta, "medios", m.id)); err == nil {
-			f.Medios = append(f.Medios, piezaCopia{m.id, i.Size()})
+		if t := s.tamMedio(m.id); t >= 0 {
+			f.Medios = append(f.Medios, piezaCopia{m.id, t})
 		}
 	}
 	if s.gestor != nil {
@@ -689,7 +689,7 @@ func aplicarCopia(carpeta string, cfg *Config) {
 	antes := filepath.Join(carpeta, "antes-de-copiar")
 	os.RemoveAll(antes)
 	_ = os.MkdirAll(antes, 0o700)
-	for _, n := range []string{"registro.jsonl", "correo.json", "enlace.json", "puentes-al-dia.json"} {
+	for _, n := range []string{"registro.alo", "registro.jsonl", "correo.json", "enlace.json", "puentes-al-dia.json"} { // llegan sin cifrar; al partir, este equipo los cifra con SU llave
 		_ = os.Rename(filepath.Join(carpeta, n), filepath.Join(antes, n))
 	}
 	if cfg.Puentes == nil {
@@ -717,6 +717,7 @@ func aplicarCopia(carpeta string, cfg *Config) {
 	if err := os.Rename(filepath.Join(dir, "registro.jsonl"), filepath.Join(carpeta, "registro.jsonl")); err != nil {
 		log.Printf("copia: no se pudo poner el registro: %v", err)
 		_ = os.Rename(filepath.Join(antes, "registro.jsonl"), filepath.Join(carpeta, "registro.jsonl"))
+		_ = os.Rename(filepath.Join(antes, "registro.alo"), filepath.Join(carpeta, "registro.alo"))
 		return
 	}
 	cfg.Dueno, cfg.Duenos = f.Usuario, map[string]bool{f.Usuario: true}
