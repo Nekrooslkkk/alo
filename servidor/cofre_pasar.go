@@ -653,6 +653,29 @@ func (s *Servidor) avisarCofre() {
 	s.mu.Unlock()
 }
 
+/* las bases de los puentes (0.9.14.1): cuántas ya tienen llave. Una de SQLite sin cifrar siempre parte igual */
+func basesConLlave(carpeta string) (con, sin int) {
+	l, _ := filepath.Glob(filepath.Join(carpeta, "*", "puente.db"))
+	for _, r := range l {
+		f, err := os.Open(r)
+		if err != nil {
+			continue
+		}
+		b := make([]byte, 16)
+		n, _ := io.ReadFull(f, b)
+		f.Close()
+		if n < 16 {
+			continue // recién nace
+		}
+		if string(b) == "SQLite format 3\x00" {
+			sin++
+		} else {
+			con++
+		}
+	}
+	return
+}
+
 /* primero tus chats: hasta que las apps estén conectadas (o hayan pasado diez minutos) no se toca el disco */
 func (s *Servidor) esperarConectados() {
 	for i := 0; i < 60 && s.gestor != nil && !s.gestor.tranquilo(); i++ {
@@ -667,6 +690,7 @@ func (s *Servidor) rutasCofre(m *http.ServeMux) {
 			return
 		}
 		dueno := s.esDueno(ses, r)
+		con, sin := basesConLlave(filepath.Join(s.carpeta, "puentes"))
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		_, mensajes := s.escritor.(*escritorReg)
@@ -676,7 +700,7 @@ func (s *Servidor) rutasCofre(m *http.ServeMux) {
 		} else if s.cofre.faltan > 0 {
 			av = float64(s.cofre.pasandoMed) / float64(s.cofre.faltan)
 		}
-		responder(w, 200, map[string]any{"cifrado": true, "como": s.cofre.como, "mensajes": mensajes, "medios": av, "dueno": dueno})
+		responder(w, 200, map[string]any{"cifrado": true, "como": s.cofre.como, "mensajes": mensajes, "medios": av, "dueno": dueno, "apps": map[string]int{"con": con, "sin": sin}})
 	}))
 	/* el código de rescate: solo para quien maneja el servidor, y con su candado si tiene */
 	m.HandleFunc("POST /_alo/cofre/rescate", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {

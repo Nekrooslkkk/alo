@@ -211,6 +211,18 @@ async function pruebas07(a, chatAna) {
   const tokA = await a.evaluate(() => Matrix.sesion().token);
   const ajena = (await fetch(SRV + '_alo/historias/medio?u=' + encodeURIComponent('https://example.com/x.png') + '&access_token=' + encodeURIComponent(tokA))).status;
   revisar(ajena === 400, '0.7.5: el servidor no deja usar las historias para pedir otras direcciones: ' + ajena);
+  /* 0.9.14.1 · el PC despertó: el servidor le dice a cada puente que se reconecte ya. Y una foto de perfil de verdad llega entera (se cortaba en 64 KB) */
+  const alPuente = async (u, bytes) => { const r = await fetch(SRV + '_alo/puentes/' + u, { method: 'POST', headers: { Authorization: 'Bearer ' + tokA }, body: bytes ? Buffer.alloc(bytes, 7) : '{}' }); return { cod: r.status, d: await r.json().catch(() => ({})) }; };
+  const rec0 = (await alPuente('prueba/v3/alo/ajustes', 200000)).d;
+  revisar(rec0.bytes === 200000, '0.9.14.1: una foto de perfil de 200 KB le llega entera al puente: ' + rec0.bytes);
+  /* «Mi estado» con una foto que pesa como las de verdad: mautrix la cortaba en 64 KB, y las pruebas con fotos chicas no lo veían */
+  const est = await a.evaluate(async u => { const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const x = c.getContext('2d'), d = x.createImageData(1080, 1920); for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (Math.imul(i, 2654435761) >>> 24); x.putImageData(d, 0, 0);
+    const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .9)), r = await fetch(u, { method: 'POST', headers: { Authorization: 'Bearer ' + Matrix.sesion().token, 'Content-Type': 'image/jpeg' }, body: b }); return { pesa: b.size, cod: r.status, d: await r.json().catch(() => ({})) }; }, SRV + '_alo/puentes/prueba/v3/alo/publicar?ancho=1080&alto=1920');
+  revisar(est.pesa > 1e6 && est.cod === 200 && est.d.id === 'mia' + est.pesa, `0.9.14.1: publicar un estado con una foto de ${(est.pesa / 1048576).toFixed(1)} MB llega entero al puente: ${est.cod} ${JSON.stringify(est.d).slice(0, 120)}`);
+  const desp = await alPuente('despertar');
+  let rec1 = {}; for (let i = 0; i < 40 && !(rec1.conexiones > rec0.conexiones); i++) { await espera(100); rec1 = (await alPuente('prueba/v3/alo/ajustes', 10)).d; }
+  revisar(desp.cod === 200 && (desp.d.despertaron || []).includes('prueba') && rec1.conexiones === rec0.conexiones + 1, '0.9.14.1: al despertar el PC, el puente recibe la orden de reconectarse ya: ' + JSON.stringify(desp.d) + ' ' + rec0.conexiones + '→' + rec1.conexiones);
+  revisar((await alPuente('prueba/v3/alo/despertar')).cod === 404, '0.9.14.1: y esa orden no se puede mandar desde afuera');
   await a.evaluate(() => document.querySelector('[data-ir="chats"]').click());
   /* eliminar un chat (Carla): sale de la lista */
   await a.click('[data-carpeta-chats="archivados"]');

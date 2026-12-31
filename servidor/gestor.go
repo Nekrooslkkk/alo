@@ -610,6 +610,9 @@ func (g *Gestor) correr(p *PuenteVivo, prog string, parar chan struct{}) error {
 	cmd := comandoDe(prog, "-c", "config.yaml", "-n")
 	cmd.Dir = p.carpeta
 	cmd.Stdout, cmd.Stderr = salida, salida
+	if g.s.cofre != nil { // su base (la sesión de esa app) va con llave: se le pasa aquí, y no queda escrita en ninguna parte (0.9.14.1)
+		cmd.Env = append(os.Environ(), "ALO_LLAVE_BD="+g.s.cofre.llaveDeBase(p.def.ID))
+	}
 	prepararHijo(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
@@ -624,12 +627,13 @@ func (g *Gestor) correr(p *PuenteVivo, prog string, parar chan struct{}) error {
 	defer os.Remove(pid)
 	listo := make(chan struct{})
 	go func() {
-		/* listo cuando contesta su API de inicio de sesión */
-		for i := 0; i < 120; i++ {
+		/* listo cuando contesta su API de inicio de sesión. Hasta la 0.9.14 se le preguntaba solo 2 minutos: en un PC muy ocupado, el que demoraba más
+		   quedaba «encendiendo» para siempre, aunque ya hubiera partido */
+		for i := 0; ; i++ {
 			select {
 			case <-listo:
 				return
-			case <-time.After(time.Second):
+			case <-time.After(time.Second + time.Duration(min(i/120, 4))*time.Second):
 			}
 			if listoPuente(puerto) {
 				g.mu.Lock()
@@ -845,6 +849,14 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 		}
 		responder(w, 200, g.estado(r.PathValue("id"), ses.Usuario, g.s.esDueno(ses, r), false))
 	}))
+	/* 0.9.14.1 · reconectar todo ya, para quien no quiera esperar */
+	m.HandleFunc("POST /_alo/puentes/despertar", g.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		if !g.s.esDueno(ses, r) {
+			fallo(w, 403, "M_FORBIDDEN", "Eso lo hace quien maneja el servidor")
+			return
+		}
+		responder(w, 200, map[string]any{"despertaron": g.despertar("lo pidieron")})
+	}))
 	/* 0.9.12.4 · «Intentar ahora», cuando una app no pudo encenderse */
 	m.HandleFunc("POST /_alo/puentes/{id}/reiniciar", g.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		id := r.PathValue("id")
@@ -924,7 +936,7 @@ func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 			break
 		}
 	}
-	if !ok || strings.Contains(resto, "..") || g.s.esFantasma(ses.Usuario) || resto == "alo/sesion" || resto == "alo/copia" { // esas dos no salen del servidor
+	if !ok || strings.Contains(resto, "..") || g.s.esFantasma(ses.Usuario) || resto == "alo/sesion" || resto == "alo/copia" || resto == "alo/despertar" { // esas no salen del servidor
 		fallo(w, 404, "M_UNRECOGNIZED", "Eso no se le puede pedir al puente")
 		return
 	}
@@ -950,6 +962,8 @@ func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		tope := int64(64 << 10)
 		if resto == "alo/publicar" { // la foto de tu estado
 			tope = 12 << 20
+		} else if resto == "alo/ajustes" { // tu foto de perfil. Hasta la 0.9.14 se cortaba en 64 KB y llegaba rota
+			tope = 4 << 20
 		}
 		b, _ := io.ReadAll(io.LimitReader(r.Body, tope))
 		cuerpo = bytes.NewReader(b)

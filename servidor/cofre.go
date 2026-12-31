@@ -10,8 +10,10 @@
 //
 // Lo de antes se pasa solo, de a poco (cofre_pasar.go), y nada se borra hasta haber leído de vuelta la copia cifrada y comprobado que es igual.
 //
-// Qué NO protege: a un programa malo que corra con tu usuario de Windows, ni las bases de los puentes (puentes/*/puente.db: sesiones y nombres),
-// que las escribe mautrix. Está dicho en SEGURIDAD.md y en la ventana Privacidad.
+// Las bases de los puentes (puentes/*/puente.db: tu sesión de WhatsApp, de Instagram…) las escribe mautrix: desde la 0.9.14.1 también van con llave, una
+// distinta para cada una (scripts/puentes-alo/mautrix-go/alo_llave.go).
+//
+// Qué NO protege: a un programa malo que corra con tu usuario de Windows. Está dicho en SEGURIDAD.md y en la ventana Privacidad.
 package main
 
 import (
@@ -23,6 +25,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,7 +49,8 @@ type archivoLlave struct {
 type Cofre struct {
 	carpeta, como, codigo          string
 	kMedio, kReg, kNombre, kNota   []byte
-	pasandoReg, pasandoMed, faltan int64 // para contar el avance (cofre_pasar.go), con s.mu
+	kBase                          []byte // de aquí sale la de cada puente
+	pasandoReg, pasandoMed, faltan int64  // para contar el avance (cofre_pasar.go), con s.mu
 	todoListo                      bool
 }
 
@@ -92,7 +96,13 @@ func cofreDe(codigo string) (*Cofre, []byte) {
 	sub := func(para string) []byte { b, _ := hkdf.Key(sha256.New, k, nil, para, 32); return b }
 	h := hmac.New(sha256.New, k)
 	h.Write([]byte("prueba"))
-	return &Cofre{codigo: codigo, kMedio: sub("medios"), kReg: sub("registro"), kNombre: sub("nombres"), kNota: sub("notas")}, h.Sum(nil)[:16]
+	return &Cofre{codigo: codigo, kMedio: sub("medios"), kReg: sub("registro"), kNombre: sub("nombres"), kNota: sub("notas"), kBase: sub("bases")}, h.Sum(nil)[:16]
+}
+
+/* la llave de la base de un puente: una distinta para cada uno, siempre la misma para esta casa */
+func (c *Cofre) llaveDeBase(id string) string {
+	b, _ := hkdf.Key(sha256.New, c.kBase, nil, "puente "+id, 32)
+	return hex.EncodeToString(b)
 }
 
 /* abre la llave de esta carpeta, o hace una si es la primera vez. ALO_SIN_COFRE=1: todo como antes (para pruebas) */

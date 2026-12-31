@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -125,6 +126,14 @@ func (c *Cliente) mensaje(sala, de, id, t string, cuando time.Time) {
 		ID: networkid.MessageID(id), Data: t, ConvertMessageFunc: texto(t),
 	})
 }
+
+var partio = time.Now().UnixMilli()
+
+/* 0.9.14.1: cuántas veces le pidieron reconectarse ya */
+var conexiones atomic.Int32
+
+func (r *Red) ResetNetworkConnections() { conexiones.Add(1) }
+func (r *Red) ResetHTTPTransport()      { panic("una cuenta a medio conectar") } // le puede pasar a una de verdad: el puente no se puede caer
 
 func (c *Cliente) Connect(ctx context.Context) {
 	c.once.Do(func() {
@@ -393,7 +402,7 @@ func (c *Cliente) HandleMatrixReactionRemove(ctx context.Context, msg *bridgev2.
 func (c *Cliente) HandleMatrixMessage(ctx context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 	c.mu.Lock()
 	c.n++
-	id := fmt.Sprintf("mx%d", c.n)
+	id := fmt.Sprintf("mx%x-%d", partio, c.n) // como en una red de verdad: el número no se repite, aunque el puente se reinicie
 	c.mu.Unlock()
 	body := msg.Content.Body
 	sala := string(msg.Portal.ID)
@@ -455,6 +464,10 @@ func (c *Cliente) AloPedir(ctx context.Context, que string, r *http.Request) (an
 			return nil, fmt.Errorf("la foto no sirve (%s, %d×%d)", tipo, m.Width, m.Height)
 		}
 		return map[string]any{"id": fmt.Sprintf("mia%d", len(foto))}, nil
+	}
+	if que == "ajustes" { // 0.9.14.1: cuánto llegó de la foto, y cuántas veces se ha conectado
+		b, _ := io.ReadAll(r.Body)
+		return map[string]any{"bytes": len(b), "conexiones": conexiones.Load()}, nil
 	}
 	if que != "historias" {
 		return nil, fmt.Errorf("la red de prueba no tiene %s", que)

@@ -701,7 +701,7 @@ func aplicarCopia(carpeta string, cfg *Config) {
 		}
 		p := filepath.Join(carpeta, "puentes", x.ID)
 		_ = os.MkdirAll(p, 0o755)
-		for _, n := range []string{"puente.db", "puente.db-wal", "puente.db-shm"} {
+		for _, n := range []string{"puente.db", "puente.db-wal", "puente.db-shm", "puente.db.antes", "puente.db.nueva", "puente.db.borrar"} {
 			_ = os.Remove(filepath.Join(p, n))
 		}
 		if err := os.Rename(filepath.Join(dir, x.ID+".db"), filepath.Join(p, "puente.db")); err == nil {

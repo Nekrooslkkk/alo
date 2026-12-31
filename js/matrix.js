@@ -247,6 +247,11 @@ const Matrix = (() => {
     if (!arrancar.t) arrancar.t = setInterval(() => { if (corriendo) aprenderDirecciones(); }, 3600000);
   }
 
+  /* 0.9.14.1 · dormir entre intentos, pero que la señal despierte: volvió internet, o volviste a la app */
+  let despierta = null, ultimaVez = 0, apuro = false;
+  const dormir = ms => new Promise(ok => { const fin = () => { clearTimeout(t); despierta = null; ok(); }, t = setTimeout(fin, ms); despierta = fin; });
+  const volvioLaSenal = () => { if (!corriendo) return; apuro = true; if (despierta) return despierta(); if (since && ctrl && ultimaVez && Date.now() - ultimaVez > 45000) { ultimaVez = Date.now(); ctrl.abort(); } /* la espera de antes quedó colgada de una conexión muerta. Una vez: la nueva también puede estar 30 s sin novedades */ };
+  if (typeof window !== "undefined" && window.addEventListener) { window.addEventListener("online", volvioLaSenal); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") volvioLaSenal(); }); }
   async function bucle() {
     let espera = 1000, fallas = 0, sinConexion = 0;
     const filtro = JSON.stringify({ room: { timeline: { limit: 30 }, state: { lazy_load_members: true } } });
@@ -263,7 +268,7 @@ const Matrix = (() => {
         const inicial = !since;
         const d = await api("GET", "/_matrix/client/v3/sync" + q, null, inicial ? { signal: ctrl.signal, avance: (h, t) => App.entrada({ fase: "trayendo", hecho: h, total: t }) } : { signal: ctrl.signal });
         if (inicial) { App.entrada({ fase: "ordenando" }); await new Promise(ok => setTimeout(ok, 30)); } /* que alcance a pintarse antes de ponerse a ordenar */
-        clearTimeout(tarde);
+        clearTimeout(tarde); ultimaVez = Date.now();
         since = d.next_batch;
         await procesar(d, inicial);
         try { anotarMemoria(d, inicial); } catch (e) { App.anotarError("memoria: " + ((e && e.message) || e)); }
@@ -287,8 +292,8 @@ const Matrix = (() => {
         if (leyendo) { await new Promise(r => setTimeout(r, 1200)); continue; }
         /* no contesta por esta dirección: ¿estará en otra? (saliste de la casa, volviste, o el router le cambió el número) */
         if (!local && e instanceof TypeError && ++fallas % 3 === 2 && await otraDireccion()) { espera = 1000; continue; }
-        await new Promise(r => setTimeout(r, local ? Math.min(espera, 1500) : espera));
-        espera = Math.min(espera * 2, local ? 4000 : 30000);
+        await dormir(local ? Math.min(espera, 1500) : espera);
+        espera = apuro ? 1000 : Math.min(espera * 2, local ? 4000 : 30000); apuro = false; /* recién volvió la señal: el WiFi puede demorar un par de segundos más, y se insiste seguido */
       }
     }
   }
@@ -329,7 +334,7 @@ const Matrix = (() => {
       estado.forEach(e => aplicarEstado(s, e));
       ((r.account_data && r.account_data.events) || []).forEach(e => datoSala(s, e));
       if (r.summary && r.summary["m.heroes"]) s.heroes = r.summary["m.heroes"];
-      s.otro = directos[rid] || (s.heroes.length === 1 ? s.heroes[0] : null);
+      const g = gentes(s); s.otro = directos[rid] || (s.heroes.length === 1 ? s.heroes[0] : s.puente && s.puente.tipo === "dm" && g.length === 1 ? g[0] : null);
       if (s.creada && s.puente) inicioRed[s.red] = Math.min(inicioRed[s.red] || Infinity, s.creada);
       /* la sala de control de un puente (solo tú y su bot) no es un chat: no se muestra */
       const gente = Object.keys(s.miembros).filter(u => u !== ses.usuario && ["join", "invite"].includes(s.miembros[u].membresia));
@@ -505,7 +510,9 @@ const Matrix = (() => {
     else if (e.type === "m.room.create") { s.creada = e.origin_server_ts || 0; s.espacio = c.type === "m.space"; }
     else if (e.type === "m.room.topic") s.tema = c.topic || "";
     else if (e.type === "m.room.member") s.miembros[e.state_key] = { nombre: c.displayname || null, avatar: c.avatar_url || null, membresia: c.membership };
+    else if (e.type === "io.element.functional_members") s.servicio = c.service_members || [];
     else if (e.type === "m.bridge" || e.type === "uk.half-shot.bridge") {
+      s.bot = c.bridgebot || s.bot;
       const p = ((c.protocol && c.protocol.id) || "").toLowerCase();
       s.red = redDeBot(c.bridgebot) || PROTOCOLOS[p] || (p ? "otro" : "alo");
       const canal = c.channel || {}, n = c.network;
@@ -517,9 +524,12 @@ const Matrix = (() => {
 
   const nombreDe = s => u => (s.miembros[u] && s.miembros[u].nombre) || u.replace(/^@/, "").split(":")[0];
 
+  /* la gente de un chat: sin ti, y sin el robot del puente (está en todas las salas, y no es nadie) */
+  const gentes = s => s.heroes.filter(u => u !== ses.usuario && u !== s.bot && !(s.servicio || []).includes(u));
   function nombreSala(s) {
     if (s.nombre) return s.nombre;
-    const otros = s.heroes.filter(u => u !== ses.usuario);
+    /* 0.9.14.1 · cuando el puente crea dos chats con la misma persona a la vez, a uno le puede faltar el nombre: se veía «Ana, WhatsApp bridge bot» */
+    const g = gentes(s), otros = g.length ? g : s.heroes.filter(u => u !== ses.usuario);
     if (otros.length) return otros.map(nombreDe(s)).join(", ");
     return "Sala sin nombre";
   }

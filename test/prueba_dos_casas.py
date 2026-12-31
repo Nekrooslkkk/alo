@@ -72,7 +72,8 @@ try:
     hasta(lambda: ana(PC, d['access_token']), 30); time.sleep(3)
 
     # ---- la copia
-    servidor('celu', 8182, ['-solo-aqui'], {'ALO_SUPERVISADO': '1'})
+    # la primera vez va sin cifrar (ALO_SIN_COFRE), para poder leer aquí qué viajó. Después parte de nuevo, ya con el cofre
+    servidor('celu', 8182, ['-solo-aqui'], {'ALO_SUPERVISADO': '1', 'ALO_SIN_COFRE': '1'})
     adm = {'X-Alo-Admin': json.load(open(T + '/celu/config.json'))['admin']}
     ok(p('POST', CELU + '/_alo/admin/traer', {'hs': PC, 'token': tv})['_c'] != 200, 'nadie le puede ordenar una copia al celu sin la llave de la APK')
     antes = vivos['celu'].pid
@@ -98,6 +99,10 @@ try:
     ok(not os.path.exists(T + '/pc/puentes/prueba/copia.db') and not os.listdir(T + '/pc/copias'), 'en el PC no quedan copias tiradas')
     b = p('GET', CELU + '/_matrix/client/v1/media/download/alo/' + foto.split('/')[-1], t=tv, crudo=True)
     ok(b[:4] == b'\x89PNG' and len(b) == 5004, 'las fotos que quedaron en el PC se traen al abrirlas')
+
+    vivos['celu'].terminate(); vivos['celu'].wait(); servidor('celu', 8182, ['-solo-aqui'], {'ALO_SUPERVISADO': '1', 'ALO_SIN_CALMA': '1'})
+    ok(hasta(lambda: os.path.exists(T + '/celu/registro.alo') and textos(CELU, tv, chat) == textos(PC, tv, chat), 20) and b'Hola Vicho' not in open(T + '/celu/registro.alo', 'rb').read(), 'lo que llegó del PC queda cifrado también en el celu, y se lee igual')
+    hasta(lambda: p('GET', CELU + P, t=tv)['estado'] == 'listo', 40)
 
     # ---- conectar la app de nuevo en el celu: los mismos chats
     ok(p('GET', CELU + P, t=tv)['cuentas'] in ([], None) , 'en el celu falta conectar la app (su sesión no se copió)')

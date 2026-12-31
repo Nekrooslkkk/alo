@@ -176,8 +176,8 @@ const Candado = (() => {
   const QUIEN = { windows: "La llave la cuida tu cuenta de Windows: si alguien copia la carpeta de Aló!, o saca el disco, no puede leer nada. No protege de un virus que corra con tu usuario.", equipo: "La llave queda en la carpeta privada de Aló!, a la que las demás apps no pueden entrar." };
   async function pintarCofre(c) {
     let r; try { r = await Matrix.alo("GET", "/_alo/cofre"); } catch (e) { return; /* servidor de antes */ } if (!c.isConnected || !r.cifrado) return;
-    const listo = r.mensajes && r.medios >= 1, av = r.mensajes ? Math.max(.03, r.medios) : .01;
-    c.innerHTML = `<h2 class="sec">Lo que queda guardado</h2><div class="cf"><i class="cf-luz ${listo ? "si" : "va"}"></i><div><b>${listo ? "Tus mensajes y tus fotos están cifrados" : r.mensajes ? "Mensajes, listos. Cifrando tus fotos: " + Math.floor(av * 100) + " %" : "Cifrando tus mensajes…"}</b>
+    const listo = r.mensajes && r.medios >= 1, apps = r.apps && r.apps.con && !r.apps.sin /* las sesiones de WhatsApp, Instagram… (0.9.14.1) */, av = r.mensajes ? Math.max(.03, r.medios) : .01;
+    c.innerHTML = `<h2 class="sec">Lo que queda guardado</h2><div class="cf"><i class="cf-luz ${listo ? "si" : "va"}"></i><div><b>${listo ? (apps ? "Tus mensajes, tus fotos y las sesiones de tus apps están cifrados" : "Tus mensajes y tus fotos están cifrados") : r.mensajes ? "Mensajes, listos. Cifrando tus fotos: " + Math.floor(av * 100) + " %" : "Cifrando tus mensajes…"}</b>
       ${listo ? "" : `<span class="cf-barra"><i style="transform:scaleX(${av.toFixed(3)})"></i></span><small>Va de a poco, para no molestarte. Puedes seguir usando Aló! y apagar el PC: sigue donde quedó.</small>`}</div></div><p class="nota">${QUIEN[r.como] || ""}</p>${r.dueno ? '<button type="button" class="btn" data-rescate>Ver mi código de rescate</button><div class="cf-cod" aria-live="polite"></div>' : ""}`;
     const b = $("[data-rescate]", c), q = $(".cf-cod", c);
     if (b) b.onclick = async () => {

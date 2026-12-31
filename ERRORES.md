@@ -32,6 +32,17 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.14.1 · 31 dic 2026 · Claude (encontrado al revisar qué pasa cuando el PC de Vicente duerme)
+- **Publicar un estado con una foto de verdad fallaba.** mautrix corta en 64 KB todo lo que llega a su puerta, y las pruebas usaban una foto que pesaba menos, o un puente simulado. Lo mismo con la foto de
+  perfil de WhatsApp, que además se cortaba en nuestro servidor. → Las fotos pasan con su propio límite (`alo.go`), y las pruebas mandan una de 1,4 MB por todo el camino.
+- **Después de dormir, WhatsApp demoraba en volver.** Su conexión estaba muerta y no lo sabía (hasta 3 minutos), y tras horas sin red espaciaba los intentos (más de 5 minutos). → `vigia.go ▸ oirRed`.
+- **Un puente que demoraba más de 2 minutos en partir quedaba «encendiendo» para siempre:** el servidor dejaba de preguntarle. → Le pregunta hasta que conteste.
+- **La copia para el celu copiaba la base entera y después borraba lo que no iba.** → Escribe una vez, solo lo que va.
+- **Con llave, un error de SQLite mostraba la dirección completa, con la llave.** → Se tapa, y hay una prueba que lo vigila.
+- **«Ana Rojas, WhatsApp bridge bot (Aló!)».** Cuando el puente crea dos chats con la misma persona a la vez, a uno le puede faltar el nombre, y la app lo armaba con todos los de la sala, robot
+  incluido. En los grupos sin nombre (Instagram) también. Salía una de cada tantas veces, con la máquina cargada. → El robot no cuenta (`matrix.js ▸ gentes`).
+- **El puente de prueba repetía los números de mensaje al reiniciarse,** y los mensajes «chocaban». Una red de verdad nunca repite. → Ahora llevan la hora en que partió.
+
 ### 0.9.14 · 31 dic 2026 · Claude (encontrado al cifrar el disco)
 - **Las contraseñas de los correos estaban en `correo.json` sin cifrar.** Solo las cuidaban los permisos del archivo. → Al cofre, con lo que ya estaba guardado.
 - **Una prueba que pasaba o fallaba según la hora.** La red.cl de mentira de `vivo` movía las micros según cuántas veces se le preguntaba. → Se mueven con el reloj, y la prueba espera lo que

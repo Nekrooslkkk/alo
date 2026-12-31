@@ -5,6 +5,8 @@
 #       com.beeper.mute = silenciar, m.marked_unread) y se los pasa al puente como "datos de la cuenta";
 #     - alo/copia: una copia de los chats de una persona, sin sesiones, para llevársela a otro servidor suyo (0.9);
 #     - una puerta /_matrix/provision/v3/alo/{que} para lo que Aló! le pide a una red y mautrix no trae (0.7.5);
+#     - alo/despertar: reconectar todo ya, cuando el PC despierta o cambia de red (0.9.14.1);
+#     - la base de datos con llave (0.9.14.1);
 #   mautrix-whatsapp:
 #     - archivar en Aló! archiva en el celu (el puente original solo fijaba);
 #     - archivar un chat no se deshace solo cuando WhatsApp además le saca el pin (0.9.5);
@@ -85,6 +87,18 @@ def mautrix_go(d):
 """)
     copiar("mautrix-go/alo.go", f"{d}/bridgev2/matrix/alo.go")
     copiar("mautrix-go/alo_copia.go", f"{d}/bridgev2/matrix/alo_copia.go")
+    copiar("mautrix-go/alo_copia_test.go", f"{d}/bridgev2/matrix/alo_copia_test.go")
+    # 0.9.14.1: la base del puente (ahí vive la sesión), con llave
+    copiar("mautrix-go/alo_llave.go", f"{d}/bridgev2/matrix/alo_llave.go")
+    copiar("mautrix-go/alo_llave_test.go", f"{d}/bridgev2/matrix/alo_llave_test.go")
+    cambiar(f"{d}/bridgev2/matrix/mxmain/main.go", """	var err error
+	br.DB, err = dbutil.NewFromConfig(""", """	dbConfig.URI = matrix.AloBase(dbConfig.URI, dbConfig.Type, br.Log) // Aló!
+	var err error
+	br.DB, err = dbutil.NewFromConfig(""")
+    cambiar(f"{d}/bridgev2/matrix/mxmain/main.go", """	err = br.PostMigrate(ctx)
+""", """	matrix.AloBaseLista() // Aló!
+	err = br.PostMigrate(ctx)
+""")
 
 
 def whatsapp(d, meowcaller):
@@ -153,6 +167,11 @@ def whatsapp(d, meowcaller):
     # 0.9.13.1: tus ajustes de WhatsApp (privacidad, info, foto, temporales, bloqueados) desde Aló!
     copiar("waconnector/alo_ajustes.go", f"{d}/pkg/connector/alo_ajustes.go")
     copiar("waconnector/alo_ajustes_test.go", f"{d}/pkg/connector/alo_ajustes_test.go")
+    # 0.9.14.1: reconectarse ya, también si estaba esperando para reintentar
+    copiar("waconnector/alo_despertar.go", f"{d}/pkg/connector/alo_despertar.go")
+    cambiar(f"{d}/pkg/connector/connector.go", """		login.Client.(*WhatsAppClient).Client.ResetConnection()
+""", """		login.Client.(*WhatsAppClient).aloDespertar() // Aló!
+""")
     cambiar(f"{d}/pkg/connector/backfill.go", """			Msg("Ignoring history sync")
 		return nil""", """			Msg("Ignoring history sync")
 		wa.aloEstadosGuardados(ctx, evt.GetStatusV3Messages()) // Aló!

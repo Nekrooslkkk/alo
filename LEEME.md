@@ -48,6 +48,16 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.14.1: tus apps vuelven al tiro, y sus sesiones con llave
+
+- **El PC despierta, o cambias de WiFi, y tus apps se reconectan al tiro.** Antes, WhatsApp demoraba hasta 3 minutos en darse cuenta de que su conexión estaba muerta, y
+  después de horas sin internet podía pasar más de 5 minutos sin probar. Ahora Aló! les avisa apenas vuelve la señal. En el celu también: del WiFi a los datos, sin esperar.
+- **Las sesiones de tus apps también quedan cifradas.** Quien copiara esa carpeta podía entrar a tu WhatsApp o a tu Instagram: ya no. Lo que tenías conectado sigue conectado.
+- **Publicar «Mi estado» con una foto de verdad.** Los puentes cortaban en 64 KB lo que les llegaba, y casi cualquier foto pesa más. Lo mismo con tu foto de perfil de WhatsApp.
+- **«Traer todo a este celu» le pide 4 veces menos al disco del PC,** y lo de otras personas nunca llega a tocar la copia.
+- **Un puente que demora más de 2 minutos en partir ya no queda «encendiendo» para siempre.** Pasaba en un PC muy ocupado.
+- **Los chats sin nombre llevan el de su gente,** no «Ana, WhatsApp bridge bot».
+
 ## Lo nuevo de la 0.9.14: lo que guarda Aló!, con llave
 
 - **Tus mensajes, fotos, videos y archivos quedan cifrados en el disco,** y también tus cuentas de correo con sus contraseñas. Si alguien copia la carpeta de Aló!
@@ -557,5 +567,6 @@ node test/prueba_matrix.js                       # entra, recibe, envía, zumbid
 - **Programas:** Go (BSD), `golang.org/x/crypto` y `x/sys` (BSD), `github.com/jchv/go-webview2` (MIT) para la ventana de
   Windows, `go-winres` (0BSD) para el ícono; instalador hecho con **NSIS** (licencia zlib). El instalador trae el
   *Evergreen Bootstrapper* de **Microsoft Edge WebView2** (de Microsoft, redistribuible) por si a un PC le falta.
+  La base de cada puente: **SQLite** (dominio público) con **SQLite3 Multiple Ciphers** de Ulrich Telle (MIT).
 - La APK se arma con las build-tools oficiales de Android (aapt2, d8, apksigner). La llave de firma de **prueba**
   (`android/alo-pruebas.jks`) está en el repo a propósito: antes de repartir la app a mucha gente, llave privada nueva.

@@ -10,9 +10,9 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"; cd "$RAIZ"
 # muestra el número que hay que tocar en el celu) + los parches de Aló! (scripts/parchar_puentes.py).
 # 0.9.5: la 26.12 de los tres (Instagram/Messenger, la de desarrollo del 23 dic: guarda la sesión cuando Instagram la renueva).
 # VERSION_PUENTES es la que ve el servidor para saber si hay que actualizar (súbela cuando cambie algo de aquí).
-VERSION_PUENTES="${VERSION_PUENTES:-26.12.6}"
+VERSION_PUENTES="${VERSION_PUENTES:-26.12.10}"
 # 0.8: si solo cambia uno, se sube solo el suyo (así a la gente no se le reinician los otros)
-VERSION_WHATSAPP="${VERSION_WHATSAPP:-26.12.9}"
+VERSION_WHATSAPP="${VERSION_WHATSAPP:-26.12.10}"
 # 0.8.1: las llamadas de WhatsApp van dentro del puente (motor meowcaller, MIT)
 V_MEOWCALLER="v0.0.0-20261208073839-59cb69003f2b"
 PION="github.com/pion/datachannel@v1.6.2 github.com/pion/dtls/v3@v3.1.16 github.com/pion/sctp@v1.11.1 github.com/pion/opus@v0.1.0 github.com/pion/logging@v0.2.4 github.com/hajimehoshi/go-mp3@v0.3.4"
@@ -45,7 +45,11 @@ armar() { # módulo versión paquete programa [versión de Aló!]
   if [ "$1" = mautrix-telegram ]; then python3 "$RAIZ/scripts/parchar_puentes.py" telegram "$w"; fi
   # librerías con fallas conocidas ya corregidas (scripts/rutina.sh avisa cuando sale una nueva): solo las que ese puente usa
   local l; for l in $AL_DIA; do if grep -q "${l%@*} " "$w/go.mod"; then (cd "$w" && go get "$l"); fi; done
-  (cd "$w" && go mod edit -replace "maunium.net/go/mautrix=$m" && go build -trimpath -tags goolm -ldflags "-s -w -X main.Tag=$2" -o "$TMP/$4.exe" "$3")
+  # el SQLite con llave: la base del puente guarda tu sesión (0.9.14.1)
+  local q="$TMP/src/go-sqlite3-$4" vq; vq="$(cd "$w" && GOOS= GOARCH= go list -m -f '{{.Version}}' github.com/mattn/go-sqlite3)"
+  rm -rf "$q"; cp -r "$(dir_de "github.com/mattn/go-sqlite3@$vq")" "$q"; chmod -R u+w "$q"
+  python3 -I "$RAIZ/scripts/puentes-alo/sqlite/con_llave.py" "$q" "$TMP/bajado"
+  (cd "$w" && go mod edit -replace "maunium.net/go/mautrix=$m" -replace "github.com/mattn/go-sqlite3=$q" && go build -trimpath -tags goolm -ldflags "-s -w -X main.Tag=$2" -o "$TMP/$4.exe" "$3")
   rm -f "$zip"; (cd "$TMP" && zip -q -9 "$zip" "$4.exe")
   # el del celu: la misma fuente, con el compilador de Android
   local a; for a in arm64 ${ALO_CELU_PRUEBA:+x86_64}; do

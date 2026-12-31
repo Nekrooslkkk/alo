@@ -32,11 +32,16 @@ los avisos no dicen quién escribió ni qué. **Equipos con tu cuenta:** se ven 
   En el celu queda en la carpeta privada de Aló!, que las otras apps no pueden abrir. El **código de rescate** se ve en Privacidad (pide tu candado).
 - **Lo de antes se cifra solo** y nada se borra hasta leer de vuelta la copia cifrada y comprobar que es igual (`cofre_pasar.go`). Lo prueban `cofre_test.go`,
   `test/prueba_cofre.js` y, con el programa de Windows de verdad, `scripts/pruebas-windows.sh`.
-- **Lo que todavía no:** las bases de los puentes (`puentes/*/puente.db`), que escribe mautrix: ahí están las sesiones de tus apps y los nombres de tus
-  contactos, no tus mensajes. Tampoco `config.json` ni `servidor.log`. Lo de antes borrado podría recuperarse del disco con herramientas forenses: pasa con
-  cualquier archivo borrado, y en un SSD no se puede evitar.
+- **(0.9.14.1) Las sesiones de tus apps también:** la base de cada puente (`puentes/*/puente.db`: tu sesión de WhatsApp, de Instagram, y los nombres de tus
+  contactos) va cifrada página por página con ChaCha20-Poly1305. Cada puente tiene su propia llave, que sale de la del cofre; el servidor se la pasa al
+  encenderlo y no queda escrita en ninguna parte (`alo_llave.go`). El motor es SQLite con «SQLite3 Multiple Ciphers» (MIT), bajado con su huella fijada y
+  comparado entre dos editores que no se conocen. Lo prueban `alo_llave_test.go`, `test/prueba_cofre.js` y `test/prueba_llave_puentes.py` (los puentes de verdad).
+- **Lo que no va cifrado:** `config.json`, `servidor.log` y los registros de los puentes (qué pasó y a qué hora, sin lo que dicen tus mensajes). Lo de antes borrado
+  podría recuperarse del disco con herramientas forenses: pasa con cualquier archivo borrado, y en un SSD no se puede evitar.
 
 ## Encontrado y arreglado en esta revisión
+- **(0.9.14.1) La llave casi llega al registro.** Si una copia fallaba, SQLite ponía la dirección completa de la base en el mensaje de error, con la llave adentro. Se vio
+  antes de publicar: ahora se tapa, y una prueba mira que no salga nunca.
 - **(0.9.14) Las contraseñas de los correos estaban sin cifrar** en `correo.json` (solo con permisos del archivo), y lo último leído de cada cuenta también.
   Ahora van en el cofre, y las que ya estaban se cifran la primera vez que parte.
 - **48 fallas conocidas en el servidor y 39 en Aló!.exe** (`govulncheck`): venían de Go 1.24, que ya no recibe parches. Se pasó a Go 1.26.12
@@ -73,5 +78,4 @@ los avisos no dicen quién escribió ni qué. **Equipos con tu cuenta:** se ven 
    baja se comprueba con su huella, pero la huella viene del mismo lugar que el archivo: quien entre a la cuenta de GitHub de Vicente podría
    publicar un Aló! falso y todos lo instalarían solos. **Mientras tanto: verificación en dos pasos en GitHub.** El arreglo de fondo es una
    llave que guarda Vicente (fuera de GitHub) y que Aló! comprueba antes de instalar. Cambiar la llave de la APK obliga a reinstalarla una vez.
-2. **Las bases de los puentes, cifradas también.** Hay que cambiarles el SQLite a los cuatro puentes; es lo que queda por cifrar en el disco.
-3. **https también adentro de la casa** (certificado propio que el celu aprende al vincularse).
+2. **https también adentro de la casa** (certificado propio que el celu aprende al vincularse).
