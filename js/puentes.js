@@ -98,7 +98,7 @@ const Puentes = (() => {
       return `<div class="pt-tarjeta" data-red="${r}" style="--rc:${R(r).rc}">
         <span class="pt-ico">${icoRed(REDES[r] ? r : "otro", false)}</span>
         <span class="pt-txt"><b>${esc(R(r).nombre)}</b><small class="pt-est ${e.cl}">${esc(e.txt)}</small></span>
-        ${con && porRenovar(r) ? `<button type="button" class="btn-aero pt-conectar" data-renovar="${r}">Renovar</button>` : ""}${con ? `<button type="button" class="btn pt-salir" data-salir="${r}">Desconectar</button>` : `<button type="button" class="btn-aero pt-conectar" data-conectar="${r}">Conectar</button>`}
+        ${con && porRenovar(r) ? `<button type="button" class="btn-aero pt-conectar" data-renovar="${r}">Renovar</button>` : ""}${con && r === "wa" ? '<button type="button" class="btn pt-salir" data-ajustes="wa">Ajustes</button>' : r === "ig" ? '<button type="button" class="btn pt-salir" data-copia="ig">Copia</button>' : ""}${con ? `<button type="button" class="btn pt-salir" data-salir="${r}">Desconectar</button>` : `<button type="button" class="btn-aero pt-conectar" data-conectar="${r}">Conectar</button>`}
       </div>`;
     }).join("");
     cont.innerHTML = `<div class="pt-lista${opc.compacta ? " compacta" : ""}">${html}</div>`;
@@ -106,6 +106,7 @@ const Puentes = (() => {
       const c = e.target.closest("[data-conectar]"), s = e.target.closest("[data-salir]"), t = e.target.closest(".pt-tarjeta");
       const rn = e.target.closest("[data-renovar]");
       if (rn) return renovar(rn.dataset.renovar);
+      if (e.target.closest("[data-ajustes]")) return WhatsApp.abrir(); if (e.target.closest("[data-copia]")) return Copias.abrir();
       if (s) return desconectar(s.dataset.salir, () => tarjetas(cont, opc));
       if (c) asistente(c.dataset.conectar);
       else if (t) asistente(t.dataset.red);

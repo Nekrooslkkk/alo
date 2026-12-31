@@ -173,6 +173,7 @@ func (s *Servidor) rutas(web http.Handler) http.Handler {
 	s.rutasTunel(m)
 	s.rutasPush(m)
 	s.rutasDisco(m)
+	s.rutasObservatorio(m)
 	s.rutasBajador(m)
 	s.rutasMicros(m)
 	s.rutasInvitar(m)

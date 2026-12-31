@@ -60,6 +60,13 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 31 dic 2026 · Claude · v0.9.13.1: WhatsApp desde Aló!, copias y observatorio
+- Puente de WhatsApp **26.12.9**: `scripts/puentes-alo/waconnector/alo_ajustes.go` (GET y POST `alo/ajustes`). La app: `js/whatsapp.js`. Solo se mandan valores que WhatsApp conoce (`aloPrivacidad`).
+- `js/copias.js`: `Zip` lee por partes con `File.slice` y `DecompressionStream`, sin bibliotecas y con Zip64. Instagram manda sus JSON con las tildes rotas (`sano`). Los de HTML no se abren: se dice.
+- `js/mapa/observatorio.js` (el cuaderno, sin pantalla ni red) · `js/observatorio.js` (la ventana) · `servidor/observatorio.go`. `vivo.js` le cuenta lo que ya sabe: **no hace ni una pregunta más a red.cl.**
+- Pruebas nuevas: `copias` y `observatorio` (con las dos noches grabadas). En la de La Moneda, cuatro parejas de micros pegadas en cuatro minutos.
+- **Para que Vicente lo pida, si quiere:** que su PC mire solo unos paraderos elegidos todo el día (dentro del límite de siempre, un paradero por segundo) para tener la semana completa de un recorrido.
+
 ### 31 dic 2026 · Claude · v0.9.13: rutas con opinión, la voz en el PC y Privacidad
 - `js/mapa/juicio.js` (nuevo, sin navegador): `mirar` (bien, ojo, mal), `rival` y `comparar`. Los límites son números a la vista: si una ruta normal sale en rojo, se ajustan ahí. En `rutas.js`: `luces`, `comparacion`, `laBase`.
 - `rutas.js ▸ ensayar`: el viaje sin GPS. Usa el mismo `avanzar` que el viaje de verdad, así que lo que se oye en el PC es lo que se oye en la calle.

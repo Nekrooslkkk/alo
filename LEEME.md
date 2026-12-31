@@ -48,6 +48,16 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.13.1: tu WhatsApp desde Aló!, tus copias y el observatorio de micros
+
+- **WhatsApp, en Opciones** (y en Cuentas conectadas ▸ Ajustes): quién ve tu última vez, si estás en línea, tu foto y tu info; los checks azules; quién te mete a grupos; silenciar a desconocidos;
+  mensajes temporales; bloqueados; tu nombre, tu info y tu foto. **Cambia en tu WhatsApp de verdad:** se lo pide a WhatsApp, como hace WhatsApp Web. Una luz verde dice que quedó.
+  Lo que WhatsApp solo deja tocar en el teléfono (la copia de seguridad, el número, los dos pasos) está explicado ahí mismo, con lo que hay que hacer antes de desinstalarlo.
+- **Tu copia de Instagram, en tres pasos:** la pides en la página oficial, Aló! está atento a tu correo, y abres aquí el archivo que te mandan: todos tus mensajes, fotos y audios, con buscador.
+  Se lee en tu equipo, sin subirlo a ninguna parte, y abre igual aunque pese varios GB. También abre los chats exportados de WhatsApp.
+- **Observatorio de micros,** voluntario: mientras miras el mapa, anota lo raro. Las que se quedan paradas, las que vienen pegadas, las que desaparecen, las que corren y las que se salen de su
+  recorrido; y a qué velocidad anda cada recorrido, hora por hora. Se guarda como tabla para Excel, se junta en tu servidor sin decir de quién es, y se puede mandar por cualquier chat.
+
 ## Lo nuevo de la 0.9.13: rutas con opinión, la voz en el PC y Privacidad
 
 - **Aló! te dice lo que piensa de cada ruta, y tú eliges.** Nada se esconde: si no tiene sentido, va en **rojo** («Ruta incoherente, pero tú eliges…»); si da para pensarlo, en naranjo.

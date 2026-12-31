@@ -1,65 +1,65 @@
 {
-  "version": "0.9.13",
+  "version": "0.9.13.1",
   "fecha": "2026-12-31",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 32206355,
-    "sha256": "6d7e1d6b75a641943e8fcf959317770d44d396f15e6239a732429f4829d8a5e1"
+    "bytes": 32246209,
+    "sha256": "11614793290f6d67777deff34559876706e09900704680a1a9f710c3dc4566dd"
   },
   "android": {
-    "version": "0.9.13",
+    "version": "0.9.13.1",
     "nativo": "0.9.12.3",
     "archivo": "Alo.apk",
-    "bytes": 10341568,
-    "sha256": "657e2859d14572ac00c0f54e876934b091fa23f918281f16fa2ce3aa23f5047d"
+    "bytes": 10366439,
+    "sha256": "d8c0a67b8c27cb28b40bcb604d87da179b218b6c1e8050b8b49ca453a08c4778"
   },
   "app": {
-    "version": "0.9.13",
+    "version": "0.9.13.1",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 9689594,
-    "sha256": "11f83280ad4f0f197c94efb005434abd250b05d16c6eed4a23b01aa4e81997bf"
+    "bytes": 9717032,
+    "sha256": "093e2eee05730d118ad4ab504a6cab3c628c97abdafca28455910e7635094d31"
   },
   "servidor": {
-    "version": "0.9.13",
-    "nativo": "0.9.13",
+    "version": "0.9.13.1",
+    "nativo": "0.9.13.1",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 27759104,
-        "sha256": "3bf60329cc11656f3a0d1ba4d67869732a3c72144171de8238a778a2b4c95a31"
+        "bytes": 27845120,
+        "sha256": "5a1e1265800a54f045974fecb0836d608ee76c1b5691c8c22deca90fff073f5b"
       },
       "android-arm64": {
         "archivo": "servidor/AloServidor-android-arm64",
-        "bytes": 27850080,
-        "sha256": "a65ec95fb878d9da036a69f445639426068068953ec0a3706738f6b0da101e01"
+        "bytes": 27935040,
+        "sha256": "073d07062fe06e6151ea6af257dbc173bce79bb3367ddc12cecbcbbdd34a8251"
       }
     }
   },
   "escritorio": {
-    "version": "0.9.13",
+    "version": "0.9.13.1",
     "nativo": "0.9.12.4",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 20091904,
-        "sha256": "3316dd5c5be52a5ac4d77bf60b4a5068ddcb5eac3836fa0c8aac79f53fd26199"
+        "bytes": 20163584,
+        "sha256": "effcccf6694743626d5dfc6900592c94251af421a8e540c210cc030c70c3d5f6"
       }
     }
   },
   "puentes": {
     "mautrix-whatsapp": {
-      "version": "26.12.8",
+      "version": "26.12.9",
       "archivos": {
         "windows-amd64": {
           "archivo": "puentes/mautrix-whatsapp-windows-amd64.zip",
-          "bytes": 13467688,
-          "sha256": "51d73d77cbe31ca5ccc725231c9b33d56e7f6688adcbc6940df88152a0b171fc"
+          "bytes": 13474556,
+          "sha256": "18c45c58003fbf1ab297887dc766dc7afe90952b7632858558c174fe548a0e99"
         },
         "android-arm64": {
           "archivo": "puentes/mautrix-whatsapp-android-arm64.zip",
-          "bytes": 12852536,
-          "sha256": "720a1d8fb6004942a47fd7fe23ed3fc0450d74e280db691b0a6502c57785310b"
+          "bytes": 12860204,
+          "sha256": "b183de2508f50f469e7b5c5bb5bc78f46ebde39ce66416cfa938cc1e9b81eccc"
         }
       }
     },

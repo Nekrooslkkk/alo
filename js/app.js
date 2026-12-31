@@ -3726,7 +3726,7 @@ const App = (() => {
       ${op("opInicio", CFG.ventana.inicio, "Abrir Aló! al encender el PC", "Parte escondido en la bandeja, listo para avisarte.")}
       ${op("opDespierto", !CFG.ventana.duerme, "Que el PC no se suspenda solo mientras Aló! está abierto", "Si el PC se duerme, se cortan WhatsApp, Instagram y tu celu. Solo cuando está enchufado; la pantalla sí se apaga.")}
       <div class="op-act"><button class="btn" id="opReabrir" type="button" hidden>Reabrir Aló! ahora</button><button class="btn" id="opProbarGlobo" type="button">Probar el globito</button><small id="opGloboRes"></small></div>` : ""}
-      ${Matrix.sesion() && Puentes.hay() && Puentes.deRed("wa") && (Puentes.deRed("wa").cuentas || []).length ? `<h2 class="sec">WhatsApp</h2><div class="op-act"><div><b>Ordenar como en el celu</b><small>Vuelve a traer del celu qué chats están archivados, fijados y silenciados.</small></div><button class="btn" id="opOrdenarWa" type="button">Ordenar ahora</button></div>` : ""}
+      ${Matrix.sesion() && Puentes.hay() && Puentes.deRed("wa") && (Puentes.deRed("wa").cuentas || []).length ? `<h2 class="sec">WhatsApp</h2><div class="op-act"><div><b>Los ajustes de tu WhatsApp</b><small>Quién ve tu última vez, tu foto y tu info, los checks azules, los bloqueados… Cambian en la app de verdad.</small></div><button class="btn-aero" id="opWhatsApp" type="button">Abrir</button></div>` : ""}
       ${AvisosWeb.puede() ? `<h2 class="sec">Avisos con Aló! cerrado</h2>${op("opAvisosWeb", Almacen.leer("avisosWeb", false), "Avisarme aunque Aló! esté cerrado", "Los avisos van cifrados de tu PC a este equipo. En el iPhone funciona en la app de la pantalla de inicio.")}<p class="nota" id="opAvisosWebMsj"></p>` : ""}
       ${!CFG.nativo && !AvisosWeb.puede() && "Notification" in window && Notification.permission !== "granted" ? `<h2 class="sec">Avisos</h2><div class="op-act"><div><b>Avisos del navegador</b><small>${Notification.permission === "denied" ? "Este navegador tiene bloqueados los avisos de Aló!: se cambia en el candado de la barra de direcciones." : "Para que te avise aunque estés en otra pestaña."}</small></div>${Notification.permission === "denied" ? "" : '<button class="btn" id="opNotif" type="button">Permitir avisos</button>'}</div>` : ""}
       ${window.AloAndroid && window.AloAndroid.avisos ? `<h2 class="sec">Avisos con Aló! cerrado</h2>
@@ -3734,6 +3734,8 @@ const App = (() => {
       ${enServidor() && Matrix.sesion() ? `<h2 class="sec" id="opSeguridad">Privacidad</h2><div class="op-act"><div><b>Tu candado, tu contraseña y tus equipos</b><small>${(Candado.local() || {}).tipo ? "Tienes un candado puesto. Ahí eliges cada cuánto te lo pide." : "Ponle un patrón o una contraseña a Aló!, si quieres. Es opcional."}</small></div><button class="btn-aero" id="opPrivacidad" type="button">Abrir</button></div>` : ""}
       <h2 class="sec">La voz de Aló!</h2><div class="op-act"><div><b>Quién te habla</b><small>En el mapa y en el Paseo. Toca para escuchar. La de Vicente es su voz, hecha de mujer con IA.</small></div><span class="op-voz" role="group" aria-label="La voz de Aló!">${Object.keys(VOCES).map(k => `<button class="btn" type="button" data-voz="${k}" aria-pressed="${vozElegida() === k}">${VOCES[k][0]}</button>`).join("")}</span></div>
       ${Motor.hay() && Matrix.sesion() ? `<h2 class="sec">Aló! sin el PC</h2><div class="op-act"><div><b>${Motor.enUso() ? "Vive en este celu" : "Llevar Aló! completo a este celu"}</b><small>${Motor.enUso() ? "Tus apps se conectan desde aquí. El PC puede estar apagado." : "Para que funcione con el PC apagado. Se copia todo lo tuyo."}</small></div><button class="btn-aero" id="opMotor" type="button">${Motor.enUso() ? "Ver cómo está" : "Traer todo aquí"}</button></div>` : ""}
+      <h2 class="sec">Observatorio de micros</h2><div class="op-act"><div><b>${Cuadernos.si() ? "Anotando lo raro mientras miras el mapa" : "Ayuda a medir lo que hacen las micros"}</b><small>Las que se quedan paradas, las que vienen pegadas, las que desaparecen y las que se salen de su recorrido.</small></div><button class="btn" id="opObs" type="button">Abrir</button></div>
+      <h2 class="sec">Tus copias</h2><div class="op-act"><div><b>Instagram y WhatsApp, guardados por si acaso</b><small>Pide tu copia a Instagram y ábrela aquí, con todos tus mensajes y fotos. También abre chats exportados de WhatsApp.</small></div><button class="btn" id="opCopias" type="button">Abrir</button></div>
       <h2 class="sec">Actualizaciones</h2>
       <div class="op-act"><div><b>Aló! ${VERSION}</b><small id="opVersiones">${enServidor() ? "Preguntándole al servidor…" : "Se actualiza sola desde internet."}</small></div><button class="btn" id="opBuscarAct" type="button">Buscar actualizaciones ahora</button></div>
       <p class="nota" id="opDisco"></p>
@@ -3774,7 +3776,9 @@ const App = (() => {
     enlazar("opEscuchando", "escuchando", () => escuchando());
     $("#opBuscarAct", cuerpo).addEventListener("click", e => buscarActualizaciones(e.currentTarget, $("#opActRes", cuerpo)));
     if ($("#opNotif", cuerpo)) $("#opNotif", cuerpo).addEventListener("click", () => Notification.requestPermission().then(refrescarOpciones));
-    if ($("#opOrdenarWa", cuerpo)) $("#opOrdenarWa", cuerpo).addEventListener("click", e => { e.currentTarget.disabled = true; ordenarComoElCelu(true); });
+    $("#opObs", cuerpo).onclick = () => { Ventanas.cerrar("opciones"); Cuadernos.abrir(); };
+    $("#opCopias", cuerpo).onclick = () => { Ventanas.cerrar("opciones"); Copias.abrir(); };
+    if ($("#opWhatsApp", cuerpo)) $("#opWhatsApp", cuerpo).onclick = () => { Ventanas.cerrar("opciones"); WhatsApp.abrir(); };
     if ($("#opProbarGlobo", cuerpo)) $("#opProbarGlobo", cuerpo).addEventListener("click", async () => {
       const res = $("#opGloboRes", cuerpo);
       let v = {};
@@ -4410,6 +4414,6 @@ const App = (() => {
   }
   document.addEventListener("DOMContentLoaded", iniciar);
 
-  return { volvio, recordado, empalmar, graficos: alternarGraficos, abrirRegistro, irA, abrirCuentas, abrirOpciones, escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
+  return { ordenarComoElCelu, volvio, recordado, empalmar, graficos: alternarGraficos, abrirRegistro, irA, abrirCuentas, abrirOpciones, escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
     reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, llegando, yaCargo, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

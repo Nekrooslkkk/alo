@@ -44,7 +44,7 @@
     }
     pedazo(c0, a0, c1, a1, largo, seguro) {
       if (a1 - a0 < 30 || largo < 30) return; let x = this.atras.get(c1); if (!x) this.atras.set(c1, x = new Map()); let y = x.get(c0); if (!y) x.set(c0, y = { a: a0, l: [], casi: 0, van: 0 });
-      if (seguro) { y.l.push(largo); if (y.l.length > 9) y.l.shift(); } else if (Math.abs(a1 - a0 - largo) > 300) { y.van = Math.abs(y.casi - largo) < 120 ? y.van + 1 : 1; y.casi = largo; } /* contestaron casi juntos: si la diferencia es grande y dos micros dicen lo mismo, ya sirve */
+      if (seguro) { y.l.push(largo); if (y.l.length > 9) y.l.shift(); if (this.alMedir) this.alMedir(c0, c1, a1 - a0, alMedio(y.l), y.l.length); } else if (Math.abs(a1 - a0 - largo) > 300) { y.van = Math.abs(y.casi - largo) < 120 ? y.van + 1 : 1; y.casi = largo; } /* contestaron casi juntos: si la diferencia es grande y dos micros dicen lo mismo, ya sirve */
     }
     /* a qué metro de NUESTRO recorrido va la que está a m metros (de los de red.cl) del paradero c, que queda en el metro a */
     metro(c, a, m) {
@@ -71,7 +71,8 @@
   }
   const alMedio = l => { const x = l.slice().sort((a, b) => a - b); return x[x.length >> 1]; };
 
-  function crear({ pedir, mapa, nodo, alTocar, guardado }) {
+  function crear({ pedir, mapa, nodo, alTocar, guardado, cuaderno = () => null }) { /* cuaderno: el del observatorio, si la persona quiso (js/mapa/observatorio.js) */
+    let revise = 0; const nomDe = c => ((crudo[c] || {}).nombre || ""), apuntar = (v, b, t) => { const C = cuaderno(), l = lineas.get(v.k); if (C && l && v.k === b.k && v.r.dato.c === b.c) C.dato({ pat: b.pat, n: b.n, hacia: b.hacia, k: b.k, s: b.s, m: b.m, c: b.c, nom: nomDe(b.c) }, t, l.ac[l.ac.length - 1]); };
     const vivas = new Map(), lineas = new Map(), reglas = new Map(), par = new Map(); /* lineas: recorrido → su dibujo · reglas: recorrido → cómo lo mide red.cl · par: paradero → cuándo toca preguntarle, y cómo le fue */
     let q = null, reloj = 0, cuadro = 0, antes = 0, volando = 0, fichas = RAFAGA, latio = 0, plan = 0, crudo = {}, avisoT = 0, nPedido = 0, atento = false, seguidas = 0, tanteo = 0; const pedidos = new Map();
     /* lo aprendido se guarda en este equipo: las últimas 40 medidas, y vale la del medio */
@@ -101,7 +102,7 @@
     }
     /* un latido por segundo: le pregunta a los que les toca, de a pocos. A lo más un paradero por segundo (sostenido); al empezar, una ráfaga para que salgan al tiro */
     function latir() {
-      const ya = Date.now(); if (!q) return; if (!reloj) reloj = setInterval(latir, 1000);
+      const ya = Date.now(); if (!q) return; if (!reloj) reloj = setInterval(latir, 1000); if (ya - revise > 10000) { revise = ya; const C = cuaderno(); if (C) C.revisar(ya); }
       vivas.forEach((v, k) => { const edad = ya - v.r.visto; if (edad > DURA) { v.marca.remove(); vivas.delete(k); } else v.e.classList.toggle("vieja", edad > 42000); }); asomar();
       if (!q.siempre && !aLaVista()) { latio = ya; return; } /* «siempre»: vas en camino, con otra app abierta */
       fichas = Math.min(RAFAGA, fichas + (ya - (latio || ya)) / 1000 * RITMO); latio = ya;
@@ -122,13 +123,13 @@
     const otraVez = () => { const ya = Date.now(); tanteo = 0; par.forEach(p => { if (p.falla && !p.va) { p.malas = 0; p.prox = Math.min(p.prox, ya); } }); };
     async function llego(r, de) {
       const t = Date.now(), x = await pedir("enVivo", { paraderos: r, solo: de.solo, hacia: de.hacia, lineas: de.lineas && de.lineas.length ? de.lineas : undefined, todo: Object.keys(r).filter(c => (par.get(c) || { todo: true }).todo), tengo: [...lineas.keys()] }).catch(() => null);
-      if (!x || !q || q.filtro !== de.filtro) return; Object.keys(x.g).forEach(k => lineas.set(+k, x.g[k])); x.l.forEach(b => anotar(b, t)); asomar();
+      if (!x || !q || q.filtro !== de.filtro) return; Object.keys(x.g).forEach(k => lineas.set(+k, x.g[k])); const C = cuaderno(); if (C) Object.keys(r).forEach(c => { if (r[c] && !r[c].falla) C.paradero(c, r[c].nombre || "", r[c].servicios || [], t); }); x.l.forEach(b => anotar(b, t)); asomar();
       if (!cuadro && vivas.size) { antes = 0; cuadro = requestAnimationFrame(andar); }
     }
 
     /* ---------- cada micro ---------- */
     function anotar(b, t) {
-      const m = mapa(), l = lineas.get(b.k); if (!m || !l) return; let v = vivas.get(b.pat), re = reglas.get(b.k); if (!re) reglas.set(b.k, re = new Regla());
+      const m = mapa(), l = lineas.get(b.k); if (!m || !l) return; let v = vivas.get(b.pat), re = reglas.get(b.k); if (!re) { reglas.set(b.k, re = new Regla()); re.alMedir = (c0, c1, oficial, real, veces) => { const C = cuaderno(); if (C) C.desvio(b.n, c0, c1, oficial, real, veces, nomDe(c1), Date.now()); }; }
       re.anotar(b.pat, b.c, b.a, b.m, t); const s = re.metro(b.c, b.a, b.m); if (Math.abs(s - b.s) > 5) { b.s = s; [b.lon, b.lat] = enMetro(l, s); }
       if (v && v.k !== b.k) { /* otra variante del mismo recorrido (o cambió de sentido): si va por la misma calle, sigue en la suya */
         const suya = lineas.get(v.k), [d, s] = suya && v.b.n === b.n ? alturaDe(suya, [b.lon, b.lat], v.m - 900, v.m + 3000) : [1e9, 0];
@@ -139,9 +140,9 @@
       if (!v) {
         const e = nodo('<button type="button" class="rt-bus"><i></i><b></b></button>'), r = new Rastro(b, t), s = r.metro(t), p = enMetro(l, s);
         v = { r, k: b.k, b, m: s, p: [p[0], p[1]], giro: p[2], e, marca: new maplibregl.Marker({ element: e, anchor: "center" }).setLngLat([p[0], p[1]]), puesta: false };
-        e.addEventListener("click", ev => { ev.stopPropagation(); alTocar(foto(v), v); }); vivas.set(b.pat, v); vestir(v); return;
+        e.addEventListener("click", ev => { ev.stopPropagation(); alTocar(foto(v), v); }); vivas.set(b.pat, v); vestir(v); apuntar(v, b, t); return;
       }
-      const era = v.b; v.r.anotar(b, t); v.b = b; if (era.mia !== b.mia || era.n !== b.n) vestir(v);
+      const era = v.b; v.r.anotar(b, t); v.b = b; apuntar(v, b, t); if (era.mia !== b.mia || era.n !== b.n) vestir(v);
     }
     function vestir(v) { const b = v.b; v.e.style.setProperty("--c", b.color); v.e.style.setProperty("--t", b.texto); v.e.setAttribute("aria-label", "Micro " + b.n + " hacia " + b.hacia); v.e.lastChild.textContent = b.n; v.e.classList.toggle("otra", !!(q && q.lineas && q.lineas.length) && !b.mia); }
     /* lo que se sabe de ella AHORA: dónde va, y cuánto le falta para el paradero que la nombró */

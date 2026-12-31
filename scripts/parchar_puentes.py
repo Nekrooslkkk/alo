@@ -10,6 +10,7 @@
 #     - archivar un chat no se deshace solo cuando WhatsApp además le saca el pin (0.9.5);
 #     - los estados de las últimas 24 horas también al conectar, no solo los que lleguen después (0.8);
 #     - los videos con su foto de portada (0.9);
+#     - alo/ajustes: privacidad, info, nombre, foto, temporales y bloqueados, cambiados en WhatsApp de verdad (0.9.13.1);
 #     - las llamadas y videollamadas con la misma sesión (0.8.1): pkg/meowcaller (copia de github.com/purpshell/meowcaller,
 #       MIT, compilada contra la librería de WhatsApp del puente) y pkg/aloll (scripts/puentes-alo/llamadas/).
 #   mautrix-meta (Instagram, 0.7.5):
@@ -149,6 +150,9 @@ def whatsapp(d, meowcaller):
     copiar("waconnector/alo_etiqueta_test.go", f"{d}/pkg/connector/alo_etiqueta_test.go")
     copiar("waconnector/alo_estados.go", f"{d}/pkg/connector/alo_estados.go")
     copiar("waconnector/alo_publicar.go", f"{d}/pkg/connector/alo_publicar.go")
+    # 0.9.13.1: tus ajustes de WhatsApp (privacidad, info, foto, temporales, bloqueados) desde Aló!
+    copiar("waconnector/alo_ajustes.go", f"{d}/pkg/connector/alo_ajustes.go")
+    copiar("waconnector/alo_ajustes_test.go", f"{d}/pkg/connector/alo_ajustes_test.go")
     cambiar(f"{d}/pkg/connector/backfill.go", """			Msg("Ignoring history sync")
 		return nil""", """			Msg("Ignoring history sync")
 		wa.aloEstadosGuardados(ctx, evt.GetStatusV3Messages()) // Aló!

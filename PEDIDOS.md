@@ -77,6 +77,6 @@ La lista de trabajo hasta la 1.0. **La 1.0 la da Vicente**, nadie más. Estados:
 | 66 | Probar con sus cuentas de verdad, mandándose mensajes solo a él mismo | pendiente |
 | 67 | **Rutas:** seguir dando las raras, pero con aviso rojo; botón «¿por qué?»; «Compara con esta ruta». El Ulmo 1180 → Metro Vicente Valdés manda hasta Pedrero | 👀 0.9.13. A Pedrero solo llega sacando micros, y ahora avisa en rojo y compara con la que había |
 | 68 | La **voz del mapa** en el PC: no la escuchó | 👀 0.9.13: «Ver y escuchar el viaje» |
-| 69 | **WhatsApp en Opciones:** ajustes que cambian en la app de verdad, y copia de seguridad que sirva al reinstalar WhatsApp | pendiente: investigar qué se puede |
-| 70 | **Copia de seguridad de Instagram** con la cara de Aló! | pendiente |
-| 71 | **Observatorio de micros:** estadística voluntaria de movimientos raros y salidas de ruta | pendiente |
+| 69 | **WhatsApp en Opciones:** ajustes que cambian en la app de verdad, y copia de seguridad que sirva al reinstalar WhatsApp | 👀 0.9.13.1: los ajustes, hechos. La copia la hace y la recupera solo WhatsApp (su cuenta de Google o su archivo): Aló! guarda sus chats aparte y explica los pasos |
+| 70 | **Copia de seguridad de Instagram** con la cara de Aló! | 👀 0.9.13.1. Falta probarla con la suya de verdad |
+| 71 | **Observatorio de micros:** estadística voluntaria de movimientos raros y salidas de ruta | 👀 0.9.13.1 |

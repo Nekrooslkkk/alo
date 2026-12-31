@@ -68,7 +68,7 @@ const Rutas = (() => {
   let glifos = null, trozos = null;
   async function partir(c, o) {
     hoja("js/mapa/lib/maplibre-gl.css");
-    await Promise.all(["js/mapa/lib/maplibre-gl.js", "js/mapa/lib/pmtiles.js", "js/mapa/lib/basemaps.js", "js/mapa/guardado.js"].map(guion)); await Promise.all(["js/mapa/estilo.js", "js/mapa/iconos.js", "js/mapa/vivo.js", "js/mapa/copiloto.js", "js/mapa/juicio.js", "js/mapa/micro3d.js"].map(guion));
+    await Promise.all(["js/mapa/lib/maplibre-gl.js", "js/mapa/lib/pmtiles.js", "js/mapa/lib/basemaps.js", "js/mapa/guardado.js"].map(guion)); await Promise.all(["js/mapa/estilo.js", "js/mapa/iconos.js", "js/mapa/vivo.js", "js/mapa/copiloto.js", "js/mapa/juicio.js", "js/mapa/observatorio.js", "js/mapa/micro3d.js"].map(guion));
     const cerebro = pedir("empezar", { base: BASE, cole: mio.get("colectivos", []), cerradas: mio.get("cerradas", []), corregidos: mio.get("corregidos", {}) });
     if (!glifos) {
       glifos = await Guardado.traerJson(BASE + "glifos.json.gz");
@@ -97,7 +97,7 @@ const Rutas = (() => {
     ["dragstart", "rotatestart", "pitchstart", "zoomstart", "wheel"].forEach(q => E.mapa.on(q, ev => { if (ev.originalEvent && E.sigo) { E.sigo = false; if (E.viaje) $r(".rt-centrar").hidden = false; } }));
     const brujula = () => { const b = $r(".rt-norte"); if (!b || !E.mapa) return; const g = E.mapa.getBearing(), q = E.mapa.getPitch(); b.hidden = !E.viaje && Math.abs(g) < 1 && q < 1; b.firstChild.style.transform = `rotate(${-g}deg)`; };
     E.mapa.on("rotate", brujula); E.mapa.on("pitch", brujula); E.brujula = brujula;
-    E.vivo = MicrosVivo.crear({ pedir, mapa: () => E.mapa, nodo, alTocar: verMicro, guardado: { leer: () => mio.get("demora", []), escribir: l => mio.set("demora", l) } }); if (!apagadas()) E.vivo.calentar();
+    E.vivo = MicrosVivo.crear({ pedir, mapa: () => E.mapa, nodo, alTocar: verMicro, guardado: { leer: () => mio.get("demora", []), escribir: l => mio.set("demora", l) }, cuaderno: Cuadernos.cuaderno }); if (!apagadas()) E.vivo.calentar();
     E.mapa.on("click", clicMapa);
     eventos(c);
     await Promise.all([cerebro.then(x => { E.info = x; }), new Promise(ok => E.mapa.once("load", ok))]);
@@ -262,13 +262,13 @@ const Rutas = (() => {
   /* las que andan cerca, de la más próxima a la más lejos: tocas una y el mapa va a buscarla */
   function verCerca() {
     entrar("cerca", verCerca); quitarGlobo(); E.vista = "lugar"; E.lugar = null; const yo = miLugar(), aTi = yo && entre(yo, loQueSeVe()) < 2500;
-    const c = cuerpo(`<div class="rt-ficha"><h3>Micros cerca de ${aTi ? "ti" : "donde miras"}</h3><ul class="rt-cerca"><li class="nada">Buscando…</li></ul><p class="rt-pie">El GPS de cada micro llega cada 30 segundos. Entre uno y otro, Aló! calcula por dónde va: puede errar unos 100 metros. <button type="button" class="rt-link" data-falto>¿Pasó una y no salió?</button> · <button type="button" class="rt-link" data-apaga>Apagar las micros en vivo</button></p></div>`, { cods: [], seguido: true, listo: (r, l, falla) => {
+    const c = cuerpo(`<div class="rt-ficha"><h3>Micros cerca de ${aTi ? "ti" : "donde miras"}</h3><ul class="rt-cerca"><li class="nada">Buscando…</li></ul><p class="rt-pie">El GPS de cada micro llega cada 30 segundos. Entre uno y otro, Aló! calcula por dónde va: puede errar unos 100 metros. <button type="button" class="rt-link" data-falto>¿Pasó una y no salió?</button> · <button type="button" class="rt-link" data-obs>Observatorio de micros</button> · <button type="button" class="rt-link" data-apaga>Apagar las micros en vivo</button></p></div>`, { cods: [], seguido: true, listo: (r, l, falla) => {
       const u = $r(".rt-cerca"); if (!u || Date.now() - (u._dedo || 0) < 900) return; /* que no se te mueva justo bajo el dedo */ const d = (aTi && miLugar()) || loQueSeVe(), x = l.map(b => Object.assign(b, { d: entre(b, d) })).filter(b => b.d < 2500).sort((p, q) => p.d - q.d).slice(0, 16);
       const va = b => { const g = Math.atan2((d.lon - b.lon) * DX, (d.lat - b.lat) * DY) * 180 / Math.PI, f = Math.abs((g - b.giro + 540) % 360 - 180); return b.d < 110 ? "pasando por aquí" : f < 75 ? "viene hacia acá" : f > 105 ? "se aleja" : "va pasando"; };
       const h = x.map(b => `<li><button type="button" data-pat="${esc(b.pat)}"><em class="rt-linea" style="background:${b.color};color:${b.texto}">${esc(b.n)}</em><span><b>hacia ${esc(b.hacia)}</b><small>${va(b)} · ${esc(b.pat)}</small></span><b>${b.d < 40 ? "aquí" : MicrosVivo.lejos(b.d)}</b></button></li>`).join("") || `<li class="nada">${falla ? "red.cl no contesta ahora. Se sigue intentando." : "Ninguna a menos de 2 kilómetros, según red.cl."}</li>`; if (u._h !== h) { u._h = h; u.innerHTML = h; }
     } });
     if (!c) return; $(".rt-cerca", c).onpointerdown = ev => { ev.currentTarget._dedo = Date.now(); }; c.onclick = e => {
-      if (e.target.closest("[data-falto]")) return faltoUna();
+      if (e.target.closest("[data-falto]")) return faltoUna(); if (e.target.closest("[data-obs]")) return Cuadernos.abrir();
       if (e.target.closest("[data-apaga]")) { mio.set("vivoApagado", true); quitarGlobo(); atras(); return verMicros(true); }
       const b = e.target.closest("[data-pat]"), v = b && E.vivo.una(b.dataset.pat); if (!v) return; const x = E.vivo.lista().find(y => y.pat === b.dataset.pat); E.sigo = false; E.mapa.easeTo({ center: v.p, zoom: Math.max(16, E.mapa.getZoom()), offset: esMovil() ? [0, -110] : [190, 0], duration: 500 }); verMicro(x, v);
     };

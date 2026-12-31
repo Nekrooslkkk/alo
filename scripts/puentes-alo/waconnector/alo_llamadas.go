@@ -70,6 +70,9 @@ func (wa *WhatsAppClient) AloPedir(ctx context.Context, que string, r *http.Requ
 	if que == "publicar" {
 		return wa.aloPublicar(ctx, r)
 	}
+	if que == "ajustes" {
+		return wa.aloAjustes(ctx, r)
+	}
 	if que == "orden" {
 		return wa.aloOrden(ctx)
 	}
