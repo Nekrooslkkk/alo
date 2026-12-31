@@ -61,5 +61,6 @@ else ojo "no se pudo mirar el sitio publicado"; fi
 echo "── LO QUE SIGUE (TRABAJO.md ▸ Próximo) ──"
 sed -n '/^## Próximo/,/^## Bitácora/p' TRABAJO.md | grep -E '^[0-9]+[a-z]*\.' | cut -c1-110 | sed 's/^/  /'
 rm -r "$T"
+bash scripts/nombres.sh 2>&1 | grep -E "✔|✘|⚠|error" | sed "s/^/  /"; [ "${PIPESTATUS[0]}" = 0 ] || MAL=1
 [ $MAL = 0 ] && echo "TODO BIEN" || echo "HAY ALGO QUE ARREGLAR (✘)"
 exit $MAL

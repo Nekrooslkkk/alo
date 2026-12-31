@@ -1,49 +1,49 @@
 {
-  "version": "0.9.12.3",
-  "fecha": "2026-12-29",
+  "version": "0.9.12.4",
+  "fecha": "2026-12-31",
   "windows": {
     "archivo": "Alo-Instalador.exe",
-    "bytes": 32170517,
-    "sha256": "cc2bde10509399de12b211dda113b1588ccea3d223805a50a8621bd2fc38d0b0"
+    "bytes": 32195799,
+    "sha256": "b78acf9645cb8aebe17984c027100fc7164dc620c3ba7282d4ede1b8fe7f53bb"
   },
   "android": {
-    "version": "0.9.12.3",
+    "version": "0.9.12.4",
     "nativo": "0.9.12.3",
     "archivo": "Alo.apk",
-    "bytes": 10325110,
-    "sha256": "3e3d52eae3c5139c40a9f8cd15d4cd52652b839c468cd18d364e940dd31e367d"
+    "bytes": 10333302,
+    "sha256": "9b2bdc55cacb664a5a87e6308db06a8c369679e8ba0db17709e830c1bca540d3"
   },
   "app": {
-    "version": "0.9.12.3",
+    "version": "0.9.12.4",
     "nativo_minimo": "0.6.0",
     "archivo": "app.zip",
-    "bytes": 9674457,
-    "sha256": "7755793ade48026a34501625d899ad26ed629984378d336a564512ca1c460ed6"
+    "bytes": 9680410,
+    "sha256": "b8ac4d6789c7d937df862016dae0a7521fc08d2fd2f6cdd18c2c08b0ba23673d"
   },
   "servidor": {
-    "version": "0.9.12.3",
-    "nativo": "0.9.12.3",
+    "version": "0.9.12.4",
+    "nativo": "0.9.12.4",
     "archivos": {
       "windows-amd64": {
         "archivo": "servidor/AloServidor-windows-amd64.exe",
-        "bytes": 27658752,
-        "sha256": "25236bde5d2a62c82587879d9c0be02f9f063f6aad81480791cefb528c304280"
+        "bytes": 27731968,
+        "sha256": "5f5d8ea68e59d1ce49904396b7ea459bf4462c4639cba185ef2801c9ec75bfc5"
       },
       "android-arm64": {
         "archivo": "servidor/AloServidor-android-arm64",
-        "bytes": 27751360,
-        "sha256": "e281ff1b7500a2efc6b27b493773c272b80ed10bf141dd4162faffdd3c61c212"
+        "bytes": 27823072,
+        "sha256": "d53402aabce26b4534f800c9f7fb33cf70c72f0e297fa411fc309709b7b883cb"
       }
     }
   },
   "escritorio": {
-    "version": "0.9.12.3",
-    "nativo": "0.9.4",
+    "version": "0.9.12.4",
+    "nativo": "0.9.12.4",
     "archivos": {
       "windows-amd64": {
         "archivo": "escritorio/Alo-windows-amd64.exe",
-        "bytes": 20045824,
-        "sha256": "f6a02dafb4ef551a4300d39adf915195d8bb52114f078061d0d04e6586c3d861"
+        "bytes": 20065280,
+        "sha256": "4b031fc061a554915c471d172e6c39429c03b27f7eb858881682d6aeb9f9953a"
       }
     }
   },

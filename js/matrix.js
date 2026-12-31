@@ -13,7 +13,6 @@ const Matrix = (() => {
   let reglasSilencio = {}, ignorados = {}, cargado = false;
   const inicioRed = {};        // cuándo llegó el primer chat de cada app (lo de antes es historial, no "solicitudes")
   const RECIENTE = 3 * 60 * 1000; // solo avisa mensajes de los últimos 3 minutos (lo demás es historial que trae el puente)
-  const actividad = [];       // [hora, salas nuevas, mensajes] de cada /sync: para el aviso "Trayendo tus chats…"
   const salas = {};
   const presencias = {};
   const uniendo = new Set();
@@ -189,9 +188,10 @@ const Matrix = (() => {
     try { return (await api("GET", "/_matrix/client/v3/profile/" + encodeURIComponent(ses.usuario))).displayname || null; } catch (e) { return null; }
   }
 
-  /* 0.9.12.1 · la memoria del equipo (js/memoria.js): los últimos mensajes de cada chat, tal como llegaron. Solo si el servidor está en OTRO equipo */
+  /* 0.9.12.1 · la memoria del equipo (js/memoria.js): los últimos mensajes de cada chat, tal como llegaron, cifrados. Desde la 0.9.12.4 también con el servidor en este mismo
+     equipo: en un PC recién prendido demora en partir, y mientras tanto ya ves tus chats */
   const LINEA = 25, lineas = new Map(), porGuardar = new Set(); let relojMemoria = 0;
-  const conMemoria = () => !!ses && Memoria.hay() && !Motor.enUso() && !((window.ALO_CONFIG || {}).servidorLocal && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(ses.hs));
+  const conMemoria = () => !!ses && Memoria.hay();
   function anotarMemoria(d, inicial) {
     if (!conMemoria()) return; const j = (d.rooms && d.rooms.join) || {}, hora = r => ((r.timeline && r.timeline.events || []).slice(-1)[0] || {}).origin_server_ts || 0;
     let l = Object.entries(j); if (inicial) l = l.sort((a, b) => hora(b[1]) - hora(a[1])).slice(0, Memoria.SALAS);
@@ -214,7 +214,7 @@ const Matrix = (() => {
         try { if (s.creada && s.puente) inicioRed[s.red] = Math.min(inicioRed[s.red] || Infinity, s.creada); publicarSala(s); lineas.set(s.id, x.l); x.l.map(e => aMensaje(s, e, true)).filter(Boolean).forEach(y => App.recibir(chat, y, { sinPintar: true, silencioso: true, sinAviso: true })); App.noLeidos(chat, x.n || 0); tocados.add(chat); } catch (e) { App.anotarError("recordar un chat: " + ((e && e.message) || e)); }
         if (performance.now() - reloj > 12) { await respiro(); if (!ses) return; reloj = performance.now(); }
       }
-      App.tanda(tocados); cargado = true; App.cargando(null); App.recordado(g.hasta || 0);
+      App.tanda(tocados); cargado = true; App.yaCargo(true); App.recordado(g.hasta || 0);
   }
 
   function reanudar() {
@@ -311,19 +311,17 @@ const Matrix = (() => {
     if (ig) ignorados = (ig.content && ig.content.ignored_users) || {};
     (d.presence && d.presence.events || []).forEach(e => { presencias[e.sender] = e.content || {}; historiasAlo(e.sender); });
     const unidas = (d.rooms && d.rooms.join) || {};
-    let salasNuevas = 0, mensajes = 0;
+    const porRed = {}; /* cuántos chats y mensajes llegaron de cada app en esta vuelta */
     const deEstados = []; /* los estados van al final: primero hay que conocer los chats, para calzar cada estado con su persona */
     const tocados = new Set();
     let reloj = performance.now();
     const unaSala = (rid, r) => {
       const nueva = !salas[rid];
-      if (nueva && !inicial) salasNuevas++;
       const s = salas[rid] || (salas[rid] = { id: rid, miembros: {}, nombre: null, avatar: null, red: "alo", heroes: [], cifrada: false, otro: null,
         tags: {}, mute: 0, puente: null, creada: 0, espacio: false, aceptada: false, mios: 0, tema: "", estados: false });
       const linea = (r.timeline && r.timeline.events) || [];
       /* lo que estaba guardado en este equipo se pone al día con lo que dice el servidor */
       const guardada = s.guardada && inicial; if (guardada) { delete s.guardada; s.previo = undefined; Object.assign(s, { tags: {}, mute: 0, mios: 0, marcada: false }); }
-      mensajes += linea.length;
       /* desde dónde pedir lo más viejo («Ver mensajes anteriores»): se anota la primera vez que se ve la sala */
       if (s.previo === undefined && r.timeline) s.previo = r.timeline.limited && r.timeline.prev_batch ? r.timeline.prev_batch : null;
       const estado = (r.state && r.state.events || []).concat(linea.filter(e => e.state_key !== undefined));
@@ -340,6 +338,7 @@ const Matrix = (() => {
       s.estados = !!((s.puente && s.puente.canal === "status@broadcast") || s.tags["cl.alo.estados"]);
       if (s.estados) { App.quitarChat("mx:" + rid); deEstados.push(() => { linea.forEach(e => estadoDeWhatsApp(s, e)); if (r.timeline && r.timeline.limited && r.timeline.prev_batch) estadosDelDia(s, r.timeline.prev_batch); }); return; }
       linea.forEach(e => { if (e.sender === ses.usuario && (e.type === "m.room.message" || e.type === "m.sticker")) s.mios++; });
+      if (!inicial) { const x = porRed[s.red] || (porRed[s.red] = { salas: 0, msjs: 0 }); if (nueva) x.salas++; x.msjs += linea.filter(e => e.type === "m.room.message" || e.type === "m.sticker").length; }
       publicarSala(s);
       /* llegó la comunidad: sus grupos se vuelven a pintar con su nombre y su foto */
       if (tipoSala(s) === "comunidad" && s.puente) Object.values(salas).forEach(x => { if (x !== s && x.puente && x.puente.comunidad && x.puente.comunidad.id === s.puente.canal && !x.oculta && !x.estados) publicarSala(x); });
@@ -374,13 +373,7 @@ const Matrix = (() => {
     /* invitaciones: se aceptan solas (Messenger no preguntaba si querías chatear) */
     Object.entries((d.rooms && d.rooms.invite) || {}).forEach(([rid, r]) => aceptar(rid, r));
     Object.keys((d.rooms && d.rooms.leave) || {}).forEach(rid => { delete salas[rid]; App.quitarChat("mx:" + rid); });
-    /* ¿el puente está trayendo muchos chats? (la primera vez que conectas una app): se muestra "Trayendo tus chats…" */
-    const ahora = Date.now();
-    actividad.push([ahora, salasNuevas, inicial ? 0 : mensajes]);
-    while (actividad.length && ahora - actividad[0][0] > 8000) actividad.shift(); /* lo de los últimos 8 s (no se queda pegada) */
-    const sn = actividad.reduce((n, a) => n + a[1], 0), ms = actividad.reduce((n, a) => n + a[2], 0);
-    App.cargando(sn >= 3 || ms >= 80 ? { texto: "Trayendo tus chats", n: Object.values(salas).filter(x => !x.oculta && !x.estados).length } : null);
-    if (inicial) { cargado = true; App.cargando(null); }
+    if (inicial) { cargado = true; App.yaCargo(); } else App.llegando(porRed);
   }
 
   /* datos de la sala que son solo tuyos: archivado/fijado (m.tag), silenciado (com.beeper.mute) y solicitudes aceptadas */

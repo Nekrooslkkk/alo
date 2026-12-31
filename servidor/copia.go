@@ -52,7 +52,21 @@ type fichaCopia struct {
 		APIID   int    `json:"api_id,omitempty"`
 		APIHash string `json:"api_hash,omitempty"`
 	} `json:"telegram"`
-	Correos string `json:"correos,omitempty"` // cifrado (cifrarCopia)
+	Correos string   `json:"correos,omitempty"` // cifrado (cifrarCopia)
+	Faltan  []string `json:"faltan,omitempty"`  // 0.9.12.4: puentes que no alcanzaron a entregar lo suyo (se traen después, enlace.go)
+}
+
+/* en qué va el PC mientras arma la copia: antes el celu esperaba a ciegas */
+var armando struct {
+	sync.Mutex
+	que      string
+	van, son int
+}
+
+func ponerArmando(que string, van, son int) {
+	armando.Lock()
+	armando.que, armando.van, armando.son = que, van, son
+	armando.Unlock()
 }
 
 var reMxc = regexp.MustCompile(`mxc://[A-Za-z0-9.\-]+/([A-Za-z0-9]{8,64})`)
@@ -63,6 +77,11 @@ const duraCopia = 2 * time.Hour
 
 func (s *Servidor) rutasCopia(m *http.ServeMux) {
 	var una sync.Mutex // de a una: puede ser harta información
+	m.HandleFunc("GET /_alo/copia", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		armando.Lock()
+		defer armando.Unlock()
+		responder(w, 200, map[string]any{"que": armando.que, "van": armando.van, "son": armando.son})
+	}))
 	m.HandleFunc("POST /_alo/copia", s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 		if ses.Puente != "" || s.esFantasma(ses.Usuario) {
 			fallo(w, 403, "M_FORBIDDEN", "Solo para personas")
@@ -70,7 +89,8 @@ func (s *Servidor) rutasCopia(m *http.ServeMux) {
 		}
 		una.Lock()
 		defer una.Unlock()
-		f, err := s.armarCopia(ses, s.esDueno(ses, r))
+		f, err := s.armarCopia(ses, s.esDueno(ses, r), r.URL.Query().Get("solo"))
+		ponerArmando("", 0, 0)
 		if err != nil {
 			fallo(w, 500, "M_UNKNOWN", "No se pudo armar la copia: "+err.Error())
 			return
@@ -106,8 +126,11 @@ func (s *Servidor) barrerCopias() {
 	}
 }
 
-func (s *Servidor) armarCopia(ses *Sesion, dueno bool) (*fichaCopia, error) {
+/* solo: "" = todo; o el puente del que se quieren los chats (cuando no alcanzó a copiarse la primera vez) */
+func (s *Servidor) armarCopia(ses *Sesion, dueno bool, solo string) (*fichaCopia, error) {
+	def := defPuente(solo)
 	s.barrerCopias()
+	ponerArmando("tus chats", 0, 1)
 	u := ses.Usuario
 	f := &fichaCopia{ID: aleatorio(24), Usuario: u, Puentes: []piezaCopia{}, Medios: []piezaCopia{}}
 	dir := filepath.Join(s.carpeta, "copias", f.ID)
@@ -132,7 +155,7 @@ func (s *Servidor) armarCopia(ses *Sesion, dueno bool) (*fichaCopia, error) {
 	}
 	salas, gente := []*Sala{}, map[string]bool{u: true}
 	for _, sala := range s.salas {
-		if m := sala.Miembro[u]; m != "join" && m != "invite" {
+		if m := sala.Miembro[u]; m != "join" && m != "invite" || def != nil && !sala.dePuente(def) {
 			continue
 		}
 		salas = append(salas, sala)
@@ -154,12 +177,14 @@ func (s *Servidor) armarCopia(ses *Sesion, dueno bool) (*fichaCopia, error) {
 			_ = esc.Encode(&Registro{K: "presencia", Pos: p.Pos, Usr: v, Pres: p})
 		}
 	}
-	_ = esc.Encode(&Registro{K: "sesion", S: ses})
-	if k := s.candados[u]; k != nil {
-		_ = esc.Encode(&Registro{K: "candado", Usr: u, Cand: k})
-	}
-	for tipo, d := range s.datos[u] {
-		_ = esc.Encode(&Registro{K: "dato", Pos: d.Pos, Usr: u, Tipo: tipo, Dato: d.C})
+	if def == nil {
+		_ = esc.Encode(&Registro{K: "sesion", S: ses})
+		if k := s.candados[u]; k != nil {
+			_ = esc.Encode(&Registro{K: "candado", Usr: u, Cand: k})
+		}
+		for tipo, d := range s.datos[u] {
+			_ = esc.Encode(&Registro{K: "dato", Pos: d.Pos, Usr: u, Tipo: tipo, Dato: d.C})
+		}
 	}
 	s.mu.Unlock()
 
@@ -217,9 +242,9 @@ func (s *Servidor) armarCopia(ses *Sesion, dueno bool) (*fichaCopia, error) {
 		}
 	}
 	if s.gestor != nil {
-		f.Puentes = s.gestor.copiarPuentes(u, dir)
+		f.Puentes, f.Faltan = s.gestor.copiarPuentes(u, dir, solo)
 	}
-	if s.correo != nil {
+	if s.correo != nil && def == nil {
 		if b := s.correo.paraCopia(u); len(b) > 0 {
 			f.Correos = cifrarCopia(ses.Token, b)
 		}
@@ -228,37 +253,62 @@ func (s *Servidor) armarCopia(ses *Sesion, dueno bool) (*fichaCopia, error) {
 }
 
 /* cada puente deja su propia copia, sin sesiones y solo con lo de esta persona */
-func (g *Gestor) copiarPuentes(u, dir string) []piezaCopia {
-	l := []piezaCopia{}
+func (g *Gestor) copiarPuentes(u, dir, solo string) (l []piezaCopia, faltan []string) {
+	l = []piezaCopia{}
 	g.mu.Lock()
 	vivos := []*PuenteVivo{}
 	for _, p := range g.vivos {
+		if solo != "" && p.def.ID != solo {
+			continue
+		}
 		if p.estado == "listo" {
 			vivos = append(vivos, p)
+		} else if p.parar != nil && p.estado != "falta_config" { // se está encendiendo: tiene chats, pero todavía no contesta
+			faltan = append(faltan, p.def.ID)
 		}
 	}
 	g.mu.Unlock()
 	sort.Slice(vivos, func(i, j int) bool { return vivos[i].def.ID < vivos[j].def.ID })
-	for _, p := range vivos {
-		b, cod, err := g.pedirEn(p, 3*time.Minute, "POST", "v3/alo/copia", u, nil)
+	for i, p := range vivos {
+		ponerArmando(p.def.Nombre, i+1, len(vivos)+1)
+		/* 0.9.12.4: eran 3 minutos, y con el PC ahogado WhatsApp no alcanzaba. Se seguía sin decir nada, y el celu quedaba cojo */
+		b, cod, err := g.pedirEn(p, 30*time.Minute, "POST", "v3/alo/copia", u, nil)
 		var r struct {
 			Archivo string `json:"archivo"`
 		}
 		if err != nil || cod != 200 || json.Unmarshal(b, &r) != nil || r.Archivo == "" {
 			log.Printf("copia: el puente %s no entregó la suya (%d %v)", p.def.ID, cod, err)
+			faltan = append(faltan, p.def.ID)
 			continue
 		}
 		de := filepath.Join(p.carpeta, filepath.Base(r.Archivo))
 		a := filepath.Join(dir, p.def.ID+".db")
 		if err := os.Rename(de, a); err != nil {
 			log.Printf("copia: %v", err)
+			faltan = append(faltan, p.def.ID)
 			continue
 		}
 		if i, err := os.Stat(a); err == nil {
 			l = append(l, piezaCopia{p.def.ID, i.Size()})
 		}
 	}
-	return l
+	return l, faltan
+}
+
+/* ¿es alguien (o el bot) de este puente? */
+func (d *DefPuente) esDe(uid string) bool {
+	local, _, _ := strings.Cut(strings.TrimPrefix(uid, "@"), ":")
+	return local == d.Bot || strings.HasPrefix(local, d.Prefijo)
+}
+
+/* ¿es un chat de esta app? (la sala donde solo está el bot no cuenta) */
+func (sala *Sala) dePuente(d *DefPuente) bool {
+	for v := range sala.Miembro {
+		if d.esDe(v) && !strings.HasPrefix(v, "@"+d.Bot+":") {
+			return true
+		}
+	}
+	return false
 }
 
 func llaveCopia(token string) []byte {
@@ -380,7 +430,7 @@ type contador struct{ n func(int64) }
 func (c contador) Write(b []byte) (int, error) { c.n(int64(len(b))); return len(b), nil }
 
 /* baja un archivo; si se corta, sigue desde donde iba */
-func (p *pedidoCopia) bajar(ruta, destino string, bytes int64) error {
+func (p *pedidoCopia) bajar(ruta, destino string, bytes int64, suma func(int64)) error {
 	var ultima error
 	for intento := 0; intento < 8; intento++ {
 		if intento > 0 {
@@ -413,9 +463,9 @@ func (p *pedidoCopia) bajar(ruta, destino string, bytes int64) error {
 		}
 		if resp.StatusCode == 200 && i.Size() > 0 { // no siguió: parte de cero
 			_ = f.Truncate(0)
-			ponerCopia(func(a *avanceCopia) { a.Hecho -= i.Size() })
+			suma(-i.Size())
 		}
-		_, err = io.Copy(io.MultiWriter(f, contador{func(n int64) { ponerCopia(func(a *avanceCopia) { a.Hecho += n }) }}), resp.Body)
+		_, err = io.Copy(io.MultiWriter(f, contador{suma}), resp.Body)
 		resp.Body.Close()
 		f.Close()
 		if err == nil {
@@ -476,7 +526,10 @@ func (s *Servidor) traerCopia(p pedidoCopia) error {
 	}
 	req, _ := http.NewRequest("POST", p.HS+"/_alo/copia", strings.NewReader("{}"))
 	req.Header.Set("Authorization", "Bearer "+p.Token)
-	resp, err := (&http.Client{Timeout: 10 * time.Minute, Transport: alPC}).Do(req)
+	listo := make(chan struct{})
+	go p.mirarArmado(listo)
+	resp, err := (&http.Client{Timeout: 45 * time.Minute, Transport: alPC}).Do(req)
+	close(listo)
 	if err != nil {
 		return errors.New(sinPC)
 	}
@@ -500,7 +553,8 @@ func (s *Servidor) traerCopia(p pedidoCopia) error {
 	copiaMu.Lock()
 	copiaVa, copiaDesde = avanceCopia{Fase: "chats", Total: total, Chats: f.Chats, Eventos: f.Eventos}, time.Now()
 	copiaMu.Unlock()
-	if err := p.bajar("/_alo/copia/"+f.ID+"/registro.gz", filepath.Join(dir, "registro.gz"), f.Registro); err != nil {
+	suma := func(n int64) { ponerCopia(func(a *avanceCopia) { a.Hecho += n }) }
+	if err := p.bajar("/_alo/copia/"+f.ID+"/registro.gz", filepath.Join(dir, "registro.gz"), f.Registro, suma); err != nil {
 		return err
 	}
 	for _, x := range f.Puentes {
@@ -508,7 +562,7 @@ func (s *Servidor) traerCopia(p pedidoCopia) error {
 			continue
 		}
 		ponerCopia(func(a *avanceCopia) { a.Fase, a.Que = "puentes", defPuente(x.ID).Nombre })
-		if err := p.bajar("/_alo/copia/"+f.ID+"/"+x.ID+".db", filepath.Join(dir, x.ID+".db"), x.Bytes); err != nil {
+		if err := p.bajar("/_alo/copia/"+f.ID+"/"+x.ID+".db", filepath.Join(dir, x.ID+".db"), x.Bytes, suma); err != nil {
 			return err
 		}
 	}
@@ -523,9 +577,7 @@ func (s *Servidor) traerCopia(p pedidoCopia) error {
 		return fmt.Errorf("la copia llegó dañada: %w", err)
 	}
 	en := datosEnlace{HS: p.HS, Token: p.Token, Dispositivo: p.Dispositivo, Usuario: f.Usuario, Direcciones: p.Direcciones, Desde: f.Desde}
-	for _, x := range f.Medios {
-		en.Medios = append(en.Medios, x.ID)
-	}
+	en.Medios, en.Livianos = livianos(f.Medios), true
 	b, _ := json.Marshal(en)
 	if err := os.WriteFile(filepath.Join(dir, "enlace.json"), b, 0o600); err != nil {
 		return err
@@ -541,6 +593,65 @@ func (s *Servidor) traerCopia(p pedidoCopia) error {
 		}
 	}
 	return nil
+}
+
+/*
+0.9.12.4 · las fotos que se traen por adelantado: las más nuevas y livianas. Las demás llegan cuando las miras (traerMedio).
+
+	Antes se traían TODAS, de fondo y sin avisar: a Vicente, 51.830 archivos y 46 GB, que reventaban el celu y ahogaban el PC.
+*/
+const (
+	medioChico   = 2 << 20
+	mediosTope   = 250 << 20
+	mediosMuchos = 1200
+)
+
+func livianos(l []piezaCopia) []string { // vienen del más nuevo al más viejo
+	out, suma := []string{}, int64(0)
+	for _, x := range l {
+		if x.Bytes > medioChico {
+			continue
+		}
+		if suma += x.Bytes; suma > mediosTope || len(out) >= mediosMuchos {
+			break
+		}
+		out = append(out, x.ID)
+	}
+	return out
+}
+
+/* mientras el PC arma la copia, se le pregunta en qué va (los de antes no saben decirlo: se sigue esperando igual) */
+func (p *pedidoCopia) mirarArmado(listo chan struct{}) {
+	for {
+		select {
+		case <-listo:
+			return
+		case <-time.After(1200 * time.Millisecond):
+		}
+		req, err := http.NewRequest("GET", p.HS+"/_alo/copia", nil)
+		if err != nil {
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+p.Token)
+		resp, err := (&http.Client{Timeout: 6 * time.Second, Transport: alPC}).Do(req)
+		if err != nil {
+			continue
+		}
+		var r struct {
+			Que      string `json:"que"`
+			Van, Son int64
+		}
+		ok := resp.StatusCode == 200 && json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&r) == nil
+		resp.Body.Close()
+		if !ok {
+			return
+		}
+		ponerCopia(func(a *avanceCopia) {
+			if a.Fase == "preparando" {
+				a.Que, a.Hecho, a.Total = r.Que, r.Van, r.Son
+			}
+		})
+	}
 }
 
 func descomprimirGz(de, a string) error {
@@ -595,6 +706,10 @@ func aplicarCopia(carpeta string, cfg *Config) {
 		}
 		if err := os.Rename(filepath.Join(dir, x.ID+".db"), filepath.Join(p, "puente.db")); err == nil {
 			cfg.Puentes[x.ID] = true
+			if cfg.SinCuenta == nil { // aquí todavía no hay ninguna cuenta: se enciende cuando toques «Conectar»
+				cfg.SinCuenta = map[string]bool{}
+			}
+			cfg.SinCuenta[x.ID] = true
 		}
 	}
 	_ = os.Rename(filepath.Join(dir, "correo.json"), filepath.Join(carpeta, "correo.json"))

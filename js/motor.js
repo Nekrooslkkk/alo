@@ -13,6 +13,7 @@ const Motor = (() => {
   const direccion = () => "http://127.0.0.1:" + (estado().puerto || 8008);
   const enUso = () => { const s = Matrix.sesion(); return hay() && !!s && AQUI.test(s.hs); };
   const espera = ms => new Promise(ok => setTimeout(ok, ms));
+  const red = r => REDES[r] || Object.assign({}, REDES.otro, { nombre: (Puentes.deRed(r) || {}).nombre || "Otra app" });
 
   /* pedidos de administración al servidor de este celu (los hace la APK, con la llave que solo ella puede leer) */
   const pedidos = new Map();
@@ -43,19 +44,21 @@ const Motor = (() => {
     }
   }
 
-  const FASES = { preparando: ["Tu PC está juntando tus chats", ""], chats: ["Copiando tus mensajes", ""], puentes: ["Copiando tus apps", ""], guardando: ["Guardando en este celu", ""], lista: ["¡Listo!", ""] };
+  const FASES = { preparando: ["Tu PC está juntando tus cosas", ""], chats: ["Copiando tus mensajes", ""], puentes: ["Copiando tus apps", ""], guardando: ["Guardando en este celu", ""], lista: ["¡Listo!", ""] };
   /* copia todo del PC y se queda usando el servidor de este celu, con la misma sesión y los mismos chats */
   async function traer(c, sesion) {
     const dir = (Almacen.leer("direcciones", {}) || {}).direcciones || [];
     let r = await pedir("traer", { hs: sesion.hs, token: sesion.token, dispositivo: sesion.dispositivo, direcciones: [...new Set([sesion.hs].concat(dir))].filter(x => !AQUI.test(x)) });
     if (r.errcode) throw new Error(r.error || "No se pudo empezar la copia.");
+    let antes = "";
     for (;;) {
       await espera(300);
       r = await pedir("copia");
       if (r.fase === "falla") throw new Error(String(r.error || "se cortó la copia").replace(/^./, x => x.toUpperCase()));
       if (r.errcode || r.fase === "lista" || !r.fase) break; /* se está reiniciando con lo copiado */
       const f = FASES[r.fase] || FASES.chats;
-      c.poner({ titulo: f[0] + (r.fase === "puentes" && r.que ? ": " + r.que : ""), nota: r.eventos ? r.eventos.toLocaleString("es-CL") + " mensajes de " + r.chats + " chats" : "", hecho: r.hecho || 0, total: r.total || 0, unidad: "bytes" });
+      if (r.fase !== antes) { antes = r.fase; c.poner({ hecho: 0, total: 0, reinicia: true }); }
+      c.poner({ titulo: f[0] + (["puentes", "preparando"].includes(r.fase) && r.que ? ": " + r.que : ""), nota: r.eventos ? r.eventos.toLocaleString("es-CL") + " mensajes de " + r.chats + " chats" : "", hecho: r.hecho || 0, total: r.total || 0, unidad: r.fase === "preparando" ? "" : "bytes" });
     }
     c.poner({ titulo: "Abriendo tus chats en este celu", nota: "", hecho: 1, total: 1 });
     for (let i = 0; i < 160; i++) { await espera(250); if (await contesta()) { await espera(400); if (await contesta()) return; } }
@@ -79,16 +82,16 @@ const Motor = (() => {
       cuerpo.innerHTML = '<div class="mt"></div>';
       const m = cuerpo.firstElementChild;
       m.appendChild(c.el); c.el.classList.add("quieta");
-      m.insertAdjacentHTML("beforeend", `<ul class="mt-lista"><li>Funciona con el PC apagado, en la micro o donde sea.</li><li>Se copian tus chats, tus archivos y tu correo.</li><li>Después conectas WhatsApp y las demás aquí, una vez.</li></ul>
+      m.insertAdjacentHTML("beforeend", `<ul class="mt-lista"><li>Funciona con el PC apagado, en la micro o donde sea.</li><li>Se copian tus chats, tus archivos y tu correo.</li><li>Después entras en WhatsApp y las demás aquí, una vez: te las dejo listas para tocar.</li></ul>
         <div class="le-error" role="alert"></div><div class="le-botones"><button type="button" class="btn-aero" data-m="ya">Traer todo a este celu</button></div><p class="nota">Tu PC sigue igual, con lo suyo. Deja Aló! abierto en los dos hasta que termine.</p>`);
       $('[data-m="ya"]', m).onclick = async ev => {
         ev.target.disabled = true; $(".le-error", m).textContent = "";
         c.el.classList.remove("quieta", "mal"); m.classList.add("va");
         try {
           await encender(c); await traer(c, ses);
-          Matrix.mudar(direccion()); Almacen.escribir("servidor", direccion()); Almacen.escribir("falta", redesMias());
+          Almacen.escribir("pcDeAntes", ses.hs); Matrix.mudar(direccion()); Almacen.escribir("servidor", direccion()); Almacen.escribir("falta", redesMias()); Almacen.escribir("faltaOculta", false); Almacen.escribir("recienMudado", true);
           c.listo("Tu Aló! ya vive en este celu"); Sonido.tocar("conectar");
-          await espera(1300); Ventanas.cerrar("motor"); App.avisosCelu(); setTimeout(faltan, 1500);
+          await espera(1300); Ventanas.cerrar("motor"); App.avisosCelu(); /* la app se abre de nuevo, ya con tus chats: lo que falta por conectar queda arriba de la lista (alPartir) */
         } catch (er) {
           m.classList.remove("va"); c.falla("No se terminó"); $(".le-error", m).textContent = er.message; ev.target.disabled = false; ev.target.textContent = "Probar de nuevo";
         }
@@ -97,36 +100,52 @@ const Motor = (() => {
   }
   const redesMias = () => { const l = ((Puentes.datos() || {}).puentes || []).filter(p => (p.cuentas || []).length).map(p => p.red); return l.length ? l : Almacen.leer("redesMias", []); };
 
-  /* ---------- lo que queda: conectar cada app en este celu ---------- */
+  /* ---------- lo que queda: conectar cada app en este celu ----------
+     0.9.12.4 · esto dejó a Vicente AFUERA de su propia app: era una ventana que se abría sola en cada inicio, tapaba toda la pantalla, y mostraba una barra en 3 % que parecía estar
+     conectando sola y no se movía nunca. Ahora es una fila arriba de la lista: tus chats siempre se ven, y se abre solo si la tocas (prueba_mudanza.js) */
+  const conCuenta = r => ((Puentes.deRed(r) || {}).cuentas || []).length > 0;
+  const porConectar = () => (hay() && enUso() && Puentes.hay() && !Almacen.leer("faltaOculta", false) ? pendientes() : []);
+  function pendientes() {
+    const l = Almacen.leer("falta", []) || [], q = l.filter(r => r !== "alo" && Puentes.deRed(r) && !conCuenta(r));
+    if (Puentes.hay() && q.length !== l.length) Almacen.escribir("falta", q); return q;
+  }
+  function alPartir() {
+    if (!hay() || !enUso()) return; const recien = Almacen.leer("recienMudado", false); Almacen.escribir("recienMudado", false);
+    Puentes.cargar().then(() => { App.refrescarPuentes(); if (recien && porConectar().length) App.toast({ id: "motor", titulo: "Tu Aló! ya vive en este celu", texto: "Tus chats están todos. Para que lleguen los nuevos, conecta tus apps aquí: toca y te guío.", dura: 15000, alClick: faltan }); });
+  }
+  const COMO = { wa: "Te doy un código y lo pegas en WhatsApp", ig: "Con tu usuario y contraseña", fb: "Con tu correo y contraseña", tg: "Te llega un código a Telegram" };
   function faltan() {
-    const l = (Almacen.leer("falta", []) || []).filter(r => { const p = Puentes.deRed(r); return r !== "alo" && p && !(p.cuentas || []).length; });
-    if (!l.length || !enUso()) { Almacen.escribir("falta", []); Ventanas.cerrar("faltan"); return; }
-    Ventanas.abrir({ id: "faltan", titulo: "Conecta tus apps en este celu", icono: ICO(), ancho: 440, alto: 420, sinMax: true, redimensionable: false, contenido: cuerpo => {
+    const l = pendientes(); if (!l.length) return;
+    Ventanas.abrir({ id: "faltan", titulo: "Conecta tus apps en este celu", icono: ICO(), ancho: 440, alto: 460, sinMax: true, redimensionable: false, contenido: cuerpo => {
       const pintar = () => {
-        const q = l.map(r => ({ r, ok: ((Puentes.deRed(r) || {}).cuentas || []).length > 0 })), hechas = q.filter(x => x.ok).length;
-        cuerpo.innerHTML = `<div class="mt"><p class="mt-intro">Tus chats ya están aquí. Para que lleguen los nuevos, entra una vez en cada una:</p>
-          <span class="vista-progreso det grande"><i style="width:${Math.max(3, hechas / q.length * 100)}%"></i></span>
-          <div class="mt-apps">${q.map(x => `<button type="button" class="mt-app${x.ok ? " ok" : ""}" data-r="${x.r}" style="--rc:${red(x.r).rc}">${icoRed(x.r, false)}<b>${esc(red(x.r).nombre)}</b><span>${x.ok ? "✓" : "Conectar"}</span></button>`).join("")}</div></div>`;
-        $$("[data-r]", cuerpo).forEach(b => { b.onclick = () => { if (!b.classList.contains("ok")) Puentes.asistente(b.dataset.r); }; });
-        if (hechas === q.length) { Almacen.escribir("falta", []); setTimeout(() => Ventanas.cerrar("faltan"), 1500); }
+        const q = l.map(r => ({ r, ok: conCuenta(r) })), hechas = q.filter(x => x.ok).length, h = `<div class="mt"><p class="mt-intro">Tus chats ya están aquí. Para que lleguen los nuevos, entra <b>una vez</b> en cada una. Tiene que ser contigo: cada app pide que seas tú.</p>
+          <div class="mt-apps">${q.map(x => `<button type="button" class="mt-app${x.ok ? " ok" : ""}" data-r="${x.r}" style="--rc:${red(x.r).rc}">${icoRed(x.r, false)}<b>${esc(red(x.r).nombre)}<small>${x.ok ? "Lista" : COMO[x.r] || ""}</small></b><span>${x.ok ? "✓" : "Conectar"}</span></button>`).join("")}</div>
+          <div class="le-botones"><button type="button" class="btn-aero" data-m="chats">Ver mis chats</button></div></div>`;
+        if (cuerpo._h !== h) { cuerpo._h = h; cuerpo.innerHTML = h; }
+        if (hechas === q.length) { Almacen.escribir("falta", []); App.refrescarPuentes(); setTimeout(() => Ventanas.cerrar("faltan"), 1500); }
       };
+      cuerpo.onclick = e => { if (e.target.closest("[data-m]")) return Ventanas.cerrar("faltan"); const b = e.target.closest("[data-r]"); if (b && !b.classList.contains("ok")) Puentes.asistente(b.dataset.r); };
       pintar();
-      const t = setInterval(() => { if (!cuerpo.isConnected) return clearInterval(t); Puentes.cargar().then(pintar).catch(() => {}); }, 4000);
+      const t = setInterval(() => { if (!cuerpo.isConnected) return clearInterval(t); Puentes.cargar().then(pintar).catch(() => {}); }, 3000);
     } });
   }
+  /* ¿y si el celu no puede? Siempre hay vuelta atrás: la sesión es la misma en los dos */
+  const pcDeAntes = () => Almacen.leer("pcDeAntes", "") || ((Puentes.datos() || {}).enlace || {}).hs || "";
+  function volverAlPC() { const hs = pcDeAntes(); if (!hs || !Matrix.sesion()) return false; try { A().motorParar(); } catch (e) { /* ya estaba parado */ } Almacen.escribir("servidor", hs); Almacen.escribir("falta", []); Matrix.mudar(hs); return true; }
 
   /* ---------- ya vive aquí: cómo está ---------- */
   function abrirEstado() {
     Ventanas.abrir({ id: "motor", titulo: "Aló! en este celu", icono: ICO(), ancho: 440, alto: 420, sinMax: true, redimensionable: false, contenido: async cuerpo => {
       cuerpo.innerHTML = '<div class="mt"><p class="nota">Mirando cómo está…</p></div>';
       let en = null; try { en = (await Matrix.alo("GET", "/_alo/enlace")).enlace; } catch (e) { /* se muestra sin eso */ }
+      if (en && en.hs) Almacen.escribir("pcDeAntes", en.hs); const quedan = pendientes();
       let bat = {}; try { bat = JSON.parse(A().avisosEstado()); } catch (e) { /* nada */ }
       const fila = (ok, t, s, b) => `<div class="mt-fila ${ok ? "ok" : "ojo"}"><i></i><div><b>${t}</b><small>${s}</small></div>${b || ""}</div>`;
       cuerpo.innerHTML = `<div class="mt">${fila(true, "Todo corre en este celu", "WhatsApp y las demás se conectan desde aquí. El PC puede estar apagado.")}
         ${fila(!!bat.bateria, bat.bateria ? "Android lo deja trabajar" : "El ahorro de batería lo puede cortar", bat.bateria ? "Los mensajes llegan con la pantalla apagada." : "Dile a Android que lo deje atento.", bat.bateria ? "" : '<button type="button" class="btn-aero" data-m="bateria">Permitir</button>')}
-        ${en ? fila(en.conectado, en.conectado ? "Al día con tu PC" : "Tu PC está apagado o lejos", (en.conectado ? "Los chats de Aló! se ven igual en los dos." : "Los chats de Aló! se juntan solos cuando vuelva.") + (en.medios_faltan ? " Faltan " + en.medios_faltan.toLocaleString("es-CL") + " fotos y archivos por traer." : "")) : ""}
-        <div class="le-botones">${(Almacen.leer("falta", []) || []).length ? '<button type="button" class="btn-aero" data-m="faltan">Conectar mis apps</button>' : ""}</div></div>`;
-      cuerpo.onclick = ev => { const b = ev.target.closest("[data-m]"); if (!b) return; if (b.dataset.m === "bateria") A().avisosAjustes("bateria"); else { Ventanas.cerrar("motor"); faltan(); } };
+        ${en ? fila(en.conectado, en.conectado ? "Al día con tu PC" : "Tu PC está apagado o lejos", (en.conectado ? "Los chats de Aló! se ven igual en los dos." : "Los chats de Aló! se juntan solos cuando vuelva.") + " Las fotos y videos viejos se traen cuando los miras, para no llenarte el celu.") : ""}
+        <div class="le-botones">${quedan.length ? '<button type="button" class="btn-aero" data-m="faltan">Conectar mis apps</button>' : ""}${pcDeAntes() ? '<button type="button" class="btn" data-m="pc">Volver a usar mi PC</button>' : ""}</div></div>`;
+      cuerpo.onclick = ev => { const b = ev.target.closest("[data-m]"); if (!b) return; if (b.dataset.m === "bateria") return A().avisosAjustes("bateria"); if (b.dataset.m === "pc") { if (confirm("¿Usar Aló! con tu PC otra vez? Lo de este celu queda guardado, y el PC tiene que estar prendido.")) { b.disabled = true; b.textContent = "Volviendo…"; volverAlPC(); } return; } Ventanas.cerrar("motor"); faltan(); };
     } });
   }
 
@@ -155,5 +174,5 @@ const Motor = (() => {
   /* si la app parte y su servidor es el de este celu, que esté andando (Android lo pudo haber cerrado) */
   function despertar() { if (hay() && enUso() && !estado().vivo) A().motorPartir(); }
 
-  return { hay, puede, enUso, estado, ofrecer, abrir, faltan, pintarNuevo, despertar, direccion };
+  return { hay, puede, enUso, estado, ofrecer, abrir, faltan, porConectar, alPartir, volverAlPC, pcDeAntes, pintarNuevo, despertar, direccion };
 })();

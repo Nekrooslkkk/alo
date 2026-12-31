@@ -64,6 +64,33 @@ func (s *Servidor) prepararWeb() {
 	}
 }
 
+/*
+0.9.12.4 · cambiar un puente o el servidor corta tus chats un rato. El 31 de diciembre Vicente abrió Aló! en su PC recién prendido, y a los 6 segundos Aló! se
+puso a cambiarse entero: pasaron 8 minutos hasta tener WhatsApp e Instagram. Primero se conectan tus chats; recién a los 10 minutos, y con todo tranquilo,
+se cambia lo demás. La pantalla (que no corta nada) se pone al día al tiro, y «Buscar actualizaciones ahora» no espera.
+*/
+func (s *Servidor) puedeCambiarse(aMano bool) bool {
+	if aMano || os.Getenv("ALO_ACTUALIZAR_ESPERA") != "" { // lo pidieron, o es una prueba
+		return true
+	}
+	lleva := time.Since(partio)
+	return lleva > 10*time.Minute && (s.gestor == nil || s.gestor.tranquilo() || lleva > time.Hour)
+}
+
+var partio = time.Now()
+
+/* ¿todas las apps ya están conectadas, o apagadas? */
+func (g *Gestor) tranquilo() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, p := range g.vivos {
+		if p.estado == "bajando" || p.estado == "encendiendo" || p.estado == "listo" && (p.conex.Estado == "" || p.conex.Estado == "reconectando") || time.Since(p.entrando) < 10*time.Minute {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Servidor) actualizarSolo(reiniciar func(string)) {
 	espera := 6 * time.Second
 	if v, err := strconv.Atoi(os.Getenv("ALO_ACTUALIZAR_ESPERA")); err == nil && v >= 0 {
@@ -74,11 +101,13 @@ func (s *Servidor) actualizarSolo(reiniciar func(string)) {
 		cada = time.Duration(v) * time.Second // para las pruebas
 	}
 	for {
+		aMano := false
 		select {
 		case <-time.After(espera):
 		case <-s.revisarYa: // alguien apretó "Buscar actualizaciones ahora"
+			aMano = true
 		}
-		s.revisarVersiones(reiniciar)
+		s.revisarVersiones(reiniciar, aMano)
 		espera = cada
 	}
 }
@@ -98,7 +127,7 @@ func (s *Servidor) anotarRevision(revisando bool, resultado string) {
 	s.mu.Unlock()
 }
 
-func (s *Servidor) revisarVersiones(reiniciar func(string)) {
+func (s *Servidor) revisarVersiones(reiniciar func(string), aMano bool) {
 	s.mu.Lock()
 	no := s.cfg.SinActualizar
 	s.mu.Unlock()
@@ -129,6 +158,10 @@ func (s *Servidor) revisarVersiones(reiniciar func(string)) {
 			s.avisarAlo()
 			s.mu.Unlock()
 		}
+	}
+	if !s.puedeCambiarse(aMano) {
+		s.anotarRevision(false, strings.Join(append(hecho, "primero se conectan tus chats: si hay algo más que cambiar, se hace en unos minutos"), " · "))
+		return
 	}
 	/* 2. los puentes encendidos */
 	if s.gestor != nil {
@@ -185,7 +218,7 @@ func (g *Gestor) actualizarPuentes(ctx context.Context, f *comun.Ficha) []string
 	g.mu.Unlock()
 	hecho := []string{}
 	for _, c := range cambios {
-		if err := g.instalarPrograma(ctx, c.programa, c.version, c.a); err != nil { // se baja con el puente andando
+		if err := g.instalarPrograma(ctx, c.programa, c.version, c.a, nil); err != nil { // se baja con el puente andando
 			log.Printf("no se pudo actualizar el puente %s: %v", c.id, err)
 			hecho = append(hecho, "no se pudo actualizar "+c.id)
 			continue

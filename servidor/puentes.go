@@ -203,6 +203,9 @@ func (s *Servidor) pendientes(a *Appservice, n int) (eventos []*Evento, efimeros
 			salas = append(salas, sala)
 		}
 		for _, e := range nuevos {
+			if e.Afuera { // lo que llegó copiado de tu otro equipo ya salió por la app de verdad: si se le entregara al puente, lo mandaría OTRA VEZ
+				continue
+			}
 			if interesa || a.esSuyo(s, e.De) || (e.Clave != nil && a.esSuyo(s, *e.Clave)) {
 				eventos = append(eventos, e)
 			}

@@ -131,6 +131,7 @@ func (g *Gestor) revisarConexiones(desperto bool) {
 				estado, motivo = e, m
 			}
 		}
+		g.verVacio(p, contesta, estado)
 		g.mu.Lock()
 		if desperto && contesta && estado == "reconectando" {
 			p.conex.Desde = 0 // al despertar no hay que esperar los 2 minutos
@@ -148,6 +149,54 @@ func (g *Gestor) revisarConexiones(desperto bool) {
 			anotarErrorEn("puente "+p.def.ID, "", "", VERSION, "se reinició solo: "+porque+" "+motivo)
 			g.reiniciar(p.def.ID, porque)
 		}
+	}
+}
+
+/*
+0.9.12.4 · un puente sin ninguna cuenta gasta memoria y tiempo para nada (a Vicente, Messenger). A los 2 minutos queda anotado para que no parta la
+
+	próxima vez, y a los 10 se apaga. Cuando alguien toca «Conectar» se enciende de nuevo. Mientras alguien esté entrando, no se toca.
+*/
+func (g *Gestor) verVacio(p *PuenteVivo, contesta bool, estado string) {
+	if !contesta {
+		return
+	}
+	g.mu.Lock()
+	if estado != "sin-cuenta" || time.Since(p.entrando) < 30*time.Minute {
+		p.vacio = 0
+	} else {
+		p.vacio++
+	}
+	n := p.vacio
+	g.mu.Unlock()
+	if estado != "sin-cuenta" {
+		g.marcarSinCuenta(p.def.ID, false)
+	} else if n >= 4 {
+		g.marcarSinCuenta(p.def.ID, true)
+	}
+	if n >= 20 {
+		log.Printf("puente %s: nadie tiene cuenta ahí, se apaga hasta que alguien la conecte", p.def.ID)
+		g.apagar(p.def.ID)
+	}
+}
+
+func (g *Gestor) marcarSinCuenta(id string, vacia bool) {
+	s := g.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cfg.SinCuenta[id] == vacia {
+		return
+	}
+	if vacia {
+		if s.cfg.SinCuenta == nil {
+			s.cfg.SinCuenta = map[string]bool{}
+		}
+		s.cfg.SinCuenta[id] = true
+	} else {
+		delete(s.cfg.SinCuenta, id)
+	}
+	if s.carpetaCfg != "" {
+		guardarConfig(s.carpetaCfg, s.cfg)
 	}
 }
 

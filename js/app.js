@@ -421,7 +421,7 @@ const App = (() => {
   const fondoQuieto = () => esMovil() || !S.prefs.fondoVivo;
   function mostrarApp(recienLlega) {
     document.documentElement.classList.remove("en-login");
-    $("#login").hidden = true;
+    $("#login").hidden = true; S.entro = false; cxVan.clear();
     montarApp();
     app().hidden = false;
     /* en el celular la app tapa el fondo: se congela para no gastar batería */
@@ -443,7 +443,7 @@ const App = (() => {
     setTimeout(traerStickers, 6000);
     avisosCelu();
     Motor.despertar();
-    if ((Almacen.leer("falta", []) || []).length) setTimeout(() => Puentes.cargar().then(Motor.faltan).catch(() => {}), 5000);
+    Motor.alPartir(); /* 0.9.12.4: lo que falta por conectar en este celu es una fila de la lista, no una ventana que tapa todo cada vez que abres */
     window.AloAbrirSala = abrirSalaPendiente;
     abrirSalaPendiente();
     Actualizar.boton();
@@ -546,25 +546,60 @@ const App = (() => {
   /* se cortó con tu servidor (con los chats ya a la vista): una franja que se nota, con vida */
   function franjaServidor() {
     const m = S.conectores.matrix;
-    if (!m || m.ok || !m.cargando || (m.fallas || 0) < 2 || !Matrix.listo()) return "";
-    return `<div class="cx-fila cx-servidor"><span class="cx-anim" aria-hidden="true">${LOGO}</span><div class="cx-txt"><b>${m.local ? "Encendiendo Aló!…" : S.recordado ? "Sin tu PC: ves lo guardado" : "Conectándose con tu PC…"}</b>${!m.local && S.recordado ? "<small>Se conecta solo. Lo que escribas sale cuando vuelva.</small>" : ""}<span class="vista-progreso lenta"><i></i></span></div>${!m.local && Motor.puede() ? '<button type="button" class="btn-aero" data-sin-pc>Sin el PC</button>' : ""}</div>`;
+    if (!m || m.ok || !m.cargando || (m.fallas || 0) < 2 || !Matrix.listo() || m.local) return "";
+    return `<div class="cx-fila cx-servidor"><span class="cx-anim" aria-hidden="true">${LOGO}</span><div class="cx-txt"><b>${S.recordado ? "Sin tu PC: ves lo guardado" : "Conectándose con tu PC…"}</b>${S.recordado ? "<small>Se conecta solo. Lo que escribas sale cuando vuelva.</small>" : ""}<span class="vista-progreso lenta"><i></i></span></div>${Motor.puede() ? '<button type="button" class="btn-aero" data-sin-pc>Sin el PC</button>' : ""}</div>`;
   }
+  /* 0.9.12.4 · cómo va cada app, SIN PALABRAS (pedido de Vicente). Su ícono parte apagado y se llena de su color con lo que lleva de verdad (servidor/gestor.go ▸ avance): lo bajado, en
+     bytes; encenderse, comparado con la vez anterior. Lleno y con un salto: conectada. Rojo y temblando: falló, y al tocarlo dice qué pasó. Ámbar: va lento, pero va. El numerito son los
+     mensajes que van llegando. Cuando están todas, se va. Solo hay palabras si TÚ tienes que hacer algo */
+  const cxVan = new Map(); // las que están en la franja: red → { a: lo más que ha llegado, lista: desde cuándo }
   function pintarConexion() {
     const c = $("#conex");
     if (!c) return;
-    const franja = franjaServidor(), l = [], mias = new Set(Almacen.leer("redesMias", [])); /* solo las apps que esta persona conectó */
-    ((Puentes.datos() || {}).puentes || []).forEach(p => {
-      const n = red(p.red).nombre;
-      if ((p.cuentas || []).length) mias.add(p.red); else if (p.estado === "listo" && !p.error_cuentas) mias.delete(p.red);
-      const con = (p.cuentas || []).map(x => (x.state && x.state.state_event) || x.state_event || "");
-      if (con.some(e => e === "BAD_CREDENTIALS" || e === "LOGGED_OUT")) l.push({ red: p.red, cl: "mal", t: n + " cerró la sesión de Aló!.", b: "Volver a conectar" });
-      else if (con.some(e => ["TRANSIENT_DISCONNECT", "UNKNOWN_ERROR", "CONNECTING"].includes(e)) || (p.conexion && p.conexion.estado === "reconectando" && con.length)) l.push({ red: p.red, cl: "va", t: n + " se está reconectando…" });
-      else if (mias.has(p.red) && ["encendiendo", "falla"].includes(p.estado)) l.push({ red: p.red, cl: "va", t: p.estado === "falla" ? n + " tuvo un problema: se está encendiendo de nuevo…" : "Encendiendo " + n + "…" });
+    const m = S.conectores.matrix, d = Puentes.datos() || {}, ya = Date.now(), filas = [], apps = [], mias = new Set(Almacen.leer("redesMias", [])); /* solo las apps que esta persona conectó */
+    const va = (r, a, cl, que) => { const x = cxVan.get(r) || { a: 0 }; if (cl === "mal") x.a = 0; else x.a = Math.max(x.a, Math.min(.97, a)); x.lista = 0; cxVan.set(r, x); apps.push({ red: r, a: x.a, cl, que }); };
+    /* mientras tu servidor no contesta, el primero que se llena es Aló! mismo, y las demás esperan */
+    const sinServidor = !!m && !m.ok && !!m.cargando && ((m.fallas || 0) >= 2 || m.local) && Matrix.listo();
+    if (sinServidor && m.local) { const e = entradaVa; va("alo", e.fase === "encendiendo" ? .1 + .85 * (e.total ? e.hecho / e.total : 0) : .08, (m.fallas || 0) > 40 ? "lenta" : "va", "Aló! se está encendiendo en este equipo"); mias.forEach(r => { if (r !== "alo") va(r, .02, "va", red(r).nombre + " espera a que Aló! encienda"); }); }
+    else if (m && m.ok) (d.puentes || []).forEach(p => {
+      const n = red(p.red).nombre, cuentas = p.cuentas || [], traer = d.enlace && d.enlace.apps && d.enlace.apps[p.id];
+      if (cuentas.length) mias.add(p.red); else if (p.estado === "listo" && !p.error_cuentas) mias.delete(p.red);
+      const con = cuentas.map(x => (x.state && x.state.state_event) || x.state_event || "");
+      if (con.some(e => e === "BAD_CREDENTIALS" || e === "LOGGED_OUT")) { cxVan.delete(p.red); return void filas.push({ red: p.red, t: n + " cerró la sesión de Aló!.", b: "Volver a conectar" }); }
+      if (traer) return va(p.red, traer.avance, traer.fase === "esperando" ? "espera" : "va", traer.fase === "esperando" ? "Falta traer lo de " + n + " desde tu PC: que esté prendido, con Aló! abierto" : "Trayendo lo de " + n + " desde tu PC");
+      if (con.some(e => ["TRANSIENT_DISCONNECT", "UNKNOWN_ERROR", "CONNECTING"].includes(e)) || (p.conexion && p.conexion.estado === "reconectando" && con.length)) return va(p.red, .92, p.lento ? "lenta" : "va", n + " se está reconectando");
+      if (cuentas.length) { const x = cxVan.get(p.red); if (x) { if (!x.lista) x.lista = ya; apps.push({ red: p.red, a: 1, cl: "lista", que: n + " conectada" }); } return; }
+      if (!mias.has(p.red)) return void cxVan.delete(p.red);
+      if (p.estado === "falla") va(p.red, 0, "mal", n + " no pudo encenderse. " + (p.detalle || "") + " Se intenta de nuevo sola.");
+      else if (["encendiendo", "bajando", "listo"].includes(p.estado)) va(p.red, p.avance || .05, p.lento ? "lenta" : "va", n + (p.estado === "bajando" ? " se está bajando (una sola vez)" : p.fase === "cola" ? " espera su turno" : " se está encendiendo"));
     });
     Almacen.escribir("redesMias", [...mias]);
-    c.hidden = !l.length && !franja;
-    ponerHtml(c, franja + l.map(x => `<div class="cx-fila ${x.cl}" style="--rc:${red(x.red).rc}">${icoRed(x.red)}<span>${esc(x.t)}</span>${x.b ? `<button type="button" class="btn-aero" data-reconectar="${esc(x.red)}">${x.b}</button>` : ""}</div>`).join(""));
-    if (l.some(x => x.cl === "va") && !pintarConexion.t) pintarConexion.t = setTimeout(() => { pintarConexion.t = 0; Puentes.cargar().then(revisarPuentesCaidos); }, 10000);
+    /* llegan muchos mensajes de una app que ya está: su ícono con la cuenta */
+    llegan.forEach((l, r) => { if (l.n < 15 || ya - l.t > 6000 || filas.some(f => f.red === r)) return; const x = apps.find(y => y.red === r); if (x) x.n = l.n; else if (!sinServidor) apps.push({ red: r, a: 1, cl: "llegan", n: l.n, que: "Llegan mensajes de " + red(r).nombre + ": " + l.n }); });
+    /* están todas: un momento para verlo, y se va */
+    const faltan = apps.some(x => x.cl !== "lista"); if (!faltan && apps.length && apps.every(x => ya - (cxVan.get(x.red) || { lista: 0 }).lista > 1700)) { cxVan.clear(); apps.length = 0; }
+    const franja = franjaServidor(), palabras = franja + filas.map(x => `<div class="cx-fila mal" style="--rc:${red(x.red).rc}">${icoRed(x.red)}<span>${esc(x.t)}</span><button type="button" class="btn-aero" data-reconectar="${esc(x.red)}">${x.b}</button></div>`).join("");
+    if (!$(".cx-apps", c)) c.innerHTML = '<div class="cx-palabras"></div><div class="cx-apps" role="status"></div>';
+    ponerHtml(c.firstChild, palabras); ponerApps(c.lastChild, apps); c.hidden = !palabras && !apps.length;
+    clearTimeout(pintarConexion.t); pintarConexion.t = 0;
+    if (apps.length || filas.length) pintarConexion.t = setTimeout(() => { if (m && m.ok && apps.some(x => ["va", "lenta", "mal", "espera"].includes(x.cl))) Puentes.cargar().then(revisarPuentesCaidos); else pintarConexion(); }, document.visibilityState !== "visible" ? 8000 : apps.some(x => ["va", "lenta"].includes(x.cl)) || !faltan ? 1100 : 3500);
+  }
+  /* los íconos no se rehacen: se les cambia lo que lleva, y así el color sube parejo */
+  function ponerApps(caja, l) {
+    const quedan = new Set(l.map(x => x.red)); [...caja.children].forEach(e => { if (!quedan.has(e.dataset.cx)) e.remove(); });
+    l.forEach((x, i) => {
+      let e = caja.querySelector(`[data-cx="${x.red}"]`);
+      if (!e) { e = nodo(`<button type="button" class="cx-app" data-cx="${x.red}" style="--rc:${red(x.red).rc}"><span class="cx-g">${icoRed(x.red, false)}</span><span class="cx-c" style="clip-path:inset(100% 0 0 0)">${icoRed(x.red, false)}</span><i class="cx-n" hidden></i></button>`); caja.appendChild(e); void e.offsetWidth; }
+      if (caja.children[i] !== e) caja.insertBefore(e, caja.children[i]);
+      const cl = "cx-app cx-" + x.cl, t = x.que + (x.cl === "va" || x.cl === "lenta" ? ": " + Math.round(x.a * 100) + " %" : ""), n = $(".cx-n", e); if (e.className !== cl) e.className = cl; e.title = t; e.setAttribute("aria-label", t); e._que = x.que;
+      $(".cx-c", e).style.clipPath = `inset(${((1 - x.a) * 100).toFixed(1)}% 0 0 0)`; n.hidden = !x.n; if (x.n) n.textContent = x.n > 999 ? "999+" : x.n;
+    });
+  }
+  /* tocaste un ícono de la franja: ahí sí, con palabras */
+  function tocarApp(r) {
+    const e = $(`#conex [data-cx="${r}"]`), p = Puentes.deRed(r); if (!e) return;
+    if (e.classList.contains("cx-mal") && p) return Puentes.quePaso(r);
+    toast({ id: "cx", titulo: red(r).nombre, texto: e._que + ".", red: r, dura: 5000 });
   }
 
   /* 0.8.1 · avisos con Aló! cerrado en el celu: la APK queda conectada a tu servidor, sin pasar por Google (ServicioAvisos.java) */
@@ -633,7 +668,7 @@ const App = (() => {
     $("#arbol").addEventListener("click", e => { if (e.target.closest("[data-carpeta]")) return clicBarraCorreo(e); const b = e.target.closest("[data-ir]"); if (b) irA(b.dataset.ir, b.dataset.f); });
     $("#chips").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) irA(S.pestana, b.dataset.f); });
     $("#correoBarra").addEventListener("click", clicBarraCorreo);
-    $("#conex").addEventListener("click", e => { const b = e.target.closest("[data-reconectar]"); if (b) Puentes.asistente(b.dataset.reconectar); if (e.target.closest("[data-sin-pc]")) Motor.abrir(); });
+    $("#conex").addEventListener("click", e => { const b = e.target.closest("[data-reconectar]"); if (b) return Puentes.asistente(b.dataset.reconectar); if (e.target.closest("[data-sin-pc]")) return Motor.abrir(); const x = e.target.closest("[data-cx]"); if (x) tocarApp(x.dataset.cx); });
     $("#tipos").addEventListener("click", e => { const b = e.target.closest("[data-tipo]"); if (b) { S.tipo = b.dataset.tipo; caja0().scrollTop = 0; pintarLista(); } });
     $("#items").addEventListener("click", clicLista);
     /* al bajar aparecen los chats más viejos (de a 90) */
@@ -789,6 +824,8 @@ const App = (() => {
     if (e.target.closest("[data-nuevo-chat]")) return abrirNuevoChat();
     if (e.target.closest("[data-ocultar-conectar]")) { Almacen.escribir("ocultarConectar", true); return pintarLista(); }
     if (e.target.closest("[data-conectar-apps]")) return Puentes.abrir();
+    if (e.target.closest("[data-ocultar-aqui]")) { Almacen.escribir("faltaOculta", true); return pintarLista(); }
+    if (e.target.closest("[data-conectar-aqui]")) return Motor.faltan();
   }
 
   const esVistaCorreo = () => S.pestana === "chats" && S.filtro === "mail";
@@ -1198,7 +1235,7 @@ const App = (() => {
   /* cuántos chats ya tienen sus mensajes (los de las apps conectadas) */
   const llegada = { vistos: null, ultimo: "", marcas: [] };
   function progresoChats() {
-    const l = chatsVis().filter(ch => ch.con === "matrix" && ch.red !== "alo" && ch.red !== "mail" && tipoChat(ch) !== "comunidad");
+    const l = chatsVis().filter(ch => ch.con === "matrix" && ch.red !== "alo" && ch.red !== "mail" && tipoChat(ch) !== "comunidad" && (!S.cargando || S.cargando.redes.has(ch.red)));
     const con = l.filter(ch => ch.mensajes.length), listos = con.length, redes = {};
     l.forEach(ch => { const x = redes[ch.red] || (redes[ch.red] = { red: ch.red, total: 0, listos: 0 }); x.total++; if (ch.mensajes.length) x.listos++; });
     /* el último que llegó, y a qué ritmo van (para decir cuánto falta con datos, no al ojo) */
@@ -1220,28 +1257,29 @@ const App = (() => {
     pr.redes.forEach(x => { const f = $(`.cg-red[data-red="${x.red}"]`, c); if (f) { $(".cg-b i", f).style.transform = "scaleX(" + x.listos / x.total + ")"; $("small", f).textContent = x.listos + " de " + x.total; } });
   }
   const cargaActiva = () => !!S.cargando || (typeof Matrix !== "undefined" && !!Matrix.sesion() && !Matrix.listo());
-  /*
-    «Trayendo tus chats…»: aparece solo si el puente lleva 4 s seguidos trayendo chats (un rato cortito no la prende)
-    y se va sola 4 s después de la última tanda, con fundido. Si después llega otra tandita suelta, no vuelve a saltar.
-  */
-  const carga = { desde: 0, ultimo: 0, timer: 0 };
-  function apagarCarga() {
-    carga.desde = 0;
-    if (!S.cargando) return;
-    S.cargando = null; pintarCargando(); pintarLista();
-    if (!S.actual) pintarVacio();
-    S.actual && vistasDe(S.actual).forEach(pintarMensajes);
+  /* 0.9.12.4 · la PRIMERA vez que una app trae su historial se ve cuánto lleva, sin parpadear: parte cuando empiezan a llegar chats nuevos y termina a los 25 s sin novedades. Después, nunca más:
+     antes esa ventana volvía con cualquier montón de mensajes (y siempre después de varios días sin abrir), porque bastaba con que llegaran 80 seguidos. Ahora eso es un numerito (pintarConexion) */
+  const llegan = new Map(); // red → { n: mensajes de esta racha, salas: chats nuevos, t: el último }
+  function llegando(porRed) {
+    const ya = Date.now(), hechas = Almacen.leer("cargadas", {}); let algo = false, primera = false;
+    Object.entries(porRed).forEach(([r, x]) => {
+      if (r === "alo" || r === "mail" || (!x.msjs && !x.salas)) return; algo = true;
+      const l = llegan.get(r) || { n: 0, salas: 0, t: 0 }; if (ya - l.t > 20000) { l.n = 0; l.salas = 0; } l.n += x.msjs; l.salas += x.salas; l.t = ya; llegan.set(r, l);
+      if (!hechas[r] && l.salas >= 3) primera = true;
+    });
+    if (!algo) return;
+    if (primera || S.cargando) { S.cargando = S.cargando || { redes: new Set() }; llegan.forEach((l, r) => { if (!hechas[r] && l.salas >= 3) S.cargando.redes.add(r); }); clearTimeout(llegando.fin); llegando.fin = setTimeout(terminoDeLlegar, 25000); pintarCargando(); }
+    if ([...llegan.values()].some(l => l.n >= 15 && l.t === ya)) pintarConexion();
   }
-  function cargando(x) {
-    const ahora = Date.now();
-    clearTimeout(carga.timer);
-    if (x) {
-      if (!carga.desde || ahora - carga.ultimo > 3000) carga.desde = ahora; // una tanda nueva parte de cero
-      carga.ultimo = ahora;
-      if (S.cargando) { S.cargando = x; pintarCargando(); }
-      else if (ahora - carga.desde >= 4000) { S.cargando = x; pintarCargando(); }
-    }
-    carga.timer = setTimeout(apagarCarga, x ? 4500 : 2500);
+  function terminoDeLlegar() {
+    if (!S.cargando) return; const h = Almacen.leer("cargadas", {}); S.cargando.redes.forEach(r => { h[r] = Date.now(); }); Almacen.escribir("cargadas", h);
+    S.cargando = null; pintarCargando(); pintarLista(); if (!S.actual) pintarVacio(); else vistasDe(S.actual).forEach(pintarMensajes);
+  }
+  /* tus chats ya están a la vista: las apps que ya venían con los suyos no se vuelven a mostrar cargando */
+  function yaCargo(guardados) {
+    S.entro = true; const h = Almacen.leer("cargadas", {}), n = {}; chatsVis().forEach(ch => { if (ch.con === "matrix" && ch.mensajes.length) n[ch.red] = (n[ch.red] || 0) + 1; });
+    let cambio = false; Object.keys(n).forEach(r => { if (n[r] >= 5 && !h[r]) { h[r] = Date.now(); cambio = true; } }); if (cambio) Almacen.escribir("cargadas", h);
+    pintarLista(); if (!S.actual) pintarVacio(); if (!guardados) pintarConexion();
   }
 
   function pintarLista() {
@@ -1270,7 +1308,9 @@ const App = (() => {
       const nuevo = Matrix.sesion() && (S.filtro === "todo" || S.filtro === "alo") && !S.busqueda.trim()
         ? `<button class="fila fila-carpeta nuevo-chat" data-nuevo-chat title="Busca a alguien de tu servidor de Aló!"><span class="fc-ico nc-mas">+</span><span class="f-nom">Nuevo chat</span></button>` : "";
       /* si hay puentes y todavía no conectas ninguna app: la invitación va arriba de la lista */
-      const puentes = Matrix.sesion() && Puentes.hay() && !S.busqueda.trim() && Puentes.conectadas() === 0 && !Almacen.leer("ocultarConectar", false)
+      const aqui = S.busqueda.trim() || S.filtro !== "todo" ? [] : Motor.porConectar();
+      const puentes = aqui.length ? `<div class="fila conectar-apps aqui"><button type="button" class="ca-abrir" data-conectar-aqui><span class="ca-icos">${aqui.map(r => icoRed(r, false)).join("")}</span><span class="f-nom">Conecta tus apps en este celu</span><span class="f-msj">Tus chats ya están. Falta que entres una vez en cada una</span></button><button type="button" class="ca-x" data-ocultar-aqui aria-label="Ocultar" title="Ocultar (sigue en Opciones ▸ Aló! sin el PC)">×</button></div>`
+        : Matrix.sesion() && Puentes.hay() && !S.busqueda.trim() && Puentes.conectadas() === 0 && !Almacen.leer("ocultarConectar", false)
         ? `<div class="fila conectar-apps"><button type="button" class="ca-abrir" data-conectar-apps><span class="ca-icos">${["wa", "ig", "fb", "tg"].map(r => icoRed(r, false)).join("")}</span><span class="f-nom">Conecta tus mensajerías</span><span class="f-msj">WhatsApp, Instagram, Messenger y Telegram, todo aquí</span></button><button type="button" class="ca-x" data-ocultar-conectar aria-label="Ocultar" title="Ocultar (sigue en el menú ▸ Cuentas conectadas)">×</button></div>` : "";
       const busca = !!S.busqueda.trim(), k = carpetas();
       /* arriba, como en WhatsApp: Archivados y Solicitudes (o, si estás adentro de una, la vuelta) */
@@ -1278,13 +1318,16 @@ const App = (() => {
       const arriba = S.carpeta ? `<button type="button" class="fila fila-volver" data-carpeta-chats=""><span class="fc-ico">${glifo("g-atras", "")}</span><span class="f-nom">${S.carpeta === "archivados" ? "Archivados" : "Solicitudes de mensajes"}</span><span class="f-hora"></span><span class="f-msj">${S.carpeta === "archivados" ? "Siguen archivados aunque te escriban (como en el celu). Clic derecho para sacarlos." : "Gente que no está en tus contactos. No suenan hasta que aceptes o respondas."}</span></button>`
         : busca || S.tipo === "comunidades" ? "" : (k.arch.length ? filaCarpeta("archivados", "🗃️", "Archivados", k.arch.length, k.archNuevos, k.archNuevos ? k.archNuevos + " con mensajes nuevos" : k.arch.length + " chats") : "") +
           (k.sol.length ? filaCarpeta("solicitudes", "✉️", "Solicitudes de mensajes", k.sol.length, k.solNuevas, k.sol.length === 1 ? "1 persona que no está en tus contactos" : k.sol.length + " personas que no están en tus contactos") : "");
-      const cargandoInicio = Matrix.sesion() && !Matrix.listo() && !lista.length;
+      /* 0.9.12.4 · la escena de entrada se queda hasta que haya con qué llenar la pantalla, y cuando se va no vuelve. Antes bastaba un chat para sacarla, y si ese chat resultaba ser la sala
+         de un puente (que se esconde) volvía: aparecía uno y desaparecía */
+      const esperando = Matrix.sesion() && !Matrix.listo(), cargandoInicio = esperando && !S.entro && !busca && lista.length < 8;
+      if (esperando && S.entro && !lista.length) return actualizarTitulo(); if (esperando && !cargandoInicio) S.entro = true;
       const vacio = `<div class="vacio-lista">${busca ? "Nada calza con «" + esc(S.busqueda) + "»." : S.carpeta ? "No hay nada aquí." : S.tipo !== "todos" ? "No hay chats con este filtro." : Matrix.sesion() ? (Puentes.hay() && S.filtro !== "alo" && S.filtro !== "todo" ? "Todavía no llegan chats de " + esc(red(S.filtro).nombre) + "." : "Todavía no hay chats. Empieza uno con «Nuevo chat»" + (Puentes.hay() ? " o conecta tus apps." : ".")) : "No hay chats todavía. Conecta tus cuentas desde el orbe de Aló! ▸ Cuentas conectadas."}</div>`;
       const comunidades = S.tipo === "comunidades" && !S.carpeta && !busca;
       /* arriba, como en WhatsApp: Archivados y Solicitudes primero; «Nuevo chat» chiquito debajo */
       if (cargandoInicio) pintarEntrada(caja);
       else if (comunidades) ponerHtml(caja, arriba + (porComunidad(lista) || vacio));
-      else ponerFilas(caja, [arriba + (S.carpeta ? "" : nuevo + puentes)].concat(lista.length ? agrupar(lista) : vacio));
+      else ponerFilas(caja, [(aqui.length && !S.carpeta ? puentes : "") + arriba + (S.carpeta ? "" : nuevo + (aqui.length ? "" : puentes))].concat(lista.length ? agrupar(lista) : vacio));
       if (!S.actual) pintarVacio();
     }
     actualizarTitulo();
@@ -4368,5 +4411,5 @@ const App = (() => {
   document.addEventListener("DOMContentLoaded", iniciar);
 
   return { volvio, recordado, empalmar, graficos: alternarGraficos, abrirRegistro, irA, abrirCuentas, abrirOpciones, escuchando, enviarMensaje, abrirChat, pintarLista, quitarToast, tanda, estadoEnvio, recibir, escribiendo, zumbidoRecibido, upsertContacto, upsertChat, noLeidos, quitarChat, practica, quitarConector, conector, confirmarEnvio, novedadServidor, avisosCelu, entrada, toast, sesionExpirada,
-    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, cargando, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
+    reaccion, borrarMensaje, editarMensaje, refrescarPuentes, irAChats, llegando, yaCargo, anotarError, reportarError, senalLlamada, historiaRecibida, historiasAlo, misHistoriasAlo, miHistoriaRecibida, quitarHistoria, limpiarHistorias, traerHistoriasRedes, stickerVisto, menuChat, accionChat, abrirInfoChat, _S: S };
 })();

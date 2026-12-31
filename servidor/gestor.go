@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,7 +20,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -93,6 +93,14 @@ type PuenteVivo struct {
 	puerto  int           // el puerto de esta vez: uno libre, distinto cada vez que parte
 	caidas  int
 	conex   conexion // cómo va la cuenta conectada (vigia.go)
+	/* 0.9.12.4 · cuánto le falta para estar conectado (avance) */
+	cola         bool          // espera su turno para encenderse
+	hecho, total int64         // lo bajado del programa
+	bajo         bool          // esta vez hubo que bajarlo
+	desde        time.Time     // cuándo empezó a encenderse
+	dura         time.Duration // lo que demoró la vez anterior
+	vacio        int           // cuántas veces seguidas se vio sin ninguna cuenta (vigia.go)
+	entrando     time.Time     // la última vez que alguien estaba conectando su cuenta
 }
 
 type Gestor struct {
@@ -135,20 +143,124 @@ func nuevoGestor(s *Servidor, carpeta, bins string) *Gestor {
 	return g
 }
 
-/* al encender el servidor: los puentes que estaban encendidos vuelven a encenderse */
+/*
+al encender el servidor: vuelven los puentes que estaban encendidos.
+
+	De a uno (0.9.12.4): en el PC de Vicente, recién prendido, los tres a la vez se peleaban el disco y demoraron entre 2 y 5 minutos. Parte el que más
+	se usa, y el siguiente cuando ese contesta. Los que no tienen ninguna cuenta no se encienden: esperan a que alguien la quiera conectar.
+*/
 func (g *Gestor) arrancar() {
 	g.s.mu.Lock()
 	ids := []string{}
-	for id, on := range g.s.cfg.Puentes {
-		if on && defPuente(id) != nil {
-			ids = append(ids, id)
+	for _, d := range defPuentes { // el orden de esa lista: WhatsApp primero
+		if g.s.cfg.Puentes[d.ID] && !g.s.cfg.SinCuenta[d.ID] {
+			ids = append(ids, d.ID)
 		}
 	}
 	g.s.mu.Unlock()
-	sort.Strings(ids)
+	g.mu.Lock()
 	for _, id := range ids {
-		g.encender(id)
+		if p := g.vivo(id); p.parar == nil {
+			p.estado, p.cola = "encendiendo", true
+		}
 	}
+	g.mu.Unlock()
+	for i, id := range ids {
+		_ = g.encender(id)
+		for k := 0; i < len(ids)-1 && k < 40; k++ { // hasta 10 segundos cada uno
+			time.Sleep(250 * time.Millisecond)
+			g.mu.Lock()
+			e := g.vivos[id].estado
+			g.mu.Unlock()
+			if e == "listo" || e == "falla" || e == "falta_config" {
+				break
+			}
+		}
+	}
+	if supervisado() { // en el celu
+		g.s.mu.Lock()
+		copiadas := []string{}
+		for _, d := range defPuentes {
+			if g.s.cfg.Puentes[d.ID] && g.s.cfg.SinCuenta[d.ID] {
+				copiadas = append(copiadas, d.ID)
+			}
+		}
+		g.s.mu.Unlock()
+		for _, id := range copiadas {
+			g.preparar(id)
+		}
+	}
+}
+
+/* una app que llegó copiada del PC: queda anotada (sin cuenta todavía) y su programa se baja antes, para que al tocar «Conectar» sea al tiro */
+func (g *Gestor) preparar(id string) {
+	g.s.mu.Lock()
+	if g.s.cfg.Puentes == nil {
+		g.s.cfg.Puentes = map[string]bool{}
+	}
+	if !g.s.cfg.Puentes[id] {
+		if g.s.cfg.SinCuenta == nil {
+			g.s.cfg.SinCuenta = map[string]bool{}
+		}
+		g.s.cfg.Puentes[id], g.s.cfg.SinCuenta[id] = true, true
+		if g.s.carpetaCfg != "" {
+			guardarConfig(g.s.carpetaCfg, g.s.cfg)
+		}
+	}
+	g.s.mu.Unlock()
+	g.mu.Lock()
+	p := g.vivo(id)
+	va := p == nil || p.parar != nil
+	g.mu.Unlock()
+	if va {
+		return
+	}
+	if _, err := g.programa(p); err != nil {
+		log.Printf("puente %s: no se pudo bajar por adelantado: %v", id, err)
+	}
+	g.mu.Lock()
+	if p.parar == nil {
+		p.estado, p.detalle = "apagado", ""
+	}
+	g.mu.Unlock()
+}
+
+/*
+de 0 a 1: cuánto lleva una app en conectarse, para mostrarlo sin palabras. Con g.mu tomado.
+
+	Lo que se baja se cuenta en bytes; encender, comparado con lo que demoró la vez anterior (nunca llega al final sin estarlo)
+*/
+func (p *PuenteVivo) avance(ahora time.Time) (fase string, a float64, lento bool) {
+	base := .06
+	if p.bajo {
+		base = .5
+	}
+	switch p.estado {
+	case "bajando":
+		if p.total > 0 {
+			return "bajando", .06 + .44*float64(p.hecho)/float64(p.total), false
+		}
+		return "bajando", .06, false
+	case "encendiendo":
+		if p.cola {
+			return "cola", .03, false
+		}
+		d := p.dura
+		if d < 2*time.Second {
+			d = 6 * time.Second
+		}
+		t := ahora.Sub(p.desde)
+		return "encendiendo", base + (.86-base)*(1-math.Exp(-1.3*t.Seconds()/d.Seconds())), t > 4*d+12*time.Second
+	case "listo":
+		switch p.conex.Estado {
+		case "conectada", "sin-cuenta":
+			return p.conex.Estado, 1, false
+		case "vencida":
+			return "vencida", 1, false
+		}
+		return "conectando", .92, p.conex.Desde > 0 && ahora.UnixMilli()-p.conex.Desde > 45000
+	}
+	return p.estado, 0, false
 }
 
 func (g *Gestor) vivo(id string) *PuenteVivo {
@@ -160,6 +272,10 @@ func (g *Gestor) vivo(id string) *PuenteVivo {
 		}
 		p = &PuenteVivo{def: d, carpeta: filepath.Join(g.carpeta, id), estado: "apagado"}
 		_ = os.MkdirAll(p.carpeta, 0o755)
+		if b, err := os.ReadFile(filepath.Join(p.carpeta, "dura")); err == nil {
+			ms, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+			p.dura = time.Duration(ms) * time.Millisecond
+		}
 		ruta := filepath.Join(p.carpeta, "tokens.json")
 		if b, err := os.ReadFile(ruta); err != nil || json.Unmarshal(b, &p.tok) != nil || p.tok.AS == "" {
 			p.tok = Tokens{AS: "alo_as_" + aleatorio(40), HS: "alo_hs_" + aleatorio(40), Secreto: "alo_prov_" + aleatorio(40)}
@@ -184,7 +300,7 @@ func (g *Gestor) encender(id string) error {
 		return nil // ya está andando
 	}
 	parar, antes, fin := make(chan struct{}), p.fin, make(chan struct{})
-	p.parar, p.fin = parar, fin
+	p.parar, p.fin, p.cola = parar, fin, false
 	p.puerto = puertoLibre(d.Puerto)
 	g.mu.Unlock()
 	g.s.mu.Lock()
@@ -224,6 +340,17 @@ func (g *Gestor) registrar(p *PuenteVivo) {
 func (g *Gestor) poner(p *PuenteVivo, estado, detalle string) {
 	g.mu.Lock()
 	cambio := p.estado != estado
+	if cambio && (estado == "encendiendo" || estado == "bajando") {
+		p.desde = time.Now()
+		if estado == "encendiendo" { // recién parte: todavía no se sabe cómo está la cuenta
+			p.conex.Estado, p.conex.Desde = "", time.Now().UnixMilli()
+		}
+	}
+	if cambio && estado == "listo" && !p.desde.IsZero() { // lo que demoró esta vez es la medida de la próxima
+		p.dura, p.bajo = min(time.Since(p.desde), time.Minute), false
+		_ = os.WriteFile(filepath.Join(p.carpeta, "dura"), []byte(strconv.FormatInt(p.dura.Milliseconds(), 10)), 0o600)
+		p.conex.Desde = time.Now().UnixMilli()
+	}
 	p.estado, p.detalle = estado, detalle
 	g.mu.Unlock()
 	if cambio {
@@ -369,7 +496,12 @@ func (g *Gestor) programa(p *PuenteVivo) (string, error) {
 	if a == nil {
 		return "", fmt.Errorf("todavía no hay %s para %s", p.def.Programa, comun.Plataforma())
 	}
-	if err := g.instalarPrograma(ctx, p.def.Programa, pieza.Version, a); err != nil {
+	va := func(hecho, total int64) {
+		g.mu.Lock()
+		p.hecho, p.total, p.bajo = hecho, total, true
+		g.mu.Unlock()
+	}
+	if err := g.instalarPrograma(ctx, p.def.Programa, pieza.Version, a, va); err != nil {
 		return "", err
 	}
 	g.mu.Lock()
@@ -378,12 +510,17 @@ func (g *Gestor) programa(p *PuenteVivo) (string, error) {
 	return filepath.Join(g.carpeta, "bin", nombre), nil
 }
 
-func (g *Gestor) instalarPrograma(ctx context.Context, programa, version string, a *comun.Archivo) error {
+func (g *Gestor) instalarPrograma(ctx context.Context, programa, version string, a *comun.Archivo, va func(hecho, total int64)) error {
 	g.bajada.Lock()
 	defer g.bajada.Unlock()
 	bin := filepath.Join(g.carpeta, "bin")
+	if b, err := os.ReadFile(filepath.Join(bin, exe(programa)+".version")); err == nil && strings.TrimSpace(string(b)) == version {
+		if _, err := os.Stat(filepath.Join(bin, exe(programa))); err == nil {
+			return nil // lo acaba de bajar otro que también lo necesitaba
+		}
+	}
 	zipRuta := filepath.Join(bin, programa+".zip")
-	if err := comun.Bajar(ctx, a, zipRuta); err != nil {
+	if err := comun.BajarCon(ctx, a, zipRuta, va); err != nil {
 		return err
 	}
 	defer os.Remove(zipRuta)
@@ -619,6 +756,10 @@ type estadoPuente struct {
 	ErrorCuentas  string    `json:"error_cuentas,omitempty"`
 	EntregaFallas string    `json:"entrega,omitempty"`
 	Conexion      *conexion `json:"conexion,omitempty"` // cómo va tu cuenta (vigia.go)
+	/* 0.9.12.4 · para mostrarlo sin palabras: en qué va, cuánto lleva (0 a 1) y si está demorando más de la cuenta */
+	Fase   string  `json:"fase,omitempty"`
+	Avance float64 `json:"avance"`
+	Lento  bool    `json:"lento,omitempty"`
 }
 
 func (g *Gestor) estado(id, usuario string, dueno, conCuentas bool) *estadoPuente {
@@ -651,12 +792,24 @@ func (g *Gestor) estado(id, usuario string, dueno, conCuentas bool) *estadoPuent
 			if w.Logins != nil {
 				e.Cuentas = w.Logins
 			}
+			if x, _ := leerConexion(b); x != "sin-cuenta" { // lo que dice ahora, sin esperar al vigía
+				g.mu.Lock()
+				if p.estado == "listo" && p.conex.Estado != x {
+					p.conex.Estado, p.conex.Desde = x, ahoraMs()
+				}
+				g.mu.Unlock()
+			}
 			e.Flujos = w.Flows
 		} else if err != nil {
 			e.ErrorCuentas = err.Error()
 		} else {
 			e.ErrorCuentas = strings.TrimSpace(string(b))
 		}
+	}
+	if p != nil {
+		g.mu.Lock()
+		e.Fase, e.Avance, e.Lento = p.avance(time.Now())
+		g.mu.Unlock()
 	}
 	return e
 }
@@ -685,11 +838,22 @@ func (g *Gestor) rutas(m *http.ServeMux) {
 			fallo(w, 403, "M_FORBIDDEN", "Los puentes no encienden puentes")
 			return
 		}
+		g.marcarSinCuenta(r.PathValue("id"), false) // alguien la quiere conectar
 		if err := g.encender(r.PathValue("id")); err != nil {
 			fallo(w, 404, "M_NOT_FOUND", err.Error())
 			return
 		}
 		responder(w, 200, g.estado(r.PathValue("id"), ses.Usuario, g.s.esDueno(ses, r), false))
+	}))
+	/* 0.9.12.4 · «Intentar ahora», cuando una app no pudo encenderse */
+	m.HandleFunc("POST /_alo/puentes/{id}/reiniciar", g.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
+		id := r.PathValue("id")
+		if defPuente(id) == nil || g.s.esFantasma(ses.Usuario) || !g.s.esDueno(ses, r) {
+			fallo(w, 403, "M_FORBIDDEN", "Solo el dueño del servidor puede hacer eso")
+			return
+		}
+		go g.reiniciar(id, "lo pidió la persona")
+		responder(w, 200, map[string]any{})
 	}))
 	/* Telegram: el dueño del servidor pega su api_id y api_hash (de my.telegram.org) */
 	m.HandleFunc("POST /_alo/puentes/telegram/clave", g.s.auth(func(w http.ResponseWriter, r *http.Request, ses *Sesion) {
@@ -769,6 +933,9 @@ func (g *Gestor) pasar(w http.ResponseWriter, r *http.Request, ses *Sesion) {
 	listo, puerto := p != nil && p.estado == "listo", 0
 	if p != nil {
 		puerto = p.puerto
+		if strings.HasPrefix(resto, "login/") {
+			p.entrando, p.vacio = time.Now(), 0
+		}
 	}
 	g.mu.Unlock()
 	if !listo {

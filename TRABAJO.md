@@ -60,6 +60,12 @@ actualizaciones, avisos con la app cerrada, licencia AGPL y pruebas en GitHub Ac
     Lo que NO es para improvisar: `servidor/` (formato del registro), `scripts/parchar_puentes.py` y la ficha.
 
 ## Bitácora
+### 31 dic 2026 · Claude · v0.9.12.4: el celu bloqueado (urgente)
+- Mirado en el PC de Vicente (solo lo de Aló!: registro del servidor, tamaños y errores). Causas en `ERRORES.md`. Prueba nueva: `mudanza` (dos servidores de verdad y un puente que no alcanza a entregar).
+- Servidor: `gestor.go` (avance de 0 a 1, de a una, `preparar`), `vigia.go ▸ verVacio`, `enlace.go ▸ reparar`, `copia.go` (`?solo=`, `faltan`, `GET /_alo/copia`), `actualizar.go ▸ puedeCambiarse`.
+- **Sigue (pedido del 31 de diciembre):** rutas incoherentes con aviso rojo y «compara con esta»; la voz del mapa en el PC; candado en Privacidad con cada cuánto se pide; fotos y mensajes cifrados
+  y livianos en el disco; ajustes y copia de WhatsApp; copia de Instagram; observatorio de micros.
+
 ### 29 dic 2026 · Claude · v0.9.12.3: la micro que pasa por delante
 - `js/mapa/vivo.js` rehecho (a quién se pregunta, a qué ritmo, el rastro de cada una), `hilo.js ▸ vigilar / enVivo / calza`, y `rutas.js ▸ mirarMicros` como único lugar que decide.
 - Pruebas nuevas: `rastro` (con una noche grabada, sin navegador) y `pasa` (la app en un celu, y una micro que pasa por delante). Llega sola, sin reinstalar: la APK y el servidor cambian en un

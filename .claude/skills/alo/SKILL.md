@@ -64,6 +64,9 @@ description: Cómo se trabaja en Aló! (mensajero que junta WhatsApp, Instagram,
 **Con Vicente**
 - Le subí el tono a su voz, medí que se entendía y la publiqué: sonaba ridícula. → Medir si se entiende no es saber si suena bien. Decirle qué no puedo juzgar, y mandarle la muestra ANTES de publicar.
 - Pidió «usar mi voz, editada», y le hice una inventada. → Si pide partir de algo suyo, se parte de eso. Si no resulta, se le dice; no se cambia por otra cosa.
+- El celu quedó bloqueado en una ventana vacía, con la ✕ muerta, que volvía en cada inicio. Mi prueba de «llevar todo al celu» no tenía ninguna app por conectar, que es justo lo que tiene una persona
+  de verdad. → Las pruebas de un cambio grande se hacen con una cuenta USADA: apps conectadas, miles de fotos y un equipo lento. Y el registro del servidor de Vicente
+  (`%APPDATA%\Alo\servidor\servidor.log`, solo leer) cuenta la verdad con horas y minutos: mirarlo antes de adivinar.
 - «Pasó una micro y no se vio»: mis pruebas revisaban que salieran micros, no que saliera LA que pasa. El servidor de mentira siempre contestaba bonito. → Grabar lo que contesta el de verdad,
   reproducir su caso, medir antes y después. Y buscar TODAS las causas: eran cinco.
 - Una ficha que informa también apagaba. → Lo que informa no apaga nada. Apagar se pide con todas sus letras.

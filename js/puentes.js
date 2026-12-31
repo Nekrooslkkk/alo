@@ -36,7 +36,11 @@ const Puentes = (() => {
   function cargar(conCuentas = true) {
     if (cargando) return cargando;
     cargando = api("GET", "/_alo/puentes" + (conCuentas ? "" : "?cuentas=no"))
-      .then(r => { datos = r; (r.puentes || []).forEach(p => bots.add(p.bot)); if (conCuentas) verSesion(); return r; })
+      .then(async r => {
+        /* en el celu: si algo de una app no alcanzó a copiarse del PC, se está trayendo (servidor/enlace.go ▸ reparar) */
+        if (Motor.enUso()) try { r.enlace = (await api("GET", "/_alo/enlace")).enlace; } catch (e) { /* sin enlace */ }
+        datos = r; (r.puentes || []).forEach(p => bots.add(p.bot)); if (conCuentas) { verSesion(); anotarFono(); } return r;
+      })
       .catch(() => null)
       .finally(() => { cargando = null; });
     return cargando;
@@ -62,6 +66,8 @@ const Puentes = (() => {
   const porRenovar = red => red === "ig" && vieja;
   function renovar(red) { asistente(red, true); }
 
+  /* tu número de WhatsApp y de Telegram, para no volver a escribirlo al conectar otro equipo. Se guarda solo en este */
+  function anotarFono() { const f = Almacen.leer("misFonos", {}); let cambio = false; ["wa", "tg"].forEach(r => { const c = ((deRed(r) || {}).cuentas || [])[0], n = c && ((c.profile || {}).phone || (/^\d{8,15}$/.test(c.id || "") && r === "wa" ? "+" + c.id : "")); if (n && f[r] !== n) { f[r] = n; cambio = true; } }); if (cambio) Almacen.escribir("misFonos", f); }
   const estadoCuenta = c => (c && (c.state && c.state.state_event)) || (c && c.state_event) || "";
   const nombreCuenta = c => { const p = (c && c.profile) || {}; return p.name || p.phone || p.username || p.email || c.name || c.id || ""; };
   const conectadas = () => (datos && datos.puentes || []).reduce((n, p) => n + (p.cuentas || []).length, 0);
@@ -176,18 +182,26 @@ const Puentes = (() => {
   const cargandoHtml = t => `<div class="pt-espera"><span class="pt-rueda"></span><span>${esc(t)}</span></div>`;
   const errorHtml = (t, boton = "Intentar de nuevo") => `<div class="pt-error">⚠ ${esc(t)}</div><div class="pt-acciones"><button type="button" class="btn-aero" data-otra>${esc(boton)}</button></div>`;
 
+  /* con cuánto lleva de verdad: antes decía «puede tardar un par de minutos» y no se sabía si estaba pegado */
+  const vaHtml = (t, a, nota) => `<div class="pt-va">${icoRed("alo", false)}<span class="vista-progreso ${a > 0 ? "det" : "lenta"} grande"><i${a > 0 ? ` style="width:${Math.round(a * 100)}%"` : ""}></i></span><b>${esc(t)}</b>${nota ? `<small>${esc(nota)}</small>` : ""}</div>`;
   /* 1. que el puente esté encendido (la primera vez el servidor lo baja) */
-  async function preparar(ctx) {
+  async function preparar(ctx, igual) {
     pintar(ctx, cargandoHtml("Preparando " + R(ctx.red).nombre + "…"));
     let p;
+    /* 0.9.12.4 · en el celu, lo de esta app no alcanzó a copiarse del PC: primero se trae, o tus chats saldrían repetidos */
+    const falta = () => ((((datos || {}).enlace || {}).apps) || {})[ctx.info.id];
+    while (ctx.vivo && !igual && Motor.enUso() && falta()) {
+      const f = falta(), n = R(ctx.red).nombre, c = pintar(ctx, vaHtml(f.fase === "esperando" ? "Falta traer lo de " + n + " desde tu PC" : "Trayendo lo de " + n + " desde tu PC", f.avance, f.fase === "esperando" ? "Prende el PC con Aló! abierto, en el mismo WiFi que este celu. Sigue solo." : "Así tus chats de " + n + " no salen repetidos.") + '<button type="button" class="lg-modo pt-otra" data-igual>Conectar igual (los chats pueden salir repetidos)</button>');
+      if (c) $("[data-igual]", c).onclick = () => { igual = true; }; for (let i = 0; i < 6 && !igual && ctx.vivo; i++) await espera(250); await cargar();
+    }
     try {
       p = await api("POST", "/_alo/puentes/" + ctx.info.id + "/encender", {});
       for (let i = 0; ctx.vivo && i < 600; i++) {
         p = await api("GET", "/_alo/puentes/" + ctx.info.id);
         if (p.estado === "listo" || p.estado === "falta_config") break;
         if (p.estado === "falla" && i > 3) break;
-        pintar(ctx, cargandoHtml(p.estado === "bajando" ? "Bajando el puente de " + R(ctx.red).nombre + " al servidor (una sola vez, puede tardar un par de minutos)…" : "Encendiendo el puente…"));
-        await espera(1500);
+        pintar(ctx, vaHtml(p.estado === "bajando" ? "Bajando lo que falta para " + R(ctx.red).nombre : "Encendiendo " + R(ctx.red).nombre, p.avance || 0, p.estado === "bajando" ? "Es una sola vez." : p.lento ? "Este equipo está ocupado: va lento, pero va." : ""));
+        await espera(700);
       }
     } catch (e) {
       const c = pintar(ctx, errorHtml(e.status === 404 ? "Tu servidor de Aló! es de una versión sin puentes: actualízalo (instala Aló! 0.6 en el PC del servidor)." : "No se pudo hablar con el servidor: " + (e.message || "sin conexión")));
@@ -197,8 +211,8 @@ const Puentes = (() => {
     if (!ctx.vivo) return;
     if (p.estado === "falta_config") return telegramClave(ctx, p);
     if (p.estado !== "listo") {
-      const c = pintar(ctx, errorHtml((p.detalle || "El puente no quiso encender.") + " Si sigue pasando, reinicia el Servidor de Aló! en el PC."));
-      $("[data-otra]", c).onclick = () => preparar(ctx);
+      const c = pintar(ctx, errorHtml((p.detalle || "El puente no quiso encender.") + " Se sigue intentando solo."));
+      $("[data-otra]", c).onclick = () => preparar(ctx, true);
       return;
     }
     const ya = (p.cuentas || [])[0];
@@ -353,7 +367,7 @@ const Puentes = (() => {
         /* el código nunca se autocompleta: el navegador ofrecía el de la vez anterior (y Instagram lo rechazaba) */
         const auto = { phone_number: "tel", password: "current-password", email: "email", username: "username" }[f.type] || "off";
         const ph = f.type === "phone_number" ? "+56 9 1234 5678" : "";
-        return `<label class="campo">${lab}<input name="${esc(f.id)}" data-tipo="${esc(f.type)}" type="${TIPO_INPUT[f.type] || "text"}" autocomplete="${auto}" placeholder="${esc(ph)}" value="${f.type === "2fa_code" ? "" : esc(f.default_value || "")}" ${f.pattern ? `pattern="${esc(f.pattern)}"` : ""} required autocapitalize="none" spellcheck="false"${f.type === "2fa_code" ? ' inputmode="numeric" class="pt-codigo-in" maxlength="10"' : ""}></label>`;
+        return `<label class="campo">${lab}<input name="${esc(f.id)}" data-tipo="${esc(f.type)}" type="${TIPO_INPUT[f.type] || "text"}" autocomplete="${auto}" placeholder="${esc(ph)}" value="${f.type === "2fa_code" ? "" : esc(f.default_value || (f.type === "phone_number" && Almacen.leer("misFonos", {})[ctx.red]) || "")}" ${f.pattern ? `pattern="${esc(f.pattern)}"` : ""} required autocapitalize="none" spellcheck="false"${f.type === "2fa_code" ? ' inputmode="numeric" class="pt-codigo-in" maxlength="10"' : ""}></label>`;
       }).join("");
       const c = pintar(ctx, `<p class="pt-instr">${esc(instr).replace(/&lt;&lt;(\S+?)&gt;&gt;/g, '<b class="pt-tocar">$1</b>')}</p>${fuisteTu}<form class="pt-form" novalidate>${campos}<div class="pt-acciones"><button class="btn-aero" type="submit">Seguir</button></div></form>${otra}`);
       const form = $("form", c);
@@ -457,5 +471,15 @@ const Puentes = (() => {
 
   const espera = ms => new Promise(r => setTimeout(r, ms));
 
-  return { renovar, porRenovar, cargar, tarjetas, abrir, bienvenida, asistente, esBot, hay, datos: () => datos, conectadas, desconectar, textoEstado, deRed };
+  /* 0.9.12.4 · una app no se pudo encender: qué pasó, y un botón para intentarlo ya */
+  function quePaso(red) {
+    const id = "paso-" + red;
+    Ventanas.abrir({ id, titulo: R(red).nombre, icono: icoRed(red, false), ancho: 400, alto: 300, sinMax: true, redimensionable: false, contenido: cuerpo => {
+      const p = deRed(red) || {}, d = String(p.detalle || ""), corto = d.replace(/Lo último que dijo:[\s\S]*/, "").trim(), largo = d.slice(corto.length).trim();
+      cuerpo.innerHTML = `<div class="v-scroll pt-asistente"><div class="pt-error">⚠ ${esc(R(red).nombre)} no pudo encenderse.</div><p class="nota">${esc(corto || "Se sigue intentando solo.")}</p>${largo ? `<details class="pt-detalle"><summary>Detalle (para Claude)</summary><code>${esc(largo)}</code></details>` : ""}<div class="pt-acciones"><button type="button" class="btn-aero" data-ya>Intentar ahora</button></div></div>`;
+      $("[data-ya]", cuerpo).onclick = async e => { e.target.disabled = true; try { await api("POST", "/_alo/puentes/" + INFO[red].id + "/reiniciar", {}); Ventanas.cerrar(id); await cargar(); App.refrescarPuentes(); } catch (er) { e.target.disabled = false; App.toast({ titulo: R(red).nombre, texto: er.message || "No se pudo." }); } };
+    } });
+  }
+
+  return { quePaso, renovar, porRenovar, cargar, tarjetas, abrir, bienvenida, asistente, esBot, hay, datos: () => datos, conectadas, desconectar, textoEstado, deRed };
 })();

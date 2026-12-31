@@ -34,7 +34,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-var VERSION = "0.9.12.3"
+var VERSION = "0.9.12.4"
 
 type Config struct {
 	Nombre     string          `json:"nombre_servidor"`
@@ -48,6 +48,7 @@ type Config struct {
 		APIHash string `json:"api_hash,omitempty"`
 	} `json:"telegram"`
 	Puentes         map[string]bool `json:"puentes,omitempty"`          // los puentes encendidos (whatsapp, instagram…)
+	SinCuenta       map[string]bool `json:"sin_cuenta,omitempty"`       // puentes donde nadie tiene cuenta: no se encienden al partir (vigia.go)
 	SinActualizar   bool            `json:"sin_actualizar,omitempty"`   // true: no buscar versiones nuevas
 	DireccionAfuera string          `json:"direccion_afuera,omitempty"` // la dirección para entrar desde internet (Tailscale Funnel)
 	ID              string          `json:"id,omitempty"`               // para que la app reconozca SU servidor cuando cambia de dirección

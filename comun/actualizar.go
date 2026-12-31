@@ -154,6 +154,22 @@ func partes(v string) []int {
 
 /* baja un archivo a destino revisando tamaño y huella; si algo no calza, no deja nada */
 func Bajar(ctx context.Context, a *Archivo, destino string) error {
+	return BajarCon(ctx, a, destino, nil)
+}
+
+type cuenta struct {
+	hecho, total int64
+	va           func(hecho, total int64)
+}
+
+func (c *cuenta) Write(b []byte) (int, error) {
+	c.hecho += int64(len(b))
+	c.va(c.hecho, c.total)
+	return len(b), nil
+}
+
+/* lo mismo, avisando cuánto lleva (va puede ser nil) */
+func BajarCon(ctx context.Context, a *Archivo, destino string, va func(hecho, total int64)) error {
 	if a == nil || a.SHA256 == "" {
 		return errors.New("la ficha no trae la huella del archivo")
 	}
@@ -182,7 +198,11 @@ func Bajar(ctx context.Context, a *Archivo, destino string) error {
 	if a.Bytes <= 0 {
 		max = 1 << 30
 	}
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, max))
+	aqui := io.MultiWriter(f, h)
+	if va != nil {
+		aqui = io.MultiWriter(f, h, &cuenta{total: a.Bytes, va: va})
+	}
+	n, err := io.Copy(aqui, io.LimitReader(resp.Body, max))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

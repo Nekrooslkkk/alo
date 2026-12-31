@@ -32,6 +32,19 @@ archivo junta lo que se reportó y cómo se arregló, para que Claude, Gemini o 
 
 ## Registro
 
+### 0.9.12.4 · 31 dic 2026 · Claude (reportado por Vicente: «se quedó pegado en la ventana Conecta tus apps, cierro la app y vuelve a aparecer»)
+**Crítico: lo dejó sin poder usar Aló! en el celu.** Con el registro de su PC a la vista, eran varias cosas juntas:
+- **La ventana quedaba vacía y con la ✕ muerta.** `motor.js` usaba `red(…)`, que solo existe adentro de `app.js`. El error cortaba `Ventanas.abrir` justo antes de conectar sus botones. Y se
+  abría sola a los 5 segundos de cada inicio. → Los botones se conectan antes; lo de adentro va con red (`ventanas.js ▸ llenar`); nada se abre solo. `scripts/nombres.sh` (ESLint) revisa en cada
+  publicación que ningún archivo use un nombre que no existe: `node --check` no lo ve, y mi prueba no tenía ninguna app por conectar.
+- **La copia de WhatsApp falló y nadie lo dijo.** El PC estaba ahogado y el tope eran 3 minutos. Al conectarla en el celu, sus chats habrían salido repetidos. → 30 minutos, con avance; lo que falte se
+  trae solo después (`enlace.go ▸ reparar`). Lo copiado **nunca** se le entrega a un puente: lo mandaría otra vez a la gente (`reparar_test.go`).
+- **Bajaba las 51.830 fotos y videos al celu** (46 GB contando repetidos), de fondo. → Las nuevas y livianas; el resto, al mirarlas.
+- **8 minutos y 16 segundos para tener WhatsApp e Instagram en el PC.** A los 6 segundos de abrir se ponía a bajar versiones nuevas y a reiniciarse, con el PC recién prendido. → Espera 10 minutos y a
+  que todo esté conectado (`actualizar.go ▸ puedeCambiarse`). Las apps parten de a una; Messenger, que no tenía cuenta, ya no parte.
+- **La ventana de carga volvía a cada rato.** Bastaban 80 mensajes seguidos. → Se muestra una sola vez por app (`app.js ▸ llegando`).
+- **Aparecía un chat y desaparecía.** Era la sala de un puente, que se esconde. → La escena de entrada se queda hasta que haya con qué llenar la pantalla, y no vuelve.
+
 ### 0.9.12.3 · 29 dic 2026 · Claude (reportado por Vicente: «pasó una micro adelante mío y no se vio»)
 Reproducido con lo que red.cl contestó de verdad una noche (`test/fijas/micros`). Eran cinco cosas a la vez:
 - **Se preguntaba en los paraderos equivocados.** red.cl dice las dos micros que VIENEN a cada paradero; la que pasa frente a ti ya no viene al tuyo. Parado en La Moneda se veía 1 de cada 7

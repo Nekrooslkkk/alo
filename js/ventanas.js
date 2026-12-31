@@ -33,9 +33,6 @@ const Ventanas = (() => {
     if (esMovil()) el.classList.add("pantalla");
     abiertas.set(o.id, v);
     $("#escritorio").appendChild(el);
-    if (o.vidrio) { const vv = $(".v-vidrio", el); if (typeof o.vidrio === "function") o.vidrio(vv, el); else vv.innerHTML = o.vidrio; }
-    if (typeof o.contenido === "function") o.contenido($(".v-cuerpo", el), el);
-    else if (o.contenido) $(".v-cuerpo", el).innerHTML = o.contenido;
     $(".cap-btns", el).addEventListener("click", e => {
       const b = e.target.closest("[data-acc]");
       if (!b) return;
@@ -43,11 +40,28 @@ const Ventanas = (() => {
       else if (b.dataset.acc === "max") maximizar(o.id);
       else cerrar(o.id);
     });
+    llenar(v);
     arrastrable(v, $(".cap", el));
     el.addEventListener("pointerdown", () => enfocar(o.id), true);
     enfocar(o.id);
     alCambiar();
     return el;
+  }
+
+  /* 0.9.12.4 · lo de adentro de una ventana puede fallar; la ventana, no: SIEMPRE se puede cerrar. A Vicente se le abrió una que falló al dibujarse: quedó vacía, con la ✕ muerta y tapando
+     toda la app en su celu. Por eso los botones se conectan antes, y una falla se dice aquí mismo en vez de cortar todo */
+  function llenar(v) {
+    const { el, o } = v, c = $(".v-cuerpo", el);
+    const mal = e => {
+      if (typeof App !== "undefined" && App.anotarError) App.anotarError("ventana " + o.id + ": " + ((e && e.message) || e));
+      if (el.isConnected || v.afuera) { c.innerHTML = '<div class="v-falla"><b>Esta ventana tuvo un problema</b><p>Tus chats están bien. Ciérrala y sigue; quedó anotado para arreglarlo.</p><button type="button" class="btn-aero">Cerrar</button></div>'; $("button", c).onclick = () => { v.o.alCerrar = null; cerrar(o.id); }; }
+      setTimeout(() => { throw e; }); /* que las pruebas y el registro de errores se enteren igual */
+    };
+    try {
+      if (o.vidrio) { const vv = $(".v-vidrio", el); if (typeof o.vidrio === "function") o.vidrio(vv, el); else vv.innerHTML = o.vidrio; }
+      const r = typeof o.contenido === "function" ? o.contenido(c, el) : o.contenido ? void (c.innerHTML = o.contenido) : null;
+      if (r && typeof r.catch === "function") r.catch(mal);
+    } catch (e) { mal(e); }
   }
 
   /* 0.9.2 · en Windows la ventana vive afuera de la app: Windows la mueve, la achica y le pone su botón en la barra de tareas */
@@ -56,10 +70,8 @@ const Ventanas = (() => {
     el.classList.add("afuera"); abiertas.set(o.id, v);
     $("#afueraZona", af.doc).appendChild(el);
     if (!$(".cb.min", el)) $(".cap-btns", el).insertAdjacentHTML("afterbegin", `<button class="cb min" data-acc="min" aria-label="Minimizar" title="Minimizar">${G_MIN}</button>`);
-    if (o.vidrio) { const vv = $(".v-vidrio", el); if (typeof o.vidrio === "function") o.vidrio(vv, el); else vv.innerHTML = o.vidrio; }
-    if (typeof o.contenido === "function") o.contenido($(".v-cuerpo", el), el);
-    else if (o.contenido) $(".v-cuerpo", el).innerHTML = o.contenido;
     $(".cap-btns", el).addEventListener("click", e => { const b = e.target.closest("[data-acc]"); if (b) (b.dataset.acc === "cerrar" || !["min", "max"].includes(b.dataset.acc) ? cerrar(o.id) : Afuera.pedir(b.dataset.acc, o.id)); });
+    llenar(v);
     Afuera.barra(v, $(".cap", el));
     Afuera.lista(o.id); enfocar(o.id, true);
     return el;
@@ -166,7 +178,7 @@ const Ventanas = (() => {
   function cerrar(id) {
     const v = abiertas.get(id);
     if (!v) return;
-    if (v.o.alCerrar && v.o.alCerrar() === false) return;
+    let no = false; try { no = !!v.o.alCerrar && v.o.alCerrar() === false; } catch (e) { setTimeout(() => { throw e; }); } if (no) return; /* que falle algo al cerrar tampoco la deja pegada */
     abiertas.delete(id);
     if (v.afuera) Afuera.cerrar(id);
     else { v.el.classList.add("cerrando"); setTimeout(() => v.el.remove(), 200); }

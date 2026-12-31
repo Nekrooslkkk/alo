@@ -48,6 +48,17 @@ La versión y la huella (sha256) de cada archivo están en `descargas/version.js
 Windows puede avisar «Windows protegió su PC» (el instalador no está firmado con un certificado pagado): *Más
 información ▸ Ejecutar de todas formas*. Android pide permitir «instalar apps de origen desconocido».
 
+## Lo nuevo de la 0.9.12.4: que nada te deje afuera de tu propia app
+
+- **Al llevar todo del PC al celu, tus chats siempre se ven.** Lo que falta por conectar es una fila arriba de la lista, no una ventana que tapa todo cada vez que abres.
+- **Ninguna ventana se puede quedar pegada.** Aunque falle por dentro, la ✕ funciona, y te dice que tuvo un problema.
+- **Cómo va cada app, sin palabras:** su ícono parte apagado y se llena de su color con lo que lleva de verdad. Lleno, conectó. Rojo, falló (tócalo y te dice). El numerito son los mensajes que van llegando.
+- **Los chats se ven al tiro,** aunque Aló! recién esté partiendo en ese equipo. Quedan guardados cifrados.
+- **Primero se conectan tus chats:** Aló! ya no se pone a actualizar cuando recién abres el PC, y enciende las apps de a una, partiendo por WhatsApp. Las que no usas no se encienden.
+- **El celu ya no se llena:** al copiar todo, trae las fotos nuevas y livianas; las demás llegan cuando las miras.
+- **Si una app no alcanzó a copiarse, se trae sola** apenas el PC conteste, con lo que haya llegado entremedio y sin repetir chats.
+- **«Volver a usar mi PC»,** en Opciones ▸ Aló! sin el PC, por si te arrepientes.
+
 ## Lo nuevo de la 0.9.12.3: la micro que pasa por delante, se ve
 
 - **Se ven todas las que pasan cerca.** Antes se le preguntaba a ocho paraderos por las que *vienen*, y la que iba pasando frente a ti no salía. Ahora cada línea que pasa por tu

@@ -182,7 +182,7 @@ let cuadritos = 0;
   await cel.route('**/_alo/puentes', r => r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ dueno: true, puentes: [{ id: 'whatsapp', red: 'wa', nombre: 'WhatsApp', estado: 'listo', bot: '@whatsappbot:alo', prefijo: 'whatsapp_', cuentas: [{ id: '1', state: { state_event: ev } }] }] }) }));
   const mirar = () => cel.evaluate(() => { App.novedadServidor({}, false); });
   await mirar();
-  revisar(await hasta(cel, () => /WhatsApp se está reconectando/.test(document.querySelector('#conex').textContent) && !document.querySelector('#conex').hidden), 'si WhatsApp se cae, se ve que se está reconectando');
+  revisar(await hasta(cel, () => { const e = document.querySelector('#conex [data-cx=wa]'); return !!e && !document.querySelector('#conex').hidden && /cx-va|cx-lenta/.test(e.className) && /WhatsApp se está reconectando/.test(e.getAttribute('aria-label')); }), 'si WhatsApp se cae, su ícono lo muestra'); revisar(await cel.evaluate(() => !document.querySelector('#conex').innerText.trim()), 'sin palabras (0.9.12.4)');
   ev = 'BAD_CREDENTIALS'; await mirar();
   revisar(await hasta(cel, () => !!document.querySelector('#conex [data-reconectar="wa"]')), 'si cerró la sesión de verdad: botón a la vista para volver a conectar');
   await cel.evaluate(() => { const c = document.querySelector('[data-a=cerrar-chat],.c-volver,[data-a=volver]'); if (c) c.click(); }); await cel.screenshot({ path: OUT + 'o8-conexion.png' });

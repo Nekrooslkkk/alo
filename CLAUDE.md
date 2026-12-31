@@ -160,6 +160,9 @@ Lo hace Vicente (nombre artístico Nekrodeinas). Nació en el repo de Futbolini 
 ### 0.9.12.1: la voz de verdad, elegir cómo ir, y el celu sin el PC
 - **Voz:** `scripts/voz/LEEME.md`. Se elige en Opciones (`js/util.js ▸ VOCES`: ella | vicente | el; de fábrica, ella: es la que mejor se entiende). Las frases del mapa: `js/mapa/copiloto.js ▸ LISTA`, textos en `scripts/voz/mapa.json`.
 - **Rutas:** `Motor.formas` (todas las que tienen sentido) y `hilo.js ▸ etiquetas`. `aPie`: a pie llegas antes; se avisa, no se esconde nada.
+- **Ninguna ventana se abre sola encima de los chats, y todas se pueden cerrar siempre** (0.9.12.4). Lo que falta por hacer va en la lista, donde no estorba. Una falla así dejó a Vicente afuera de su app.
+- **Lo que llega copiado de otro equipo no se le entrega a un puente** (`Evento.Afuera`): se lo mandaría de nuevo a la gente. Si tocas `puentes.go ▸ pendientes` o `enlace.go`: `go test -run Repara`.
+- **Nada pesado al partir.** Primero se conectan los chats; actualizar, copiar fotos y ordenar el disco esperan.
 - **Micros en vivo:** si cambias `MicrosRed.java` (Android), cambia también `servidor/micros.go` (PC y iPhone): contestan igual. Lo demás, en «Micros en vivo» más abajo.
 - **Memoria del celu:** `js/memoria.js` guarda, `matrix.js ▸ recordar / anotarMemoria`, `app.js ▸ volvio / ponerEnCola`. Cerrar sesión la borra. No se usa si el servidor está en el mismo equipo.
 - **Versión de cuatro números:** `apk.sh` la pasa a un número que siempre sube, `escritorio.sh` a los cuatro de Windows.

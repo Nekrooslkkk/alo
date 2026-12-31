@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -33,9 +34,10 @@ type datosEnlace struct {
 	Dispositivo string   `json:"dispositivo"`
 	Usuario     string   `json:"usuario"`
 	Direcciones []string `json:"direcciones,omitempty"`
-	Desde       string   `json:"desde"`            // hasta dónde leímos allá
-	Hecho       int64    `json:"hecho"`            // hasta dónde mandamos lo de aquí
-	Medios      []string `json:"medios,omitempty"` // fotos y archivos que faltan por traer
+	Desde       string   `json:"desde"`              // hasta dónde leímos allá
+	Hecho       int64    `json:"hecho"`              // hasta dónde mandamos lo de aquí
+	Medios      []string `json:"medios,omitempty"`   // fotos y archivos que faltan por traer
+	Livianos    bool     `json:"livianos,omitempty"` // la lista ya es solo de las nuevas y livianas (copia.go ▸ livianos)
 }
 
 type Enlace struct {
@@ -45,7 +47,15 @@ type Enlace struct {
 	ruta      string
 	conectado bool
 	falla     string
-	total     int // archivos que había que traer
+	total     int                   // archivos que había que traer
+	apps      map[string]*appEnlace // las que no alcanzaron a copiarse (reparar)
+}
+
+/* una app con sus chats aquí, pero sin lo que su puente sabe de ellos */
+type appEnlace struct {
+	Red    string  `json:"red"`
+	Fase   string  `json:"fase"` // esperando | armando | trayendo
+	Avance float64 `json:"avance"`
 }
 
 func nuevoEnlace(s *Servidor, carpeta string) *Enlace {
@@ -56,6 +66,14 @@ func nuevoEnlace(s *Servidor, carpeta string) *Enlace {
 	}
 	if e.d.Hecho == 0 {
 		e.d.Hecho = s.pos
+	}
+	if !e.d.Livianos { // copiado con una versión anterior: quedaban miles por traer. Con las más nuevas basta; las otras llegan al mirarlas
+		if len(e.d.Medios) > mediosMuchos {
+			log.Printf("enlace: quedaban %d fotos y archivos por traer; se traen las más nuevas, y las demás cuando las mires", len(e.d.Medios))
+			e.d.Medios = append([]string{}, e.d.Medios[:mediosMuchos]...)
+		}
+		e.d.Livianos = true
+		e.guardar()
 	}
 	e.total = len(e.d.Medios)
 	return e
@@ -179,6 +197,7 @@ func (sala *Sala) deAlo() bool {
 func (e *Enlace) andar() {
 	go e.mandar()
 	go e.traerMedios()
+	go e.reparar()
 	espera := time.Second
 	for {
 		err := e.leer()
@@ -586,7 +605,12 @@ func (e *Enlace) mandarMedios(l []*Evento) error {
 
 var trayendo sync.Map // id → chan: si dos lo piden a la vez, se baja una vez
 
-func (e *Enlace) traerMedio(id string) error {
+func (e *Enlace) traerMedio(id string) error { return e.traerMedioHasta(id, 0) }
+
+var errPesado = errors.New("es muy pesado para traerlo por adelantado")
+
+/* tope: si pesa más que eso, no se trae (0 = da lo mismo: alguien lo quiere ver) */
+func (e *Enlace) traerMedioHasta(id string, tope int64) error {
 	base := filepath.Join(e.s.carpeta, "medios", id)
 	ch := make(chan struct{})
 	if o, hay := trayendo.LoadOrStore(id, ch); hay {
@@ -603,6 +627,9 @@ func (e *Enlace) traerMedio(id string) error {
 		return err
 	}
 	defer resp.Body.Close()
+	if tope > 0 && resp.ContentLength > tope {
+		return errPesado
+	}
 	f, err := os.OpenFile(base+".tmp", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -620,9 +647,17 @@ func (e *Enlace) traerMedio(id string) error {
 	return os.Rename(base+".tmp", base)
 }
 
-/* de a poco y del más nuevo al más viejo, mientras el PC esté a mano */
+/* de a poco y del más nuevo al más viejo, mientras el PC esté a mano. Primero que todo parta; y nunca llenando el celu */
 func (e *Enlace) traerMedios() {
+	time.Sleep(calma(60 * time.Second))
 	for {
+		if libre, total := espacio(e.s.carpeta); total > 0 && libre < 3<<30 {
+			e.mu.Lock()
+			e.d.Medios = nil
+			e.guardar()
+			e.mu.Unlock()
+			return
+		}
 		e.mu.Lock()
 		if len(e.d.Medios) == 0 {
 			e.mu.Unlock()
@@ -630,9 +665,10 @@ func (e *Enlace) traerMedios() {
 		}
 		id := e.d.Medios[0]
 		e.mu.Unlock()
-		err := e.traerMedio(id)
+		time.Sleep(calma(120 * time.Millisecond)) // sin ahogar al PC ni al celu
+		err := e.traerMedioHasta(id, medioChico)
 		var f *fallaEnlace
-		if err != nil && !(errors.As(err, &f) && f.cod == 404) {
+		if err != nil && !errors.Is(err, errPesado) && !(errors.As(err, &f) && f.cod == 404) {
 			time.Sleep(20 * time.Second)
 			continue
 		}
@@ -648,7 +684,194 @@ func (e *Enlace) traerMedios() {
 func (e *Enlace) estado() map[string]any {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return map[string]any{"conectado": e.conectado, "falla": e.falla, "hs": e.d.HS, "medios_faltan": len(e.d.Medios), "medios_total": e.total}
+	apps := map[string]appEnlace{}
+	for id, x := range e.apps {
+		apps[id] = *x
+	}
+	return map[string]any{"conectado": e.conectado, "falla": e.falla, "hs": e.d.HS, "medios_faltan": len(e.d.Medios), "medios_total": e.total, "apps": apps}
+}
+
+/* en las pruebas no se espera (ALO_SIN_CALMA=1) */
+func calma(d time.Duration) time.Duration {
+	if os.Getenv("ALO_SIN_CALMA") == "1" {
+		return d / 100
+	}
+	return d
+}
+
+/*
+---------------- lo que no alcanzó a copiarse (0.9.12.4) ----------------
+
+	El 31 de diciembre, el PC de Vicente estaba tan ocupado que WhatsApp no alcanzó a entregar lo suyo. El celu quedó con los chats, pero sin saber cuál es
+	cuál en WhatsApp: al conectarla se habrían hecho todos de nuevo, repetidos. Ahora se trae solo, apenas el PC conteste, y de paso lo que haya llegado allá
+	después de la copia. Nada de esto se le entrega a un puente (Evento.Afuera, puentes.go): ya salió por la app de verdad.
+*/
+func (e *Enlace) faltantes() []*DefPuente {
+	s, l := e.s, []*DefPuente{}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, d := range defPuentes {
+		if _, err := os.Stat(filepath.Join(s.carpeta, "puentes", d.ID, "puente.db")); err == nil {
+			continue
+		}
+		for _, sala := range s.salas {
+			if sala.dePuente(d) {
+				l = append(l, d)
+				break
+			}
+		}
+	}
+	return l
+}
+
+func (e *Enlace) marcar(id, fase string, avance float64) {
+	e.mu.Lock()
+	if x := e.apps[id]; x != nil {
+		x.Fase, x.Avance = fase, avance
+	}
+	e.mu.Unlock()
+}
+
+func (e *Enlace) reparar() {
+	espera := calma(15 * time.Second)
+	for {
+		l := e.faltantes()
+		e.mu.Lock()
+		antes := e.apps
+		e.apps = map[string]*appEnlace{}
+		for _, d := range l {
+			if x := antes[d.ID]; x != nil {
+				e.apps[d.ID] = x
+			} else {
+				e.apps[d.ID] = &appEnlace{Red: d.Red, Fase: "esperando"}
+			}
+		}
+		e.mu.Unlock()
+		if len(l) == 0 {
+			return
+		}
+		bien := false
+		for _, d := range l {
+			n, err := e.traerPuente(d)
+			if err != nil {
+				log.Printf("enlace: todavía no se puede traer lo de %s: %v", d.Nombre, err)
+				e.marcar(d.ID, "esperando", 0)
+				continue
+			}
+			log.Printf("enlace: %s quedó completo aquí, con %d mensajes que faltaban", d.Nombre, n)
+			bien = true
+		}
+		if !bien {
+			time.Sleep(espera)
+			espera = min(espera*2, calma(10*time.Minute))
+		}
+	}
+}
+
+func (e *Enlace) traerPuente(d *DefPuente) (int, error) {
+	s := e.s
+	e.marcar(d.ID, "armando", .05)
+	var f fichaCopia
+	if err := e.json("POST", "/_alo/copia?solo="+d.ID, map[string]any{}, &f, 45*time.Minute); err != nil {
+		return 0, err
+	}
+	var db *piezaCopia
+	for i := range f.Puentes {
+		if f.Puentes[i].ID == d.ID {
+			db = &f.Puentes[i]
+		}
+	}
+	if db == nil {
+		return 0, errors.New("tu PC todavía no lo puede entregar")
+	}
+	dir := filepath.Join(s.carpeta, "llegando-"+d.ID)
+	os.RemoveAll(dir)
+	defer os.RemoveAll(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return 0, err
+	}
+	e.mu.Lock()
+	p := pedidoCopia{HS: e.d.HS, Token: e.d.Token}
+	e.mu.Unlock()
+	hecho, total := int64(0), max(1, f.Registro+db.Bytes)
+	suma := func(n int64) {
+		hecho += n
+		e.marcar(d.ID, "trayendo", .2+.7*float64(hecho)/float64(total))
+	}
+	gz, nuevo := filepath.Join(dir, "registro.gz"), filepath.Join(dir, "puente.db")
+	if err := p.bajar("/_alo/copia/"+f.ID+"/registro.gz", gz, f.Registro, suma); err != nil {
+		return 0, err
+	}
+	if err := p.bajar("/_alo/copia/"+f.ID+"/"+d.ID+".db", nuevo, db.Bytes, suma); err != nil {
+		return 0, err
+	}
+	n, err := s.sumarChats(gz, d)
+	if err != nil {
+		return 0, err
+	}
+	destino := filepath.Join(s.carpeta, "puentes", d.ID)
+	_ = os.MkdirAll(destino, 0o755)
+	if _, err := os.Stat(filepath.Join(destino, "puente.db")); err == nil {
+		return n, nil // la conectaron mientras tanto: se queda la suya
+	}
+	if err := os.Rename(nuevo, filepath.Join(destino, "puente.db")); err != nil {
+		return n, err
+	}
+	if r, err := e.pedir("DELETE", "/_alo/copia/"+f.ID, nil, "", 10*time.Second); err == nil {
+		r.Body.Close()
+	}
+	if s.gestor != nil {
+		go s.gestor.preparar(d.ID)
+	}
+	return n, nil
+}
+
+/* suma los mensajes que no teníamos de los chats de esa app. Los que ya estaban (mismo identificador) no se tocan */
+func (s *Servidor) sumarChats(gz string, d *DefPuente) (int, error) {
+	leer := func(f func(*Registro)) error {
+		a, err := os.Open(gz)
+		if err != nil {
+			return err
+		}
+		defer a.Close()
+		z, err := gzip.NewReader(a)
+		if err != nil {
+			return err
+		}
+		dec := json.NewDecoder(z)
+		for {
+			r := &Registro{}
+			if err := dec.Decode(r); err == io.EOF {
+				return nil
+			} else if err != nil {
+				return fmt.Errorf("la copia llegó dañada: %w", err)
+			}
+			f(r)
+		}
+	}
+	suyos := map[string]bool{} // el PC de una versión anterior manda todos los chats: solo interesan los de esta app
+	if err := leer(func(r *Registro) {
+		if r.K == "evento" && r.E != nil && r.E.Clave != nil && r.E.Tipo == "m.room.member" && d.esDe(*r.E.Clave) && !strings.HasPrefix(*r.E.Clave, "@"+d.Bot+":") {
+			suyos[r.E.Sala] = true
+		}
+	}); err != nil {
+		return 0, err
+	}
+	n := 0
+	err := leer(func(r *Registro) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		switch {
+		case r.K == "usuario" && r.U != nil && d.esDe(r.U.ID) && s.usuarios[r.U.ID] == nil:
+			s.guardar(&Registro{K: "usuario", U: r.U})
+		case r.K == "evento" && r.E != nil && suyos[r.E.Sala] && s.eventos[r.E.ID] == nil:
+			ev := *r.E
+			ev.Pos, ev.Afuera = 0, true
+			s.guardar(&Registro{K: "evento", E: &ev})
+			n++
+		}
+	})
+	return n, err
 }
 
 /* ---------------- el PC recibe lo que hiciste en el celu ---------------- */
